@@ -15,7 +15,7 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import AppearanceTab from "../components/settings/AppearanceTab";
 import SettingsFooter from "../components/settings/SettingsFooter";
 import { SectionTitle } from "../components/settings/SettingsPrimitives";
-import { syncAction, syncCount, syncLines } from "./syncWords";
+import { allDeletedActions, syncAction, syncCount, syncLines } from "./syncWords";
 import { Z } from "../constants/zIndex";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
@@ -411,6 +411,7 @@ export default function PhoneSettings({
   /** The open location's: sync is its own, and only an open one can sync or move. */
   const openItems = (row: LocationRow): MenuItem[] => {
     const act = sync ? syncAction(sync) : null;
+    const answers = sync ? allDeletedActions(sync) : [];
     return [
       ...(!sync
         ? []
@@ -424,7 +425,7 @@ export default function PhoneSettings({
               },
             ]
           : [
-              ...(act ? [{ ...act, icon: <SyncingIcon /> }] : []),
+              ...(answers.length ? answers : act ? [{ ...act, icon: <SyncingIcon /> }] : []),
               {
                 label: "Disconnect Dropbox",
                 icon: <SyncOfflineIcon />,

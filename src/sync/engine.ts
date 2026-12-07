@@ -36,7 +36,15 @@ export type Attention =
   /** Over Dropbox's single-upload limit. */
   | { kind: "too-large"; path: string }
   /** A name or path Dropbox won't take at all. */
-  | { kind: "refused"; path: string };
+  | { kind: "refused"; path: string }
+  /** Dropbox has none of the synced files any more: `count` wait on the phone for an answer. */
+  | { kind: "all-deleted"; count: number };
+
+/** The person's answer to `all-deleted`: put the files back in Dropbox, or let them go here too. */
+export type AllDeletedAnswer = "keep" | "remove";
+
+/** Fewer synced files than this are removed unasked: one note deleted is no emptied vault. */
+export const ASK_BEFORE_REMOVING = 2;
 
 export interface PassResult {
   /** Something changed while the pass ran, or a condition failed: run another pass. */
@@ -52,6 +60,8 @@ export interface PassDeps {
   now?: () => Date;
   /** How many of the files that differ are dealt with, said as each one is. */
   onProgress?: (done: number, total: number) => void;
+  /** The answer, once given, to Dropbox holding none of the synced files (`all-deleted`). */
+  allDeleted?: AllDeletedAnswer;
 }
 
 /** Files recorded without a save of their own, before the record is saved for them all. */
@@ -103,8 +113,9 @@ export async function syncPass({
   remote,
   now = () => new Date(),
   onProgress = () => {},
+  allDeleted,
 }: PassDeps) {
-  return new Pass(local, remote, now, onProgress).run();
+  return new Pass(local, remote, now, onProgress, allDeleted).run();
 }
 
 class Pass {
@@ -121,6 +132,7 @@ class Pass {
     private remote: Remote,
     private now: () => Date,
     private onProgress: (done: number, total: number) => void,
+    private allDeleted?: AllDeletedAnswer,
   ) {}
 
   async run(): Promise<PassResult> {
@@ -141,8 +153,9 @@ class Pass {
       ...Object.keys(this.record.remote),
       ...Object.keys(this.record.synced),
     ]);
+    const waiting = await this.heldForAnswer(keys);
     const order = [...keys]
-      .filter((key) => !this.skip.has(key) && !isIgnored(key))
+      .filter((key) => !this.skip.has(key) && !isIgnored(key) && !waiting.has(key))
       .sort(notesFirst);
     // Judged before anything is done: the work changes both pictures.
     const differ = new Set(
@@ -163,8 +176,35 @@ class Pass {
       if (differ.has(key)) this.onProgress(++done, differ.size);
     }
     if (this.unsaved) await this.save();
-    await this.reconcileFolders();
+    // Their folders wait with them: judged now, each would be made again in Dropbox.
+    if (!waiting.size) await this.reconcileFolders();
     return this.result;
+  }
+
+  /**
+   * The files a pass would remove from the phone when Dropbox holds none of
+   * the synced files any more: its folder deleted, renamed, moved or emptied
+   * there, which the change feed tells exactly as a person deleting every
+   * note. They wait for an answer, and the rest syncs meanwhile. Kept, they
+   * are forgotten as synced, so they read as new and go back up; removed, the
+   * ordinary rules take them. Nothing is kept of the question: every pass asks
+   * it again of the record.
+   */
+  private async heldForAnswer(keys: Set<string>) {
+    const { synced, remote } = this.record;
+    const known = [...keys].filter((key) => synced[key] && !isIgnored(key) && !this.skip.has(key));
+    const none = new Set<string>();
+    if (known.some((key) => remote[key])) return none;
+    // An edit beats a delete: a file changed here goes up whatever the answer.
+    const doomed = known.filter((key) => this.files.get(key)?.hash === synced[key].hash);
+    if (doomed.length < ASK_BEFORE_REMOVING || this.allDeleted === "remove") return none;
+    if (this.allDeleted === "keep") {
+      for (const key of doomed) delete synced[key];
+      await this.save();
+      return none;
+    }
+    this.result.attention.push({ kind: "all-deleted", count: doomed.length });
+    return new Set(doomed);
   }
 
   private save() {

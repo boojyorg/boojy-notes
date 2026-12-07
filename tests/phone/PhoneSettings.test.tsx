@@ -24,6 +24,7 @@ const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
   status: OFF,
   choosing: null,
   syncNow: vi.fn(),
+  answerAllDeleted: vi.fn(),
   signInAgain: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
@@ -339,6 +340,26 @@ describe("Settings on the phone", () => {
       expect(screen.queryByTestId("location-add")).toBeNull();
       expect(screen.queryByText("Storage locations")).toBeNull();
     });
+  });
+
+  // Try again would only ask once more: the two answers stand in its place.
+  it("offers to put the notes back or remove them when Dropbox has none of them", () => {
+    const asked = sync({
+      status: { ...SYNCED, state: "problem", problems: [{ kind: "all-deleted", count: 36 }] },
+    });
+    show(asked);
+    expect(screen.getByText(/Dropbox no longer has the 36 files/)).toBeTruthy();
+    const items = menuOf("main");
+    expect(items.slice(0, 3)).toEqual([
+      "Put back in Dropbox",
+      "Remove from this phone",
+      "Disconnect Dropbox",
+    ]);
+    fireEvent.click(screen.getByTestId("sync-keep"));
+    expect(asked.answerAllDeleted).toHaveBeenCalledWith("keep");
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    expect(asked.answerAllDeleted).toHaveBeenLastCalledWith("remove");
   });
 
   it("goes back on its arrow and on Escape, but an open menu takes its own Escape", () => {

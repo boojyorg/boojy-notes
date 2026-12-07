@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
+import type { AllDeletedAnswer } from "../sync/engine";
 import type { ChooseFolder } from "./syncFolder";
 
 /** Sync as the app sees it (install.ts hands it over on the phone). */
@@ -9,6 +10,8 @@ export interface PhoneSyncAPI {
   status(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   syncNow(): void;
+  /** The answer to Dropbox holding none of the synced files; the next pass acts on it. */
+  answerAllDeleted(answer: AllDeletedAnswer): void;
   /** Throws when the sign-in is cancelled or fails; nothing changes then. */
   signInAgain(): Promise<void>;
   /**
@@ -72,6 +75,10 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
   }, [api]);
 
   const syncNow = useCallback(() => api?.syncNow(), [api]);
+  const answerAllDeleted = useCallback(
+    (answer: AllDeletedAnswer) => api?.answerAllDeleted(answer),
+    [api],
+  );
 
   const connect = useCallback(async () => {
     try {
@@ -135,8 +142,10 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
   // One object per shown state: the sidebar is memoised on its props.
   return useMemo(
     () =>
-      api && shown ? { status: shown, choosing, syncNow, signInAgain, connect, disconnect } : null,
-    [api, shown, choosing, syncNow, signInAgain, connect, disconnect],
+      api && shown
+        ? { status: shown, choosing, syncNow, answerAllDeleted, signInAgain, connect, disconnect }
+        : null,
+    [api, shown, choosing, syncNow, answerAllDeleted, signInAgain, connect, disconnect],
   );
 }
 

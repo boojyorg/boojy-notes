@@ -57,9 +57,12 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
 
 const passes = vi.fn<() => Promise<PassResult>>();
 const tokensUsed: string[] = [];
+/** The answer each pass was handed for Dropbox holding none of the synced files. */
+const answersGiven: (string | undefined)[] = [];
 vi.mock("../../src/sync/engine", () => ({
-  syncPass: async () => {
+  syncPass: async ({ allDeleted }: { allDeleted?: string }) => {
     tokensUsed.push(await remotes[0].token()); // the worker's, made first
+    answersGiven.push(allDeleted);
     return passes();
   },
 }));
@@ -177,6 +180,7 @@ beforeEach(() => {
   dropboxReachable = true;
   longpoll = hang;
   tokensUsed.length = 0;
+  answersGiven.length = 0;
   passes.mockReset();
   browserOpen.mockReset();
   exchangeCode.mockReset();
@@ -201,6 +205,32 @@ describe("the phone's sync worker", () => {
     await passGate.end();
     expect(sync.status.status().state).toBe("synced");
     expect(passes).toHaveBeenCalledTimes(2);
+  });
+
+  // The answer is for one question: a later pass that finds the vault emptied again asks again.
+  it("hands the answer about an emptied Dropbox to the next pass, and to that pass alone", async () => {
+    passes.mockResolvedValue(done());
+    const { sync } = await started();
+    await vi.advanceTimersByTimeAsync(0);
+    sync.answerAllDeleted("keep");
+    await vi.advanceTimersByTimeAsync(0);
+    sync.syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answersGiven).toEqual([undefined, "keep", undefined]);
+  });
+
+  // A pass that never reached Dropbox acted on nothing: the answer waits for one that does.
+  it("keeps the answer through a pass that failed", async () => {
+    passes.mockResolvedValueOnce(done());
+    const { sync } = await started();
+    await vi.advanceTimersByTimeAsync(0);
+    passes.mockRejectedValueOnce(new Error("no network"));
+    sync.answerAllDeleted("remove");
+    await vi.advanceTimersByTimeAsync(0);
+    passes.mockResolvedValue(done());
+    sync.syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answersGiven).toEqual([undefined, "remove", "remove"]);
   });
 
   it("asks for a pass at once when Dropbox expires the long-poll's cursor", async () => {

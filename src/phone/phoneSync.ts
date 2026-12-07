@@ -7,7 +7,7 @@ import {
   exchangeCode,
   refreshingToken,
 } from "../sync/dropboxClient";
-import { type PassResult, syncPass } from "../sync/engine";
+import { type AllDeletedAnswer, type PassResult, syncPass } from "../sync/engine";
 import { loadRecord } from "../sync/syncRecord";
 import { createSyncRunner } from "../sync/syncRunner";
 import { createSyncStatus, type FailureMeaning, SyncProblemError } from "../sync/syncStatus";
@@ -158,6 +158,12 @@ export function createPhoneSync(
   /** The pass under way, which a disconnect waits out. */
   let inFlight: Promise<unknown> = Promise.resolve();
   let begun = false;
+  /**
+   * What the person said to Dropbox holding none of the synced files, until a
+   * pass has acted on it. Never kept past the app: a pass that dies with files
+   * still waiting asks again.
+   */
+  let allDeleted: AllDeletedAnswer | undefined;
 
   const takeSecrets = (kept: Secrets | null) => {
     secrets = kept;
@@ -281,7 +287,14 @@ export function createPhoneSync(
     status.started();
     try {
       await verify(bound, through);
-      const result = await syncPass({ local, remote: through, onProgress: status.progress });
+      const answer = allDeleted;
+      const result = await syncPass({
+        local,
+        remote: through,
+        onProgress: status.progress,
+        allDeleted: answer,
+      });
+      if (allDeleted === answer) allDeleted = undefined;
       for (const line of result.log) log(line);
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));
       log(`pass done in ${Date.now() - started} ms${result.again ? ", another to follow" : ""}`);
@@ -499,6 +512,11 @@ export function createPhoneSync(
     },
     /** Try again, from the sync menu. */
     syncNow: () => request(true),
+    /** The answer to `all-deleted`, from Settings: the next pass puts the files back or lets them go. */
+    answerAllDeleted(answer: AllDeletedAnswer) {
+      allDeleted = answer;
+      request(true);
+    },
     /** A save in the editor asks for a pass a moment later, while connected. */
     localChanged() {
       if (!binding) return;
