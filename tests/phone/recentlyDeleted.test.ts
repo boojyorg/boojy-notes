@@ -144,6 +144,54 @@ describe("Recently Deleted on the phone", () => {
     expect(under(files, "deleted")).toEqual([]);
   });
 
+  // Home asks at every start: reading every folder in the bin each time held
+  // the vault, and sync's first pass behind it, for seconds.
+  it("reads a moment's folders once, not at every start", async () => {
+    const { vault, files, restart, later } = setup();
+    await vault.api.writeNote(note("n1", "One", "a", "Ideas"));
+    await vault.api.writeNote(note("n2", "Two", "b"));
+    await vault.api.trashNote("n1");
+    later(1000);
+    await vault.api.trashNote("n2");
+    later(1000);
+    expect((await restart().api.listDeletedNotes()).map((r) => r.id)).toEqual(["n2", "n1"]);
+
+    later(1000);
+    const list = vi.spyOn(files, "list");
+    expect((await restart().api.listDeletedNotes()).map((r) => r.id)).toEqual(["n2", "n1"]);
+    expect(list.mock.calls.map(([dir]) => dir)).toEqual(["deleted"]);
+    list.mockRestore();
+  });
+
+  it("still takes in what reached the bin since the last tidy", async () => {
+    const { vault, files, restart, later } = setup();
+    await vault.api.writeNote(note("n1", "One", "a"));
+    await vault.api.trashNote("n1");
+    later(1000);
+    await restart().api.listDeletedNotes();
+    // A delete that died after its file moved and before its entry was kept.
+    later(60_000);
+    await files.write("deleted/2026-10-17T12-01-01-000Z/Lost.md", bytes("kept"));
+    later(1000);
+    const rows = await restart().api.listDeletedNotes();
+    expect(rows.map((r) => r.name).sort()).toEqual(["Lost", "One"]);
+  });
+
+  it("drops the entry of a moment that has gone", async () => {
+    const { vault, files, restart, later } = setup();
+    await vault.api.writeNote(note("n1", "One", "a"));
+    await vault.api.trashNote("n1");
+    later(1000);
+    await restart().api.listDeletedNotes();
+    // Deepest first, through the store's own calls (the bin may be another store's).
+    for (const path of under(files, "deleted").reverse()) {
+      if (files.store.get(path) === "dir") await files.rmdir(path);
+      else await files.remove(path);
+    }
+    later(1000);
+    expect(await restart().api.listDeletedNotes()).toEqual([]);
+  });
+
   it("adopts a note deleted before ids were kept, under an id that lasts", async () => {
     const { files, restart } = setup();
     await files.write("deleted/2026-10-10T08-30-00-000Z/Ideas/Old.md", bytes("kept"));
