@@ -5,7 +5,7 @@
 ### Improvements
 
 - **The phone's first sync after opening is quicker** — Opening the app read every folder in Recently Deleted and every note in the vault before sync could fetch anything, so a note changed on another device took many seconds to appear. Folders in Recently Deleted are now read once, not at every start, and the app remembers what it knows about each file between starts, so it re-reads only what changed. On a Pixel 8a with 300 notes the first sync went from about 6.5 seconds to under 3.
-- **The phone's Home opens with its notes** — With a few hundred notes, opening the app showed the top row over an empty list for a moment before the notes arrived. The app now waits up to a second for the notes before it draws, so Home appears once, already full. A very large or slow folder still shows Home first and fills it after.
+- **The phone's Home opens with its notes** — Opening the app showed a blank page after the launch screen, then Home's top row over an empty list, then the notes. The launch screen now stays until Home is drawn with its notes, so the app appears once, already full, and no later than the notes used to arrive. A very large or slow folder still shows Home first and fills it after.
 
 ### Fixes
 

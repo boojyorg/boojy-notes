@@ -22,13 +22,15 @@ public class MainActivity extends BridgeActivity {
         // page, and the app's own screen comes after.
         SplashScreen launch = SplashScreen.installSplashScreen(this);
         long began = SystemClock.uptimeMillis();
-        launch.setKeepOnScreenCondition(() -> !shown && SystemClock.uptimeMillis() - began < LAUNCH_SCREEN_MS);
         // The app's own plugins are registered before the bridge starts.
         registerPlugin(HoldFeelPlugin.class);
         registerPlugin(SelectWordPlugin.class);
         registerPlugin(FolderAccessPlugin.class);
         registerPlugin(StartPlugin.class);
         super.onCreate(savedInstanceState);
+        // Asked for after the bridge has set the app's theme: the condition
+        // reaches for the content view, which the launch theme cannot make.
+        launch.setKeepOnScreenCondition(() -> !shown && SystemClock.uptimeMillis() - began < LAUNCH_SCREEN_MS);
         // The condition is asked only before a draw, and nothing draws while it holds.
         content().postDelayed(() -> content().invalidate(), LAUNCH_SCREEN_MS);
     }

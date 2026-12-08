@@ -223,5 +223,6 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **Home**: the N, Search, ··· (`HomeMenu`). No open
   row (`phone-press.spec.ts`). **New note is the one teal surface.** **Cards: the notes edited last**
   (`recentCards.ts`), at any sort. **Settings: locations, ticked at the press** (`PhoneSettings`).
+  **The launch screen stays until Home has its notes** (`useStartShown`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
   most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.
