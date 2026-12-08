@@ -1,5 +1,11 @@
-import type { ReactNode } from "react";
-import { MoreHorizontalIcon, NewNoteIcon, SearchIcon } from "../components/Icons";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  CheckIcon,
+  MoreHorizontalIcon,
+  NewNoteIcon,
+  RefreshIcon,
+  SearchIcon,
+} from "../components/Icons";
 import type { MenuAnchor } from "../components/Menu";
 import Wordmark from "../components/Wordmark";
 import { TOUCH } from "../constants/layout";
@@ -16,6 +22,42 @@ const MARK_H = 28;
 const FIELD_GAP = 20;
 /** How far the ···'s dots stand inside their button: an 18px glyph, centred, its dots 3px inside it. */
 const MORE_INSET = (TOUCH - 18) / 2 + 3;
+
+/** How long the tick stands in the field after a pass ends. */
+const SYNCED_SHOWS_MS = 1500;
+
+/**
+ * Trial: sync at work, seen without opening the menu. At the Search field's
+ * far end the arrows turn while a pass runs (one long enough to show at all:
+ * `SYNCING_SHOWS_AFTER_MS`), and end in a tick for a moment. Nothing at rest.
+ */
+function SyncMark({ state }: { state: string }) {
+  const turning = state === "syncing";
+  const [done, setDone] = useState(false);
+  const wasTurning = useRef(turning);
+  useEffect(() => {
+    const ended = wasTurning.current && !turning && state === "synced";
+    wasTurning.current = turning;
+    setDone(ended);
+    if (!ended) return;
+    const timer = setTimeout(() => setDone(false), SYNCED_SHOWS_MS);
+    return () => clearTimeout(timer);
+  }, [turning, state]);
+  if (!turning && !done) return null;
+  return (
+    <span
+      role="status"
+      aria-label={turning ? "Syncing" : "Synced"}
+      data-testid="home-sync-mark"
+      className="motion-fade"
+      style={{ display: "flex", marginLeft: "auto", flexShrink: 0 }}
+    >
+      <span className={turning ? "sync-turning" : undefined} style={{ display: "flex" }}>
+        {turning ? <RefreshIcon size={16} /> : <CheckIcon size={16} />}
+      </span>
+    </span>
+  );
+}
 
 const PLAIN = { border: "none", background: "transparent", padding: 0, font: "inherit" } as const;
 
@@ -35,12 +77,15 @@ export function HomeTop({
   onMenu,
   menuOpen,
   syncTrouble,
+  syncState = "off",
 }: {
   onTop: () => void;
   onSearch: () => void;
   onMenu: (anchor: MenuAnchor) => void;
   menuOpen: boolean;
   syncTrouble: boolean;
+  /** Sync's state as Home shows it. */
+  syncState?: string;
 }) {
   const { theme } = useTheme();
   const { TEXT, BG } = theme;
@@ -87,6 +132,7 @@ export function HomeTop({
       >
         <SearchIcon size={18} />
         <span>Search notes</span>
+        <SyncMark state={syncState} />
       </button>
       <button
         type="button"
