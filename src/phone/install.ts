@@ -187,6 +187,9 @@ const NOTES_WAIT_MS = 1000;
  */
 const NOTES_WAIT_BARE_MS = 250;
 
+/** How long after its notes a start that took kept text compares them with their files. */
+const KEPT_LOOK_AFTER_MS = 2000;
+
 const reloaded = () =>
   (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)
     ?.type === "reload";
@@ -446,5 +449,17 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
     lost: () => location.reload(),
   });
   watch.active(true, false);
-  App.addListener("appStateChange", ({ isActive }) => watch.active(isActive));
+  let front = true;
+  App.addListener("appStateChange", ({ isActive }) => {
+    front = isActive;
+    watch.active(isActive);
+  });
+  // A start that read every note compared each with its file. One that took
+  // kept text did not: the thorough look is owed, once Home is drawn. (In the
+  // background it is the return to the front that looks.)
+  read.then(() =>
+    setTimeout(() => {
+      if (front && vault.textsBelieved()) watch.active(true, true);
+    }, KEPT_LOOK_AFTER_MS),
+  );
 }

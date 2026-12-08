@@ -43,8 +43,11 @@ const HASH_SETTLED_MS = 2000;
 type KeptHash = { stamp: string; hash: string; at: number };
 /** A note's text as last read, the stamp it holds for, and when that stamp was listed. */
 type KeptText = { stamp: string; text: string; at: number };
-/** Past this many characters of notes, their text is not kept between starts. */
-const KEPT_TEXT_MAX = 20_000_000;
+/**
+ * Past this many characters of notes, their text is not kept between starts:
+ * the file is written whole, through the bridge, and a start reads as it did.
+ */
+const KEPT_TEXT_MAX = 6_000_000;
 
 type PhoneNote = Note & { id: string; _filePath?: string };
 type Listener<T> = (payload: T) => void;
@@ -700,8 +703,17 @@ export function createPhoneVault(
           sight(rel);
           const stamp = stamps.get(abs(rel));
           const text = note && !note.unreadable ? seen.get(note.id) : undefined;
-          if (stamp && text !== undefined) texts[abs(rel)] = known ?? { stamp, text, at: listedAt };
+          if (!stamp || text === undefined) continue;
+          // As it was kept, while the file is as it was: nothing is written for a read that found nothing new.
+          const before = known ?? textsNow[abs(rel)];
+          const next =
+            before?.stamp === stamp && before.text === text
+              ? before
+              : { stamp, text, at: listedAt };
+          // Never text of a file too fresh to be believed: the next start reads it, and keeps it then.
+          if (settled(next)) texts[abs(rel)] = next;
         }
+        textsBelieved ||= kept.size > 0;
         keepTexts(texts);
         folderList = folders.join("\n");
         loaded = true;
@@ -1038,20 +1050,26 @@ export function createPhoneVault(
   // way round a read: a save still reads the file first (`writeNote`).
   /** What the file of kept text holds of each note (`mark`), as last read or written: nothing is written twice. */
   let textsOnFile = new Map<string, string>();
+  /** The file holds something that is not this place's kept text (another folder's, or damage): it goes. */
+  let textsFileOdd = false;
+  /** The text as the latest read kept it, and what of it is still to be written. */
+  let textsNow: Record<string, KeptText> = {};
+  let textsUnsaved = false;
+  /** A start took text from the file: nothing compared those notes with their files yet. */
+  let textsBelieved = false;
   let textsSaved: Promise<void> = Promise.resolve();
   const TEXTS = join(STATE, "notes.json");
   /** A listing's time is part of it: text kept again at a later one is believed sooner. */
   const mark = (known: KeptText) => `${known.stamp}@${known.at}`;
   const loadTexts = async () => {
     const kept = new Map<string, KeptText>();
+    let raw: string | null = null;
     try {
       const bytes = files.readText ? null : await files.read(TEXTS);
-      const raw = files.readText
-        ? await files.readText(TEXTS)
-        : bytes && new TextDecoder().decode(bytes);
+      raw = files.readText ? await files.readText(TEXTS) : bytes && new TextDecoder().decode(bytes);
       if (!raw) return kept;
       const file = JSON.parse(raw) as { place?: string; notes?: Record<string, KeptText> };
-      if (file.place !== place) return kept;
+      if (file.place !== place) throw new Error("another place's");
       for (const [path, known] of Object.entries(file.notes ?? {})) {
         if (typeof known?.text !== "string" || typeof known.stamp !== "string") continue;
         if (typeof known.at !== "number") continue;
@@ -1059,31 +1077,56 @@ export function createPhoneVault(
         if (settled(known)) kept.set(path, known);
       }
     } catch {
-      // Unreadable: the notes are read from their files, as before there was one.
+      // Unreadable, or not this place's: the notes are read from their files,
+      // as before there was one, and the file is replaced.
+      textsFileOdd = raw !== null;
+      textsOnFile = new Map();
+      kept.clear();
     }
     return kept;
   };
-  /** Keeps the notes' text as this read found it, when the file holds anything else. Not waited for. */
-  const keepTexts = (texts: Record<string, KeptText>) => {
-    const paths = Object.keys(texts);
-    const same =
-      paths.length === textsOnFile.size &&
-      paths.every((path) => textsOnFile.get(path) === mark(texts[path]));
-    if (same) return;
-    const size = paths.reduce((sum, path) => sum + texts[path].text.length, 0);
+  /**
+   * Writes the kept text as it now stands, once however often it was asked
+   * for meanwhile. Not waited for: a start does not wait to have it kept.
+   */
+  const saveTexts = () => {
+    textsUnsaved = true;
     textsSaved = textsSaved.then(async () => {
+      if (!textsUnsaved) return;
+      textsUnsaved = false;
+      const texts = textsNow;
+      const paths = Object.keys(texts);
+      const size = paths.reduce((sum, path) => sum + texts[path].text.length, 0);
       try {
-        if (size > KEPT_TEXT_MAX) {
+        if (!paths.length || size > KEPT_TEXT_MAX) {
           if (await files.exists(TEXTS)) await files.remove(TEXTS);
           textsOnFile = new Map();
-          return;
+        } else {
+          await files.write(TEXTS, encoder.encode(JSON.stringify({ place, notes: texts })));
+          textsOnFile = new Map(paths.map((path) => [path, mark(texts[path])]));
         }
-        await files.write(TEXTS, encoder.encode(JSON.stringify({ place, notes: texts })));
-        textsOnFile = new Map(paths.map((path) => [path, mark(texts[path])]));
+        textsFileOdd = false;
       } catch {
         // Not kept this time: the next start reads the files.
       }
     });
+  };
+  /** Keeps the notes' text as this read found it, when the file holds anything else. */
+  const keepTexts = (texts: Record<string, KeptText>) => {
+    textsNow = texts;
+    const paths = Object.keys(texts);
+    const same =
+      !textsFileOdd &&
+      paths.length === textsOnFile.size &&
+      paths.every((path) => textsOnFile.get(path) === mark(texts[path]));
+    if (!same) saveTexts();
+  };
+  /** A file was found to hold other text than was kept for it, at whatever stamp: that text goes. */
+  const forgetText = (rel: string) => {
+    if (!(abs(rel) in textsNow)) return;
+    const { [abs(rel)]: _gone, ...rest } = textsNow;
+    textsNow = rest;
+    saveTexts();
   };
 
   const store: LocalStore & { forgetSync(): Promise<void> } = {
@@ -1212,6 +1255,7 @@ export function createPhoneVault(
     hashes.delete(abs(rel));
     hashesUnsaved = true;
     await saveHashes();
+    forgetText(rel);
     const note = await parse(rel, known);
     if (!note) return;
     changedAt.set(note.id, ++clock);
@@ -1348,5 +1392,13 @@ export function createPhoneVault(
       return work();
     });
 
-  return { api, store, checkOutside, atRest, textsKept: () => textsSaved };
+  return {
+    api,
+    store,
+    checkOutside,
+    atRest,
+    textsKept: () => textsSaved,
+    /** The start's notes came, in part, from kept text: a thorough look is owed. */
+    textsBelieved: () => textsBelieved,
+  };
 }

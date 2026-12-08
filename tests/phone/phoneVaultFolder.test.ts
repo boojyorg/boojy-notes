@@ -221,14 +221,63 @@ describe("the vault in a picked folder", () => {
       expect((await start(files, { place: "another" })).reads).toEqual([]);
     });
 
+    // A sync tool can leave new text at the old size and time. The thorough
+    // look finds it; the text kept for that stamp must go too, or every later
+    // start showed the old text again.
+    it("is forgotten for a file the thorough look found changed at one size and time", async () => {
+      const { files, fake } = thirty();
+      await start(files);
+      const { vault, text } = await start(files);
+      expect(vault.textsBelieved()).toBe(true);
+      fake.outside.put("Note 4.md", bytes("TEXT 4"), { quiet: true });
+      expect(text("Note 4")).toBe("text 4");
+      const changed: string[] = [];
+      vault.api.onFileChanged((n) => changed.push(n.title));
+      await vault.checkOutside({ thorough: true });
+      expect(changed).toEqual(["Note 4"]);
+      await vault.textsKept();
+      const next = await start(files);
+      expect([next.reads, next.text("Note 4")]).toEqual([["readMany 1"], "TEXT 4"]);
+    });
+
+    it("says a start read every note when it did, and writes nothing for a later read that found nothing new", async () => {
+      const { files } = thirty();
+      const writes: string[] = [];
+      const write = files.write.bind(files);
+      files.write = async (path, data) => {
+        if (path === "state/notes.json") writes.push(path);
+        return write(path, data);
+      };
+      const { vault } = await start(files);
+      expect(vault.textsBelieved()).toBe(false);
+      expect(writes).toHaveLength(1);
+      // The editor asks for every note again, as it does when one is deleted.
+      for (let i = 0; i < 3; i++) await vault.api.readAllNotes();
+      await vault.textsKept();
+      expect(writes).toHaveLength(1);
+    });
+
+    it("leaves no other folder's text behind, though this one holds no note", async () => {
+      const { files } = thirty();
+      await start(files, { place: "one" });
+      expect(await files.exists("state/notes.json")).toBe(true);
+      const empty = open();
+      await empty.files.write(
+        "state/notes.json",
+        (await files.read("state/notes.json")) as Uint8Array,
+      );
+      await start(empty.files, { place: "another" });
+      expect(await empty.files.exists("state/notes.json")).toBe(false);
+    });
+
     it("is not kept for more notes than it is worth keeping", async () => {
       const { files, fake } = open();
       // Each small enough for the fake's bridge, together past the limit.
       const big = `\`\`\`\n${"a line of code\n".repeat(4_000)}\`\`\`\n`;
-      for (let i = 0; i < 350; i++) fake.outside.put(`Big ${i}.md`, bytes(big));
-      expect((await start(files)).reads).toEqual(["readMany 350"]);
+      for (let i = 0; i < 110; i++) fake.outside.put(`Big ${i}.md`, bytes(big));
+      expect((await start(files)).reads).toEqual(["readMany 110"]);
       expect(await files.exists("state/notes.json")).toBe(false);
-      expect((await start(files)).reads).toEqual(["readMany 350"]);
+      expect((await start(files)).reads).toEqual(["readMany 110"]);
     });
   });
 
