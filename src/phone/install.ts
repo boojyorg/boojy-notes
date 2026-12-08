@@ -187,8 +187,11 @@ const NOTES_WAIT_MS = 1000;
  */
 const NOTES_WAIT_BARE_MS = 250;
 
-/** How long after its notes a start that took kept text compares them with their files. */
-const KEPT_LOOK_AFTER_MS = 2000;
+/**
+ * How long after its notes a start that took kept text compares them with
+ * their files: after the first sync pass as a rule, which the reading slows.
+ */
+const KEPT_LOOK_AFTER_MS = 4000;
 
 const reloaded = () =>
   (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)

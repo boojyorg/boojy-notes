@@ -785,7 +785,7 @@ describe("where a start keeps the notes", () => {
         Object.assign(disk, { state: ["ids.json"], choice: "folder" });
         reachable.mockResolvedValue({ tree: "t", root: "primary:Documents/Boojy Notes" });
         await startOf(true);
-        await vi.advanceTimersByTimeAsync(1999);
+        await vi.advanceTimersByTimeAsync(3999);
         expect(checkOutside).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         expect(checkOutside.mock.calls).toEqual(believed ? [[{ thorough: true }]] : []);
@@ -806,7 +806,7 @@ describe("where a start keeps the notes", () => {
       await startOf(true);
       checkOutside.mockClear();
       device.stateChange?.({ isActive: false });
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(8000);
       expect(checkOutside).not.toHaveBeenCalled();
     } finally {
       vaultSays.believed = false;
