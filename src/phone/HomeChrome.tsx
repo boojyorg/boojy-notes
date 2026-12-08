@@ -122,7 +122,16 @@ export function HomeTop({
         }}
       >
         <SearchIcon size={18} />
-        <span>Search notes</span>
+        <span
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+            textOverflow: "ellipsis",
+          }}
+        >
+          Search notes
+        </span>
         <SyncMark state={syncState} />
       </button>
       <button

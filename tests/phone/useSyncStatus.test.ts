@@ -69,6 +69,19 @@ describe("sync's state on Home", () => {
     expect(result.current?.status.state).toBe("synced");
   });
 
+  // Each file's progress is a new status: a timer restarted by each never ran out.
+  it("shows a long pass as syncing while its progress keeps arriving", () => {
+    const { sync, set } = fakeSync(status("synced"));
+    api = { sync };
+    const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
+    for (let done = 0; done < 4; done++) {
+      set({ ...status("syncing"), progress: { done, total: 20 } });
+      act(() => vi.advanceTimersByTime(SYNCING_SHOWS_AFTER_MS / 2));
+    }
+    expect(result.current?.status.state).toBe("syncing");
+    expect(result.current?.status.progress).toEqual({ done: 3, total: 20 });
+  });
+
   it("shows a slow pass as syncing", () => {
     const { sync, set } = fakeSync(status("synced"));
     api = { sync };

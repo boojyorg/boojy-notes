@@ -54,15 +54,19 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
   useEffect(() => api?.subscribe(setStatus), [api]);
 
   // A pass that ends quickly never shows as syncing; the state before it stays.
+  // The wait is counted from the pass's start: its progress, a new status per
+  // file, must not start it again, or a long pass would never show.
+  const latest = useRef(status);
+  latest.current = status;
+  const syncing = status?.state === "syncing";
+  useEffect(() => {
+    if (!syncing) return;
+    const timer = setTimeout(() => setShown(latest.current), SYNCING_SHOWS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [syncing]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the new status is the trigger
   useEffect(() => {
-    if (!status) return;
-    if (status.state !== "syncing" || shown?.state === "syncing") {
-      setShown(status);
-      return;
-    }
-    const timer = setTimeout(() => setShown(status), SYNCING_SHOWS_AFTER_MS);
-    return () => clearTimeout(timer);
+    if (status && (status.state !== "syncing" || shown?.state === "syncing")) setShown(status);
   }, [status]);
 
   const signInAgain = useCallback(async () => {
