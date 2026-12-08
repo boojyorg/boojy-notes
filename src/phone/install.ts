@@ -174,10 +174,12 @@ const locationRows = ({ open, list }: Locations, kept: Kept[]): LocationRow[] =>
   });
 
 /**
- * How long a start waits for the notes before it draws without them: a small
- * vault's Home is whole on its first frame, a large one's shows and then fills.
+ * How long a start waits for the notes before it draws without them: Home is
+ * whole on its first frame, never its top row over an empty list, unless the
+ * read is slower than a person would wait at a blank screen. Then it shows
+ * and fills.
  */
-const NOTES_WAIT_MS = 250;
+const NOTES_WAIT_MS = 1000;
 
 /**
  * A read made before the app renders, kept for the first to ask: Home then

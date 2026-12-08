@@ -204,6 +204,7 @@ describe("the notes a start reads ahead", () => {
     return heard;
   };
   afterEach(() => {
+    vi.useRealTimers();
     for (const key of Object.keys(vaultApi)) delete vaultApi[key];
   });
 
@@ -230,14 +231,45 @@ describe("the notes a start reads ahead", () => {
     expect(await api.readFolders()).toEqual(["Folder 2"]);
   });
 
+  // A few hundred notes take longer to read than the app once waited: Home
+  // drew its top row over an empty list, and the notes came after.
+  it("holds the app's first frame for a read of a few hundred notes", async () => {
+    vi.useFakeTimers();
+    Object.assign(vaultApi, {
+      readAllNotes: vi.fn(
+        () => new Promise((done) => setTimeout(() => done({ whole: true }), 600)),
+      ),
+      readFolders: vi.fn(async () => []),
+    });
+    let started = false;
+    const booting = boot().then((api) => {
+      started = true;
+      return api;
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(started).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await (await booting).readAllNotes()).toEqual({ whole: true });
+    expect(vaultApi.readAllNotes).toHaveBeenCalledOnce();
+  });
+
   // A large vault takes seconds to read: the app shows meanwhile, and the notes follow.
   it("doesn't hold the app's first frame for a read that takes long", async () => {
+    vi.useFakeTimers();
     let finish = (_notes: unknown) => {};
     Object.assign(vaultApi, {
       readAllNotes: vi.fn(() => new Promise((done) => (finish = done))),
       readFolders: vi.fn(async () => []),
     });
-    const api = await boot();
+    let started = false;
+    const booting = boot().then((api) => {
+      started = true;
+      return api;
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(started).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const api = await booting;
     const asked = api.readAllNotes();
     finish({ late: true });
     expect(await asked).toEqual({ late: true });
