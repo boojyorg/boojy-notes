@@ -12,8 +12,8 @@
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
   (`forgetSync`); outside changes found (`checkOutside`). **A kept hash or text holds only for a
-  stamp older than its listing** (`settled`); a save still reads.
-  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied whole
+  stamp older than its listing** (`settled`); saves still read.
+  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
   first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, notes read ahead (`readAhead`); no shared folder. `locations.test.ts`.
