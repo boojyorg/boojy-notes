@@ -219,8 +219,8 @@ describe("the phone's sync worker", () => {
     expect(answersGiven).toEqual([undefined, "keep", undefined]);
   });
 
-  // A pass that never reached Dropbox acted on nothing: the answer waits for one that does.
-  it("keeps the answer through a pass that failed", async () => {
+  // Left armed through a failure it would act days later, unasked, on whatever waited then.
+  it("drops the answer with a pass that failed: the question is asked again", async () => {
     passes.mockResolvedValueOnce(done());
     const { sync } = await started();
     await vi.advanceTimersByTimeAsync(0);
@@ -230,7 +230,7 @@ describe("the phone's sync worker", () => {
     passes.mockResolvedValue(done());
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
-    expect(answersGiven).toEqual([undefined, "remove", "remove"]);
+    expect(answersGiven).toEqual([undefined, "remove", undefined]);
   });
 
   it("asks for a pass at once when Dropbox expires the long-poll's cursor", async () => {

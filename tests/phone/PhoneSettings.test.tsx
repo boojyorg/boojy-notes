@@ -343,11 +343,12 @@ describe("Settings on the phone", () => {
   });
 
   // Try again would only ask once more: the two answers stand in its place.
-  it("offers to put the notes back or remove them when Dropbox has none of them", () => {
+  it("offers to put the notes back or remove them when Dropbox has none of them", async () => {
     const asked = sync({
       status: { ...SYNCED, state: "problem", problems: [{ kind: "all-deleted", count: 36 }] },
     });
-    show(asked);
+    const confirm = vi.fn(async () => false);
+    show(asked, undefined, { confirm });
     expect(screen.getByText(/Dropbox no longer has the 36 files/)).toBeTruthy();
     const items = menuOf("main");
     expect(items.slice(0, 3)).toEqual([
@@ -357,9 +358,36 @@ describe("Settings on the phone", () => {
     ]);
     fireEvent.click(screen.getByTestId("sync-keep"));
     expect(asked.answerAllDeleted).toHaveBeenCalledWith("keep");
+
+    // The removal asks first, saying how many; declined, nothing is answered.
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
-    expect(asked.answerAllDeleted).toHaveBeenLastCalledWith("remove");
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Remove 36 files from this phone?" });
+    expect(asked.answerAllDeleted).toHaveBeenCalledTimes(1);
+
+    confirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() => expect(asked.answerAllDeleted).toHaveBeenLastCalledWith("remove"));
+  });
+
+  // A sign-in that has gone must be mended before either answer can act.
+  it("keeps Sign in again beside the two answers", () => {
+    show(
+      sync({
+        status: {
+          ...SYNCED,
+          state: "problem",
+          problems: [{ kind: "signed-out" }, { kind: "all-deleted", count: 36 }],
+        },
+      }),
+    );
+    expect(menuOf("main").slice(0, 3)).toEqual([
+      "Sign in again",
+      "Put back in Dropbox",
+      "Remove from this phone",
+    ]);
   });
 
   it("goes back on its arrow and on Escape, but an open menu takes its own Escape", () => {

@@ -530,10 +530,51 @@ describe("interruptions: the app killed at each point", () => {
       const result = await env.settle();
       expect(result.attention).toEqual([{ kind: "all-deleted", count: 3 }]);
       expect(env.dropbox.paths()).toEqual(["New.md"]);
+      // Dropbox is no longer empty, by the phone's own upload: the question still stands.
+      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect(env.phone.paths()).toEqual(["A.md", "Ideas/B.md", "Ideas/C.md", "New.md"]);
+    });
+
+    it("goes on asking when a held note is edited: that one goes up, the rest wait", async () => {
+      const env = await emptied();
+      await env.settle();
+      env.phone.type("A.md", "edited while it asks");
+      const result = await env.settle();
+      expect(result.attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+      expect(env.dropbox.paths()).toEqual(["A.md"]);
+      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+      expect(env.phone.paths()).toEqual(Object.keys(NOTES));
+    });
+
+    it("takes an answer only for the files it asked about", async () => {
+      const env = await emptied();
+      // Never asked: an answer left over from another time removes nothing.
+      const result = await env.sync("remove");
+      expect(result.attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect(env.phone.paths()).toEqual(Object.keys(NOTES));
+    });
+
+    it("stops asking once Dropbox has the files again", async () => {
+      const env = await emptied();
+      await env.settle();
+      for (const [path, content] of Object.entries(NOTES))
+        await env.dropbox.macWrite(path, content);
+      const result = await env.settle();
+      expect(result.attention).toEqual([]);
+      expectBoth(env, NOTES);
+    });
+
+    it("syncs folders that hold none of the waiting files", async () => {
+      const env = await emptied();
+      await env.settle();
+      await env.phone.makeFolder("Trips");
+      await env.settle();
+      expect(env.dropbox.folderPaths()).toEqual(["Trips"]);
     });
 
     it("puts them back in Dropbox when told to keep them", async () => {
       const env = await emptied();
+      await env.settle();
       await env.sync("keep");
       const result = await env.settle();
       expect(result.attention).toEqual([]);
@@ -542,6 +583,7 @@ describe("interruptions: the app killed at each point", () => {
 
     it("removes them from the phone when told to", async () => {
       const env = await emptied();
+      await env.settle();
       await env.sync("remove");
       const result = await env.settle();
       expect(result.attention).toEqual([]);

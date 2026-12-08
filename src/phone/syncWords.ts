@@ -54,8 +54,13 @@ export function syncAction(sync: PhoneSync): MenuItem | null {
  * so (`all-deleted`): they stand in the place of Try again, which would only
  * ask once more.
  */
-export function allDeletedActions(sync: PhoneSync): MenuItem[] {
-  if (!sync.status.problems.some((p) => p.kind === "all-deleted")) return [];
+export function allDeletedActions(
+  sync: PhoneSync,
+  /** Asks before the removal, saying how many files; resolves true to go on. */
+  confirmRemove: (count: number) => Promise<boolean>,
+): MenuItem[] {
+  const asked = sync.status.problems.find((p) => p.kind === "all-deleted");
+  if (asked?.kind !== "all-deleted") return [];
   return [
     {
       label: "Put back in Dropbox",
@@ -66,7 +71,9 @@ export function allDeletedActions(sync: PhoneSync): MenuItem[] {
       label: "Remove from this phone",
       testId: "sync-remove",
       danger: true,
-      action: () => sync.answerAllDeleted("remove"),
+      action: async () => {
+        if (await confirmRemove(asked.count)) sync.answerAllDeleted("remove");
+      },
     },
   ];
 }

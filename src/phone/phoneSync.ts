@@ -159,9 +159,10 @@ export function createPhoneSync(
   let inFlight: Promise<unknown> = Promise.resolve();
   let begun = false;
   /**
-   * What the person said to Dropbox holding none of the synced files, until a
-   * pass has acted on it. Never kept past the app: a pass that dies with files
-   * still waiting asks again.
+   * What the person said to Dropbox holding none of the synced files, for the
+   * next pass alone, whether or not it gets through: an answer left armed
+   * through a failure (offline, signed out) would act days later, unasked,
+   * on whatever waited then. The question stands until it is answered again.
    */
   let allDeleted: AllDeletedAnswer | undefined;
 
@@ -285,16 +286,15 @@ export function createPhoneSync(
     if (!bound || !through) return nothingDone();
     const started = Date.now();
     status.started();
+    const answer = allDeleted;
     try {
       await verify(bound, through);
-      const answer = allDeleted;
       const result = await syncPass({
         local,
         remote: through,
         onProgress: status.progress,
         allDeleted: answer,
       });
-      if (allDeleted === answer) allDeleted = undefined;
       for (const line of result.log) log(line);
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));
       log(`pass done in ${Date.now() - started} ms${result.again ? ", another to follow" : ""}`);
@@ -308,6 +308,9 @@ export function createPhoneSync(
       }
       retryIn(retryDelay(meaning));
       throw error;
+    } finally {
+      // One given while this pass ran is the next pass's.
+      if (allDeleted === answer) allDeleted = undefined;
     }
   }
 
@@ -318,6 +321,7 @@ export function createPhoneSync(
     takeSecrets(signIn);
     verified = accountKnown && signIn ? signIn.refreshToken : null;
     notBefore = 0;
+    allDeleted = undefined;
     status.connected(kept.folder);
     request();
   }
@@ -488,6 +492,7 @@ export function createPhoneSync(
       takeSecrets(null);
       verified = null;
       notBefore = 0;
+      allDeleted = undefined;
       log("disconnected");
       status.disconnected();
     },

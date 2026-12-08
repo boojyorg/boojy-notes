@@ -163,6 +163,10 @@ export class FakeDropbox implements Remote {
     return str(this.files.get(keyOf(path))?.bytes);
   }
 
+  folderPaths() {
+    return [...this.folders.values()].sort();
+  }
+
   paths() {
     return [...this.files.values()].map((f) => f.path).sort();
   }
