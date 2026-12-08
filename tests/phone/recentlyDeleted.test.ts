@@ -192,6 +192,30 @@ describe("Recently Deleted on the phone", () => {
     expect(await restart().api.listDeletedNotes()).toEqual([]);
   });
 
+  it("lists what is in the bin again when its entries are lost", async () => {
+    const { vault, files, restart, later } = setup();
+    await vault.api.writeNote(note("n1", "One", "a"));
+    await vault.api.trashNote("n1");
+    later(1000);
+    await restart().api.listDeletedNotes();
+    await files.remove("state/deleted.json");
+    later(1000);
+    expect((await restart().api.listDeletedNotes()).map((r) => r.name)).toEqual(["One"]);
+  });
+
+  it("is not blinded by a tidy made while the clock was ahead", async () => {
+    const { vault, files, restart, later } = setup();
+    await vault.api.writeNote(note("n1", "One", "a"));
+    await vault.api.trashNote("n1");
+    later(60 * 60 * 1000);
+    await restart().api.listDeletedNotes();
+    // The clock is put right, and a note reaches the bin with no entry.
+    later(-59 * 60 * 1000);
+    await files.write("deleted/2026-10-17T12-00-30-000Z/Lost.md", bytes("kept"));
+    const rows = await restart().api.listDeletedNotes();
+    expect(rows.map((r) => r.name).sort()).toEqual(["Lost", "One"]);
+  });
+
   it("adopts a note deleted before ids were kept, under an id that lasts", async () => {
     const { files, restart } = setup();
     await files.write("deleted/2026-10-10T08-30-00-000Z/Ideas/Old.md", bytes("kept"));
@@ -232,6 +256,28 @@ describe("a delete or restore cut short", () => {
       deleted: (await next.api.listDeletedNotes()).map((r) => r.id),
     };
   };
+
+  // Its moment was settled by an earlier tidy: nothing would look there again.
+  it("a restore killed after its file moved leaves no row behind, though the bin was tidied", async () => {
+    let armed = false;
+    const files = memoryFiles({
+      failOn: (op, path) => armed && op === "write" && path === "state/deleted.json",
+    });
+    const env = setup(files);
+    await env.vault.api.writeNote(note("n1", "Note", "text"));
+    await env.vault.api.readAllNotes();
+    await env.vault.api.trashNote("n1");
+    env.later(1000);
+    expect((await env.restart().api.listDeletedNotes()).map((r) => r.id)).toEqual(["n1"]);
+    env.later(1000);
+    const running = env.restart();
+    armed = true;
+    await expect(running.api.restoreDeletedNote("n1")).rejects.toThrow(/killed/);
+    armed = false;
+    const next = env.restart();
+    expect(Object.keys(await next.api.readAllNotes())).toEqual(["n1"]);
+    expect(await next.api.listDeletedNotes()).toEqual([]);
+  });
 
   it("a delete killed before its file moved leaves the note where it was", async () => {
     const state = await killedAt(

@@ -39,6 +39,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const DELETED_KEEP_MS = 30 * DAY;
 /** A kept hash is believed only for a file last modified this long before the hashes were saved. */
 const HASH_SETTLED_MS = 2000;
+/** A file's hash, the stamp (size and modified time) it holds for, and when that stamp was listed. */
+type KeptHash = { stamp: string; hash: string; at: number };
 
 type PhoneNote = Note & { id: string; _filePath?: string };
 type Listener<T> = (payload: T) => void;
@@ -210,7 +212,9 @@ export function createPhoneVault(
   // Nothing else writes the app's private storage; a picked folder is other
   // apps' too, and `checkOutside` looks for what they changed.
   const stamps = new Map<string, string>();
-  const hashes = new Map<string, { stamp: string; hash: string }>();
+  const hashes = new Map<string, KeptHash>();
+  /** When the latest walk began: the stamps a hash is taken at are that walk's. */
+  let walkedAt = 0;
   /** A note file's stamp when its text was last read and found to be what `seen` holds. */
   const sighted = new Map<string, string>();
   /** Forgets `path`; `folder` also what was under it (a rename may move a folder). */
@@ -507,9 +511,12 @@ export function createPhoneVault(
 
   /** note id → its place in the bin. */
   let bin: Record<string, BinEntry> | null = null;
+  /** Whether the entries were there to read: without them no moment counts as settled. */
+  let binKept = false;
   const loadBin = async () => {
     if (bin) return bin;
     const bytes = await files.read(join(STATE, "deleted.json"));
+    binKept = bytes !== null;
     bin = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : {};
     return bin as Record<string, BinEntry>;
   };
@@ -564,6 +571,9 @@ export function createPhoneVault(
     }
   };
 
+  const writeTidied = (at: number) =>
+    files.write(join(STATE, "bin-tidied.json"), encoder.encode(JSON.stringify({ at })));
+
   /**
    * The bin as it should be: whatever went over 30 days ago goes for good
    * (every file of that moment, notes or not), an entry whose file is gone is
@@ -578,7 +588,10 @@ export function createPhoneVault(
   const tidyBin = async () => {
     const entries = await loadBin();
     const started = now();
-    const since = await readTidied();
+    // A mark from a clock that has since gone back would hide what was binned
+    // after it; entries that were not there to read settle nothing.
+    const marked = binKept ? await readTidied() : 0;
+    const since = marked > started ? 0 : marked;
     let changed = false;
     const notesIn: string[] = [];
     const present = new Set<string>();
@@ -621,13 +634,22 @@ export function createPhoneVault(
     }
     if (changed) await saveBin();
     // After the entries, so a tidy that dies before this one reads again.
-    if (read.size) {
-      await files.write(
-        join(STATE, "bin-tidied.json"),
-        encoder.encode(JSON.stringify({ at: started })),
-      );
-    }
+    if (read.size || marked !== since) await writeTidied(started);
     return entries;
+  };
+
+  /**
+   * A restore or a removal for good takes a file out of a settled moment and
+   * its entry after: killed in between, the entry would outlive its file with
+   * no tidy to find it. The mark is lifted while `act` runs, so a start after
+   * such a death reads the whole bin once.
+   */
+  const unsettled = async <T>(act: () => Promise<T>): Promise<T> => {
+    const since = await readTidied();
+    if (since) await writeTidied(0);
+    const result = await act();
+    if (since) await writeTidied(since);
+    return result;
   };
 
   // ─── What the editor calls ───
@@ -861,9 +883,11 @@ export function createPhoneVault(
         await saveIndex();
         await writeRestored([...(await readRestored()), target]);
         // Moved, not rewritten: the bytes are the ones that were deleted.
-        await files.rename(from, abs(target));
-        delete entries[id];
-        await saveBin();
+        await unsettled(async () => {
+          await files.rename(from, abs(target));
+          delete entries[id];
+          await saveBin();
+        });
         await dropEmptyParents(from);
         const restored = await parse(target);
         await saveIndex();
@@ -879,9 +903,11 @@ export function createPhoneVault(
         const entry = entries[id];
         if (!entry) return false;
         const path = join(TRASH, entry.path);
-        if (await files.exists(path)) await files.remove(path);
-        delete entries[id];
-        await saveBin();
+        await unsettled(async () => {
+          if (await files.exists(path)) await files.remove(path);
+          delete entries[id];
+          await saveBin();
+        });
         await dropEmptyParents(path);
         emit(listeners.bin, undefined);
         return true;
@@ -914,7 +940,6 @@ export function createPhoneVault(
    */
   const hashChanged = async (rels: string[]) => {
     if (!files.readMany) return;
-    await loadHashes();
     const stale = rels.filter((rel) => {
       const stamp = stamps.get(abs(rel));
       return stamp && hashes.get(abs(rel))?.stamp !== stamp;
@@ -924,48 +949,50 @@ export function createPhoneVault(
     for (const [i, rel] of stale.entries()) {
       const bytes = read[i];
       const stamp = stamps.get(abs(rel));
-      if (bytes && stamp) hashes.set(abs(rel), { stamp, hash: await contentHash(bytes) });
+      if (bytes && stamp) {
+        hashes.set(abs(rel), { stamp, hash: await contentHash(bytes), at: walkedAt });
+        hashesUnsaved = true;
+      }
     }
-    hashesUnsaved = true;
   };
 
   // The hashes are kept between starts too (`state/hashes.json`), or the first
   // pass of every start read the whole vault before it could bring one note
   // down. A kept hash is believed only for the stamp it was taken at, and only
-  // if that file was last modified well before the walk it was saved after: a
-  // file written since has a later time, so it can never wear the old stamp,
-  // whatever the app forgot to forget before it died.
+  // if that file was last modified well before the walk that listed the stamp
+  // (each hash keeps its own walk's time): a file written since has a later
+  // time, so it can never wear the old stamp, whatever the app forgot to
+  // forget before it died. A store that tells no modified time gives nothing
+  // to go by, and its files are read at every start as before.
   let hashesLoaded = false;
   let hashesUnsaved = false;
+  const settled = (known: KeptHash) => {
+    const modified = Number(known.stamp.split(":")[1]);
+    return modified > 0 && modified < known.at - HASH_SETTLED_MS;
+  };
   const loadHashes = async () => {
     if (hashesLoaded) return;
     hashesLoaded = true;
     try {
       const bytes = await files.read(join(STATE, "hashes.json"));
       if (!bytes) return;
-      const kept = JSON.parse(new TextDecoder().decode(bytes)) as {
-        at: number;
-        hashes: Record<string, { stamp: string; hash: string }>;
-      };
-      for (const [path, known] of Object.entries(kept.hashes)) {
-        const modified = Number(known.stamp.split(":")[1]);
-        if (hashes.has(path) || !(modified < kept.at - HASH_SETTLED_MS)) continue;
-        if (typeof known.hash === "string") hashes.set(path, known);
+      const kept = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, KeptHash>;
+      for (const [path, known] of Object.entries(kept)) {
+        if (hashes.has(path) || typeof known?.hash !== "string" || typeof known.stamp !== "string")
+          continue;
+        if (typeof known.at === "number" && settled(known)) hashes.set(path, known);
       }
     } catch {
       // Unreadable: the files are read again, as before there was one.
     }
   };
-  /** Keeps the hashes of the files `walkedAt`'s walk listed, when any is new. */
-  const saveHashes = async (walkedAt: number) => {
+  /** Keeps the hashes that still hold for a listed file, when any was taken or dropped. */
+  const saveHashes = async () => {
     if (!hashesUnsaved) return;
-    const kept: Record<string, { stamp: string; hash: string }> = {};
+    const kept: Record<string, KeptHash> = {};
     for (const [path, known] of hashes) if (stamps.get(path) === known.stamp) kept[path] = known;
     try {
-      await files.write(
-        join(STATE, "hashes.json"),
-        encoder.encode(JSON.stringify({ at: walkedAt, hashes: kept })),
-      );
+      await files.write(join(STATE, "hashes.json"), encoder.encode(JSON.stringify(kept)));
       hashesUnsaved = false;
     } catch {
       // Not kept this time: the next start reads the files, and sync is unharmed.
@@ -975,10 +1002,11 @@ export function createPhoneVault(
   const store: LocalStore & { forgetSync(): Promise<void> } = {
     list: () =>
       lock(async () => {
-        const walkedAt = now();
+        await loadHashes();
+        walkedAt = now();
         const found = await walk();
         await hashChanged(found.files);
-        await saveHashes(walkedAt);
+        await saveHashes();
         return found;
       }),
     read: (rel) => lock(() => files.read(abs(rel))),
@@ -990,7 +1018,11 @@ export function createPhoneVault(
         const known = hashes.get(path);
         if (stamp && known?.stamp === stamp) return known.hash;
         const hash = await hashAt(rel);
-        if (hash && stamp) hashes.set(path, { stamp, hash });
+        if (hash && stamp) {
+          hashes.set(path, { stamp, hash, at: walkedAt });
+          // Where each file is asked for in turn (the app's own storage), kept by the next listing.
+          hashesUnsaved = true;
+        }
         return hash;
       }),
 
@@ -1088,7 +1120,11 @@ export function createPhoneVault(
 
   /** A known note's file holds other text: the editor takes it as it takes a synced change. */
   const takeChanged = async (rel: string, known: Known) => {
+    // The kept copy too, at once: the stamp may be the one its old hash holds for.
+    await loadHashes();
     hashes.delete(abs(rel));
+    hashesUnsaved = true;
+    await saveHashes();
     const note = await parse(rel, known);
     if (!note) return;
     changedAt.set(note.id, ++clock);

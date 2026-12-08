@@ -85,6 +85,20 @@ describe("the vault in a picked folder", () => {
       expect(await passOn(files)).toEqual(["readMany 30"]);
     });
 
+    // Each hash keeps the time of its own listing: saved again with later
+    // ones, a hash taken of a fresh file must not come to look settled.
+    it("stay unbelieved for a fresh file however often they are saved again", async () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 30; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      let clock = 100;
+      const vault = createPhoneVault(files, { now: () => clock });
+      await vault.store.list();
+      clock = Date.now();
+      fake.outside.put("Later.md", bytes("made later"));
+      await vault.store.list();
+      expect(await passOn(files)).toEqual(["readMany 30"]);
+    });
+
     it("are read again when the kept file is damaged", async () => {
       const { files, fake } = open();
       for (let i = 0; i < 3; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
