@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "../context/ThemeContext";
 import type { PickedFolder } from "./folderFiles";
 import { FolderLost, MovingNotes, NotMoved, PhoneSetup } from "./PhoneSetup";
+import { StartShown } from "./startShown";
 
 /**
  * A screen in the app's place before the app exists (the vault is built on
@@ -14,7 +15,12 @@ function ask<T>(screen: (done: (answer: T) => void) => React.ReactNode): Promise
       root.unmount();
       resolve(answer);
     };
-    root.render(<ThemeProvider>{screen(done)}</ThemeProvider>);
+    root.render(
+      <ThemeProvider>
+        <StartShown />
+        {screen(done)}
+      </ThemeProvider>,
+    );
   });
 }
 
@@ -41,6 +47,7 @@ export function showMoving() {
   const progress = (done: number, total: number) =>
     root.render(
       <ThemeProvider>
+        <StartShown />
         <MovingNotes done={done} total={total} />
       </ThemeProvider>,
     );

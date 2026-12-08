@@ -1,6 +1,8 @@
 import { Component } from "react";
 import { Z } from "../constants/zIndex";
 import { fontStack } from "../tokens/typography";
+import { isPhone } from "../utils/platform";
+import { startShown } from "../phone/startShown";
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -15,6 +17,8 @@ export default class ErrorBoundary extends Component {
   componentDidCatch(error, errorInfo) {
     console.error("[ErrorBoundary] Uncaught error:", error, errorInfo);
     this.setState({ errorInfo });
+    // A crash in the first render: the phone's launch screen must not hide it.
+    if (isPhone) startShown();
 
     // Attempt to flush noteData to localStorage as emergency backup
     try {

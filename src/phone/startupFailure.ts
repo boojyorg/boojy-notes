@@ -1,3 +1,5 @@
+import { startShown } from "./startShown";
+
 /**
  * In the app's place when the phone's start fails before the first render
  * (the vault or sync could not be set up): what went wrong, and Try again,
@@ -19,4 +21,5 @@ export function showStartupFailure(error: unknown, retry = () => location.reload
   button.onclick = () => retry();
   screen.append(note, button);
   document.body.append(screen);
+  startShown();
 }
