@@ -53,6 +53,61 @@ describe("the vault in a picked folder", () => {
     expect(await pass()).toEqual(["readMany 1"]);
   });
 
+  // A start that read the whole vault before its first pass could bring a
+  // note down: seconds, growing with every note and picture.
+  describe("the hashes kept between starts", () => {
+    const passOn = async (
+      files: ReturnType<typeof open>["files"],
+      now?: () => number,
+    ): Promise<string[]> => {
+      const vault = createPhoneVault(files, now ? { now } : {});
+      files.fake.calls.length = 0;
+      const listed = await vault.store.list();
+      for (const f of listed.files) await vault.store.hash?.(f);
+      return files.fake.calls.filter((c) => c.startsWith("readMany"));
+    };
+
+    it("spare a new start the reading, but for what changed while the app was closed", async () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 30; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      expect(await passOn(files)).toEqual(["readMany 30"]);
+      expect(await passOn(files)).toEqual([]);
+      fake.outside.put("Note 3.md", bytes("changed by another app"));
+      fake.outside.put("New.md", bytes("made by another app"));
+      expect(await passOn(files)).toEqual(["readMany 2"]);
+    });
+
+    it("are not believed for a file modified as they were saved", async () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 30; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      // The fake's modified times are small counts: saved at 100, none is safely before.
+      expect(await passOn(files, () => 100)).toEqual(["readMany 30"]);
+      expect(await passOn(files)).toEqual(["readMany 30"]);
+    });
+
+    // Each hash keeps the time of its own listing: saved again with later
+    // ones, a hash taken of a fresh file must not come to look settled.
+    it("stay unbelieved for a fresh file however often they are saved again", async () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 30; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      let clock = 100;
+      const vault = createPhoneVault(files, { now: () => clock });
+      await vault.store.list();
+      clock = Date.now();
+      fake.outside.put("Later.md", bytes("made later"));
+      await vault.store.list();
+      expect(await passOn(files)).toEqual(["readMany 30"]);
+    });
+
+    it("are read again when the kept file is damaged", async () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 3; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      await passOn(files);
+      await files.write("state/hashes.json", bytes("{not json"));
+      expect(await passOn(files)).toEqual(["readMany 3"]);
+    });
+  });
+
   it("saves, renames by capitals alone, deletes and restores a note, each seen in the folder", async () => {
     const { fake, vault } = open();
     await vault.api.writeNote(note("n1", "shopping", "eggs", "Home"));

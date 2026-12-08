@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements
+
+- **The phone's first sync after opening is quicker** — Opening the app read every folder in Recently Deleted and every note in the vault before sync could fetch anything, so a note changed on another device took many seconds to appear. Folders in Recently Deleted are now read once, not at every start, and the app remembers what it knows about each file between starts, so it re-reads only what changed. On a Pixel 8a with 300 notes the first sync went from about 6.5 seconds to under 3.
+
 ### Fixes
 
 - **The phone asks before removing every note** — If the Dropbox folder a phone syncs with was deleted, renamed, moved or emptied, the phone took that as every note deleted and moved them all to Recently Deleted. It now leaves them where they are and says that Dropbox no longer has them. In Settings, the location's menu offers "Put back in Dropbox" and "Remove from this phone". Notes deleted a few at a time still go as before, and anything new on the phone keeps syncing meanwhile.

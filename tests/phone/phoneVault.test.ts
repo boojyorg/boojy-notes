@@ -351,6 +351,45 @@ describe("a sync pass reads only what changed", () => {
     expect(second.hashes).toEqual(first.hashes);
   });
 
+  // The app's own storage is asked for each file in turn: its hashes are kept too.
+  it("reads no file at a new start while nothing changed", async () => {
+    const { disk, phone, pass } = counted();
+    await phone.api.writeNote(note("n1", "One", "one"));
+    await phone.api.writeNote(note("n2", "Two", "two"));
+    const first = await pass();
+    await pass();
+    const reads: string[] = [];
+    const read = disk.read;
+    disk.read = (p) => {
+      if (p.startsWith("vault/")) reads.push(p);
+      return read(p);
+    };
+    const again = createPhoneVault(disk);
+    const { files } = await again.store.list();
+    for (const f of files) expect(await again.store.hash?.(f)).toBe(first.hashes[f]);
+    expect(reads).toEqual([]);
+  });
+
+  // No modified time to go by: a same-size edit while the app was closed would pass unseen.
+  it("reads every file at a new start where the store tells no modified time", async () => {
+    const { disk, phone, pass } = counted();
+    const list = disk.list;
+    disk.list = async (dir) => (await list(dir)).map((entry) => ({ ...entry, mtime: 0 }));
+    await phone.api.writeNote(note("n1", "One", "one"));
+    await pass();
+    await pass();
+    const reads: string[] = [];
+    const read = disk.read;
+    disk.read = (p) => {
+      if (p.startsWith("vault/")) reads.push(p);
+      return read(p);
+    };
+    const again = createPhoneVault(disk);
+    const { files } = await again.store.list();
+    for (const f of files) await again.store.hash?.(f);
+    expect(reads).toEqual(["vault/One.md"]);
+  });
+
   it("reads again a note the editor saved, and only that one", async () => {
     const { phone, pass } = counted();
     await phone.api.writeNote(note("n1", "One", "one"));
