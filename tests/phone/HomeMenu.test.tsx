@@ -25,6 +25,7 @@ const sync = (status: SyncStatus = OFF): PhoneSync => ({
   status,
   choosing: null,
   syncNow: vi.fn(),
+  answerAllDeleted: vi.fn(),
   signInAgain: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
@@ -182,6 +183,9 @@ describe("the location's row", () => {
 describe("sync in a few words", () => {
   it("says the state, or what the tap will do about it", () => {
     expect(syncLine(OFF)).toBe("On this phone only");
+    expect(
+      syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "all-deleted", count: 12 }] }),
+    ).toBe("See Settings to fix");
     expect(syncLine(SYNCED)).toBe("Synced");
     expect(syncLine({ ...SYNCED, state: "offline" })).toBe("Can't reach Dropbox");
     expect(syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "signed-out" }] })).toBe(

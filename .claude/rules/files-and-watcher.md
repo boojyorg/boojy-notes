@@ -2,9 +2,8 @@
 
 ## Delete follows the platform
 
-- Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: the
-  note's last text and history kept 30 days, shown read-only; restored where it was (folder
-  remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
+- Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: text
+  and history kept 30 days, read-only; restored where it was (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
   once just OS cruft is left; other files are never touched.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
@@ -18,7 +17,8 @@
   `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, notes read ahead (`readAhead`); no shared folder. `locations.test.ts`.
-- **Phone sync is optional, the binding its connection**: no pass till accounts match. `phoneSync.test.ts`.
+- **Phone sync is optional, the binding its connection**: no pass till accounts match.
+  **Dropbox with none of the synced files asks first** (`heldForAnswer`). `engine.test.ts`.
 - Desktop confirms only several files; one note goes, with Undo.
 
 ## The watcher drops only an event it can trace to the app's own operation
@@ -112,8 +112,7 @@ never the host** (Chromium refuses spaces there). `attachment-names.spec.ts`.
 
 ## Version history keeps what the file held
 
-- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's state: a restore can only bring
-  back what the file was. Kept outside the vault.
+- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's state. Kept outside the vault.
 - **What makes one**: a session's end, a note's text before its first edit, and before a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point. Nothing
   unchanged is kept twice.

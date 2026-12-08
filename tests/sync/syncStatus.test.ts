@@ -286,6 +286,10 @@ describe("what a problem says", () => {
   });
 
   it("offers sign-in for a dead sign-in and another account", () => {
+    const emptied = describeProblem({ kind: "all-deleted", count: 36 });
+    expect(emptied.text).toContain("36 files");
+    expect(emptied.text).toContain("still here");
+    expect(emptied.action).toBeUndefined();
     expect(describeProblem({ kind: "signed-out" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "other-account" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "dropbox-full" }).action).toBe("retry");

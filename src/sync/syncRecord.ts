@@ -53,6 +53,12 @@ export interface SyncRecord {
   plan: ClashPlan | null;
   /** Absent from records written before it existed. */
   caseMove?: CaseMove | null;
+  /**
+   * The keys of the files waiting on the phone for an answer: Dropbox was
+   * found to hold none of the synced files (the engine's `heldForAnswer`).
+   * Absent while nothing waits.
+   */
+  held?: string[];
 }
 
 const empty = (): SyncRecord => ({

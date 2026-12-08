@@ -8,6 +8,7 @@ import {
   PencilIcon,
   SyncingIcon,
   SyncOfflineIcon,
+  TrashIcon,
   NewFolderIcon,
   VaultIcon,
 } from "../components/Icons";
@@ -15,7 +16,7 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import AppearanceTab from "../components/settings/AppearanceTab";
 import SettingsFooter from "../components/settings/SettingsFooter";
 import { SectionTitle } from "../components/settings/SettingsPrimitives";
-import { syncAction, syncCount, syncLines } from "./syncWords";
+import { allDeletedActions, syncAction, syncCount, syncLines } from "./syncWords";
 import { Z } from "../constants/zIndex";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
@@ -331,6 +332,17 @@ function Location({
   );
 }
 
+/** What Remove from this phone asks first, of the files Dropbox no longer has. */
+export function removeHeldPrompt(count: number) {
+  return {
+    title: `Remove ${count} files from this phone?`,
+    message:
+      "Dropbox no longer has them. Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.",
+    confirmLabel: "Remove",
+    danger: true,
+  };
+}
+
 /** What Remove asks first: the folder stays, but notes kept inside the app go with it. */
 export function removePrompt(row: LocationRow) {
   const title = `Remove "${row.name}" from Boojy Notes?`;
@@ -411,6 +423,18 @@ export default function PhoneSettings({
   /** The open location's: sync is its own, and only an open one can sync or move. */
   const openItems = (row: LocationRow): MenuItem[] => {
     const act = sync ? syncAction(sync) : null;
+    const [keep, remove] = sync
+      ? allDeletedActions(sync, (count) => confirm(removeHeldPrompt(count)))
+      : [];
+    const answers = keep
+      ? [
+          { ...keep, icon: <VaultIcon cloud /> },
+          { ...remove, icon: <TrashIcon /> },
+        ]
+      : [];
+    // The answers stand in for Try again, which would only ask once more; a
+    // sign-in that has gone must still be mended first, so that row stays.
+    const showAct = act && (!answers.length || act.testId === "sync-sign-in");
     return [
       ...(!sync
         ? []
@@ -424,7 +448,8 @@ export default function PhoneSettings({
               },
             ]
           : [
-              ...(act ? [{ ...act, icon: <SyncingIcon /> }] : []),
+              ...(showAct ? [{ ...act, icon: <SyncingIcon /> }] : []),
+              ...answers,
               {
                 label: "Disconnect Dropbox",
                 icon: <SyncOfflineIcon />,
