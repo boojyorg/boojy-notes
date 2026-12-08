@@ -63,6 +63,7 @@ import { useRecentlyDeleted } from "./hooks/useRecentlyDeleted";
 import { usePhoneStorage } from "./phone/usePhoneStorage";
 import { settingsPageToOpen } from "./phone/reopenSettings";
 import { useSyncStatus } from "./phone/useSyncStatus";
+import { useStartShown } from "./phone/startShown";
 import RecentlyDeletedMenu from "./components/RecentlyDeletedMenu";
 import { useSearchNavigation } from "./hooks/useSearchNavigation";
 import SearchPalette from "./components/SearchPalette";
@@ -1148,6 +1149,8 @@ export default function BoojyNotes() {
       empty ? {} : { at: belowItem(blocks, index) },
     );
   };
+
+  useStartShown(isPhone, fsLoading);
 
   // ── Ghost note (draft) effects ────────────────────────────────────────
   useEffect(() => {
