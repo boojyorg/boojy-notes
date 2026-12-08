@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **The phone asks before removing every note** — If the Dropbox folder a phone syncs with was deleted, renamed, moved or emptied, the phone took that as every note deleted and moved them all to Recently Deleted. It now leaves them where they are and says that Dropbox no longer has them. In Settings, the location's menu offers "Put back in Dropbox" and "Remove from this phone". Notes deleted a few at a time still go as before, and anything new on the phone keeps syncing meanwhile.
+
 ## v0.24.0 — 2026-11-16
 
 ### Improvements

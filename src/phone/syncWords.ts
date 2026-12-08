@@ -49,6 +49,35 @@ export function syncAction(sync: PhoneSync): MenuItem | null {
   };
 }
 
+/**
+ * The two answers to Dropbox holding none of the synced files, while that is
+ * so (`all-deleted`): they stand in the place of Try again, which would only
+ * ask once more.
+ */
+export function allDeletedActions(
+  sync: PhoneSync,
+  /** Asks before the removal, saying how many files; resolves true to go on. */
+  confirmRemove: (count: number) => Promise<boolean>,
+): MenuItem[] {
+  const asked = sync.status.problems.find((p) => p.kind === "all-deleted");
+  if (asked?.kind !== "all-deleted") return [];
+  return [
+    {
+      label: "Put back in Dropbox",
+      testId: "sync-keep",
+      action: () => sync.answerAllDeleted("keep"),
+    },
+    {
+      label: "Remove from this phone",
+      testId: "sync-remove",
+      danger: true,
+      action: async () => {
+        if (await confirmRemove(asked.count)) sync.answerAllDeleted("remove");
+      },
+    },
+  ];
+}
+
 /** Where the notes are, said where nothing syncs them. */
 export const SYNC_OFF_LINE = "On this phone only";
 

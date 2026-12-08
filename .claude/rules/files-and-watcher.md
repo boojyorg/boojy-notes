@@ -2,10 +2,10 @@
 
 ## Delete follows the platform
 
-- Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: the
-  note's last text and history kept 30 days, shown read-only; restored where it was (folder
-  remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
-  once just OS cruft is left; non-note files are never touched.
+- Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: text
+  and history kept 30 days, read-only; restored where it was (folder remade, `-2` on a
+  clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
+  once just OS cruft is left; other files are never touched.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore.
@@ -17,19 +17,20 @@
   `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, notes read ahead (`readAhead`); no shared folder. `locations.test.ts`.
-- **Phone sync is optional, the binding its connection**: no pass till accounts match; folder asked at connect. `phoneSync.test.ts`.
-- Desktop confirms only several files; one note goes at once, with Undo.
+- **Phone sync is optional, the binding its connection**: no pass till accounts match.
+  **Dropbox with none of the synced files asks first** (`heldForAnswer`). `phoneSync.test.ts`,
+  `engine.test.ts`.
+- Desktop confirms only several files; one note goes, with Undo.
 
 ## The watcher drops only an event it can trace to the app's own operation
 
-**One watch for the whole vault** (`treeWatcher.ts`), never a file open per note.
+**One watch for the vault** (`treeWatcher.ts`), never a file open per note.
 `watcher-scale.spec.ts`.
 
 - **`write-note` claims the bytes it wrote**: a later event whose file holds exactly those bytes
-  is the echo, however late; the claim ends at the first other bytes or the file gone.
+  is the echo, however late; the claim ends at other bytes or the file gone.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once and consumed. A
-  Trash move's end forgets the file and looks again (`unlinkDone`).
-  An unclaimed unlink is real, however soon.
+  Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
 - **A sync folder**: a version renamed over a note is an outside edit, a conflicted copy its

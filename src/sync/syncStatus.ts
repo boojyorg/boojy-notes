@@ -244,6 +244,11 @@ export function describeProblem(problem: SyncProblem): {
       };
     case "refused":
       return { text: `“${problem.path}” has a name Dropbox won't take. Rename it.` };
+    case "all-deleted":
+      // No action here: the choice is two, one of them a removal, and Settings holds both.
+      return {
+        text: `Dropbox no longer has the ${problem.count} files it synced with this phone. They are still here. Put them back or remove them in Settings.`,
+      };
   }
 }
 
