@@ -53,6 +53,8 @@ vi.mock("../../src/phone/files", () => ({
   },
 }));
 const checkOutside = vi.hoisted(() => vi.fn(async () => {}));
+/** Whether the vault's start took kept text for its notes. */
+const vaultSays = vi.hoisted(() => ({ believed: false }));
 /** The vault's own calls, for a test that has the app read its notes. */
 const vaultApi = vi.hoisted(() => ({}) as Record<string, unknown>);
 vi.mock("../../src/phone/phoneVault", async (original) => ({
@@ -63,6 +65,7 @@ vi.mock("../../src/phone/phoneVault", async (original) => ({
     store: {},
     checkOutside,
     atRest: (work: () => Promise<unknown>) => work(),
+    textsBelieved: () => vaultSays.believed,
   }),
 }));
 /** Android, or the page in a browser; and the app's coming to the front, as Android says it. */
@@ -769,6 +772,47 @@ describe("where a start keeps the notes", () => {
     expect(checkOutside).not.toHaveBeenCalled();
     device.stateChange?.({ isActive: true });
     expect(checkOutside).toHaveBeenCalledWith({ thorough: true });
+  });
+
+  // A start that reads every note compares each with its file; one that took
+  // the text it kept has compared nothing, so it owes the thorough look.
+  it("looks thoroughly soon after a start that took kept text, and not after one that read every note", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const believed of [false, true]) {
+        checkOutside.mockClear();
+        vaultSays.believed = believed;
+        Object.assign(disk, { state: ["ids.json"], choice: "folder" });
+        reachable.mockResolvedValue({ tree: "t", root: "primary:Documents/Boojy Notes" });
+        await startOf(true);
+        await vi.advanceTimersByTimeAsync(3999);
+        expect(checkOutside).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(checkOutside.mock.calls).toEqual(believed ? [[{ thorough: true }]] : []);
+      }
+    } finally {
+      vaultSays.believed = false;
+      reachable.mockResolvedValue(null);
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves that look to the return to the front when the app went to the background first", async () => {
+    vi.useFakeTimers();
+    try {
+      vaultSays.believed = true;
+      Object.assign(disk, { state: ["ids.json"], choice: "folder" });
+      reachable.mockResolvedValue({ tree: "t", root: "primary:Documents/Boojy Notes" });
+      await startOf(true);
+      checkOutside.mockClear();
+      device.stateChange?.({ isActive: false });
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(checkOutside).not.toHaveBeenCalled();
+    } finally {
+      vaultSays.believed = false;
+      reachable.mockResolvedValue(null);
+      vi.useRealTimers();
+    }
   });
 
   // Nothing else writes the app's own storage.

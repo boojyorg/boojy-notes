@@ -11,10 +11,10 @@
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
-  (`forgetSync`); outside changes found (`checkOutside`); **a kept hash holds only for a stamp
-  older than its listing** (`settled`). `phoneVaultFolder.test.ts`. **App
-  storage moves to an empty one at a start**: copied whole, then chosen, then cleared.
-  `moveToFolder.test.ts`.
+  (`forgetSync`); outside changes found (`checkOutside`). **Kept hashes and text hold only at a
+  stamp older than its listing** (`settled`); kept starts look thoroughly.
+  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
+  first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, notes read ahead (`readAhead`); no shared folder. `locations.test.ts`.
 - **Phone sync is optional, the binding its connection**: no pass till accounts match.

@@ -108,6 +108,179 @@ describe("the vault in a picked folder", () => {
     });
   });
 
+  // Every start read every note in full before Home could list one: with
+  // 300 notes, most of a second on a Pixel 8a.
+  describe("the notes' text kept between starts", () => {
+    type Files = ReturnType<typeof open>["files"];
+    const start = async (files: Files, opts: Parameters<typeof createPhoneVault>[1] = {}) => {
+      const vault = createPhoneVault(files, opts);
+      files.fake.calls.length = 0;
+      const notes = Object.values(await vault.api.readAllNotes());
+      const reads = files.fake.calls.filter((c) => c.startsWith("readMany"));
+      await vault.textsKept();
+      return { vault, reads, text: (title: string) => textOf(notes, title), count: notes.length };
+    };
+    const textOf = (notes: Note[], title: string) =>
+      notes
+        .find((n) => n.title === title)
+        ?.content.blocks.map((b) => b.text)
+        .join("|");
+    const kept = async (files: Files) =>
+      JSON.parse(new TextDecoder().decode((await files.read("state/notes.json")) as Uint8Array));
+    const thirty = () => {
+      const { files, fake } = open();
+      for (let i = 0; i < 30; i++) fake.outside.put(`Note ${i}.md`, bytes(`text ${i}`));
+      return { files, fake };
+    };
+
+    it("spares every later start the reading, but for what changed while the app was closed", async () => {
+      const { files, fake } = thirty();
+      expect((await start(files)).reads).toEqual(["readMany 30"]);
+      const second = await start(files);
+      expect(second.reads).toEqual([]);
+      expect([second.count, second.text("Note 7")]).toEqual([30, "text 7"]);
+      expect((await start(files)).reads).toEqual([]);
+      fake.outside.put("Note 3.md", bytes("changed by another app"));
+      fake.outside.put("New.md", bytes("made by another app"));
+      fake.outside.remove("Note 9.md");
+      const fourth = await start(files);
+      expect(fourth.reads).toEqual(["readMany 2"]);
+      expect(fourth.count).toBe(30);
+      expect(fourth.text("Note 3")).toBe("changed by another app");
+      expect(fourth.text("New")).toBe("made by another app");
+      expect(fourth.text("Note 9")).toBeUndefined();
+      expect(Object.keys((await kept(files)).notes)).not.toContain("vault/Note 9.md");
+      // And the start after that one reads nothing again.
+      const fifth = await start(files);
+      expect([fifth.reads, fifth.text("Note 3")]).toEqual([[], "changed by another app"]);
+    });
+
+    it("gives the note the same id, and takes a save of it", async () => {
+      const { files, fake } = thirty();
+      const first = await start(files);
+      const id = Object.values(await first.vault.api.readAllNotes()).find(
+        (n) => n.title === "Note 4",
+      )?.id;
+      const { vault } = await start(files);
+      const again = Object.values(await vault.api.readAllNotes()).find((n) => n.title === "Note 4");
+      expect(again?.id).toBe(id);
+      expect(
+        await vault.api.writeNote(note(id as string, "Note 4", "edited here")),
+      ).not.toMatchObject({ stale: true });
+      expect(new TextDecoder().decode(fake.snapshot().get("Note 4.md") as Uint8Array)).toBe(
+        "edited here",
+      );
+      // The save changed the file: the next start reads it, and no other.
+      const next = await start(files);
+      expect([next.reads, next.text("Note 4")]).toEqual([["readMany 1"], "edited here"]);
+    });
+
+    it("is not believed for a file modified as it was kept, however often it is kept again", async () => {
+      const { files } = thirty();
+      // The fake's modified times are small counts: read at 100, none is safely before.
+      expect((await start(files, { now: () => 100 })).reads).toEqual(["readMany 30"]);
+      expect((await start(files, { now: () => 100 })).reads).toEqual(["readMany 30"]);
+      expect((await start(files)).reads).toEqual(["readMany 30"]);
+      expect((await start(files)).reads).toEqual([]);
+    });
+
+    // Wrong text could only come from a file changed at one size and time:
+    // even then a save reads the file first, and never goes over it.
+    it("is only a way round a read: a save over text it got wrong is refused", async () => {
+      const { files, fake } = thirty();
+      await start(files);
+      const file = await kept(files);
+      file.notes["vault/Note 4.md"].text = "not what the file holds";
+      await files.write("state/notes.json", bytes(JSON.stringify(file)));
+      const { vault, text } = await start(files);
+      expect(text("Note 4")).toBe("not what the file holds");
+      const id =
+        (await kept(files)) &&
+        Object.entries(
+          JSON.parse(
+            new TextDecoder().decode((await files.read("state/ids.json")) as Uint8Array),
+          ) as Record<string, string>,
+        ).find(([, rel]) => rel === "Note 4.md")?.[0];
+      expect(await vault.api.writeNote(note(id as string, "Note 4", "mine"))).toMatchObject({
+        stale: true,
+      });
+      expect(new TextDecoder().decode(fake.snapshot().get("Note 4.md") as Uint8Array)).toBe(
+        "text 4",
+      );
+    });
+
+    it("is read from the files when what was kept is damaged, or another folder's", async () => {
+      const { files } = thirty();
+      await start(files, { place: "one" });
+      expect((await start(files, { place: "one" })).reads).toEqual([]);
+      const other = await start(files, { place: "another" });
+      expect([other.reads, other.text("Note 7")]).toEqual([["readMany 30"], "text 7"]);
+      await files.write("state/notes.json", bytes("{not json"));
+      const damaged = await start(files, { place: "another" });
+      expect([damaged.reads, damaged.text("Note 7")]).toEqual([["readMany 30"], "text 7"]);
+      expect((await start(files, { place: "another" })).reads).toEqual([]);
+    });
+
+    // A sync tool can leave new text at the old size and time. The thorough
+    // look finds it; the text kept for that stamp must go too, or every later
+    // start showed the old text again.
+    it("is forgotten for a file the thorough look found changed at one size and time", async () => {
+      const { files, fake } = thirty();
+      await start(files);
+      const { vault, text } = await start(files);
+      expect(vault.textsBelieved()).toBe(true);
+      fake.outside.put("Note 4.md", bytes("TEXT 4"), { quiet: true });
+      expect(text("Note 4")).toBe("text 4");
+      const changed: string[] = [];
+      vault.api.onFileChanged((n) => changed.push(n.title));
+      await vault.checkOutside({ thorough: true });
+      expect(changed).toEqual(["Note 4"]);
+      await vault.textsKept();
+      const next = await start(files);
+      expect([next.reads, next.text("Note 4")]).toEqual([["readMany 1"], "TEXT 4"]);
+    });
+
+    it("says a start read every note when it did, and writes nothing for a later read that found nothing new", async () => {
+      const { files } = thirty();
+      const writes: string[] = [];
+      const write = files.write.bind(files);
+      files.write = async (path, data) => {
+        if (path === "state/notes.json") writes.push(path);
+        return write(path, data);
+      };
+      const { vault } = await start(files);
+      expect(vault.textsBelieved()).toBe(false);
+      expect(writes).toHaveLength(1);
+      // The editor asks for every note again, as it does when one is deleted.
+      for (let i = 0; i < 3; i++) await vault.api.readAllNotes();
+      await vault.textsKept();
+      expect(writes).toHaveLength(1);
+    });
+
+    it("leaves no other folder's text behind, though this one holds no note", async () => {
+      const { files } = thirty();
+      await start(files, { place: "one" });
+      expect(await files.exists("state/notes.json")).toBe(true);
+      const empty = open();
+      await empty.files.write(
+        "state/notes.json",
+        (await files.read("state/notes.json")) as Uint8Array,
+      );
+      await start(empty.files, { place: "another" });
+      expect(await empty.files.exists("state/notes.json")).toBe(false);
+    });
+
+    it("is not kept for more notes than it is worth keeping", async () => {
+      const { files, fake } = open();
+      // Each small enough for the fake's bridge, together past the limit.
+      const big = `\`\`\`\n${"a line of code\n".repeat(4_000)}\`\`\`\n`;
+      for (let i = 0; i < 110; i++) fake.outside.put(`Big ${i}.md`, bytes(big));
+      expect((await start(files)).reads).toEqual(["readMany 110"]);
+      expect(await files.exists("state/notes.json")).toBe(false);
+      expect((await start(files)).reads).toEqual(["readMany 110"]);
+    });
+  });
+
   it("saves, renames by capitals alone, deletes and restores a note, each seen in the folder", async () => {
     const { fake, vault } = open();
     await vault.api.writeNote(note("n1", "shopping", "eggs", "Home"));

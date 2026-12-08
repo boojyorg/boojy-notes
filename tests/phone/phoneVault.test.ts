@@ -523,14 +523,22 @@ describe("reading the vault at start", () => {
   it("takes each note's time from the listing: no check per note, and no write when nothing changed", async () => {
     await put("One.md", "one");
     await put("Two.md", "two");
+    // Written a while ago: what a start keeps of a file just written is not believed by the next.
+    const before = new Date(Date.now() - 60_000);
+    for (const name of ["One.md", "Two.md"])
+      await fs.utimes(path.join(root, "vault", name), before, before);
     const first = scrambled();
-    const notes = await createPhoneVault(first.ops).api.readAllNotes();
-    expect(first.calls).toEqual(["write state/ids.json"]);
+    const vault = createPhoneVault(first.ops);
+    const notes = await vault.api.readAllNotes();
+    await vault.textsKept();
+    expect(first.calls).toEqual(["write state/ids.json", "write state/notes.json"]);
     const listed = (await fs.stat(path.join(root, "vault", "One.md"))).mtimeMs;
     expect(Object.values(notes).find((n) => n.title === "One")?.lastModified).toBe(listed);
 
     const unchanged = scrambled();
-    await createPhoneVault(unchanged.ops).api.readAllNotes();
+    const again = createPhoneVault(unchanged.ops);
+    await again.api.readAllNotes();
+    await again.textsKept();
     expect(unchanged.calls).toEqual([]);
   });
 

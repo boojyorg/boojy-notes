@@ -43,6 +43,12 @@ export interface FileOps {
   ): Promise<{ path: string; name: string; kind: "file" | "dir"; mtime: number; size: number }[]>;
   /** Many files in one call, in `paths`' order; null for one that is missing. */
   readMany?(paths: string[]): Promise<(Uint8Array | null)[]>;
+  /**
+   * A large file's text, read by the page itself where it can be: megabytes
+   * through the bridge are encoded and decoded on the way. Null when missing.
+   * Only the app's private storage has it.
+   */
+  readText?(path: string): Promise<string | null>;
 }
 
 /** The plugin's code for a file that does not exist (FilesystemErrors.doesNotExist). */
@@ -130,6 +136,18 @@ export function capacitorFiles(): FileOps {
       return typeof data === "string"
         ? fromBase64(data)
         : new Uint8Array(await (data as Blob).arrayBuffer());
+    },
+
+    async readText(path) {
+      if (!Capacitor.isNativePlatform()) {
+        const bytes = await ops.read(path);
+        return bytes && new TextDecoder().decode(bytes);
+      }
+      const { uri } = await Filesystem.getUri({ path, directory });
+      const answer = await fetch(Capacitor.convertFileSrc(uri));
+      if (answer.status === 404) return null;
+      if (!answer.ok) throw new Error(`${path} could not be read (${answer.status})`);
+      return answer.text();
     },
 
     async write(path, bytes) {

@@ -90,6 +90,13 @@ export function routedFiles(priv: FileOps, folder: FileOps, mount: string): File
       return Promise.all(routed.map(([store, rel]) => store.read(rel)));
     },
 
+    async readText(path) {
+      const [store, rel] = route(path);
+      if (store.readText) return store.readText(rel);
+      const bytes = await store.read(rel);
+      return bytes && decoder.decode(bytes);
+    },
+
     async rename(from, to) {
       const [src, srcPath] = route(from);
       const [dst, dstPath] = route(to);

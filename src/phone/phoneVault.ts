@@ -41,6 +41,13 @@ const DELETED_KEEP_MS = 30 * DAY;
 const HASH_SETTLED_MS = 2000;
 /** A file's hash, the stamp (size and modified time) it holds for, and when that stamp was listed. */
 type KeptHash = { stamp: string; hash: string; at: number };
+/** A note's text as last read, the stamp it holds for, and when that stamp was listed. */
+type KeptText = { stamp: string; text: string; at: number };
+/**
+ * Past this many characters of notes, their text is not kept between starts:
+ * the file is written whole, through the bridge, and a start reads as it did.
+ */
+const KEPT_TEXT_MAX = 6_000_000;
 
 type PhoneNote = Note & { id: string; _filePath?: string };
 type Listener<T> = (payload: T) => void;
@@ -197,7 +204,12 @@ function createLock() {
 
 export function createPhoneVault(
   disk: FileOps,
-  { onLocalChange = () => {}, now = () => Date.now() } = {},
+  {
+    onLocalChange = () => {},
+    now = () => Date.now(),
+    /** Where the notes are (a picked folder's address): text kept for one place is not another's. */
+    place = "",
+  } = {},
 ) {
   const lock = createLock();
   const abs = (rel: string) => join(VAULT, rel);
@@ -322,13 +334,14 @@ export function createPhoneVault(
    * What a caller already read of a file: its bytes, and the modified time the
    * same walk listed. Only `readAllNotes` has both; every other caller reads afresh.
    */
-  type Known = { bytes: Uint8Array | null; mtime: number };
+  type Known = { bytes: Uint8Array | null; mtime: number; text?: string };
 
   /** The file's text; null when it is gone, UNREADABLE when it is not UTF-8. */
   const readText = async (
     rel: string,
     known?: Known,
   ): Promise<string | null | typeof UNREADABLE> => {
+    if (known?.text !== undefined) return known.text;
     const bytes = known ? known.bytes : await files.read(abs(rel));
     if (!bytes) return null;
     try {
@@ -661,16 +674,47 @@ export function createPhoneVault(
       lock(async () => {
         const idx = await loadIndex();
         const notes: NoteData = {};
-        const { files: paths, folders, mtimes } = await walk();
+        const listedAt = now();
+        // What an earlier start kept of the notes' text, on the first read alone.
+        const [kept, { files: paths, folders, mtimes }] = await Promise.all([
+          loaded ? new Map<string, KeptText>() : loadTexts(),
+          walk(),
+        ]);
         const notePaths = paths.filter(listedNote);
+        const keptAt = (rel: string) => {
+          const known = kept.get(abs(rel));
+          return known && known.stamp === stamps.get(abs(rel)) ? known : null;
+        };
         // Every file is read before any is taken in: a failed read publishes
-        // nothing.
-        const read = await readFiles(notePaths);
-        for (const [i, rel] of notePaths.entries()) {
-          const note = await parse(rel, { bytes: read[i], mtime: mtimes.get(rel) ?? 0 });
+        // nothing. Only a file that changed since its text was kept is read.
+        const changed = notePaths.filter((rel) => !keptAt(rel));
+        const read = new Map((await readFiles(changed)).map((bytes, i) => [changed[i], bytes]));
+        const texts: Record<string, KeptText> = {};
+        for (const rel of notePaths) {
+          const known = keptAt(rel);
+          const mtime = mtimes.get(rel) ?? 0;
+          const note = await parse(
+            rel,
+            known
+              ? { bytes: null, mtime, text: known.text }
+              : { bytes: read.get(rel) ?? null, mtime },
+          );
           if (note) notes[note.id] = note;
           sight(rel);
+          const stamp = stamps.get(abs(rel));
+          const text = note && !note.unreadable ? seen.get(note.id) : undefined;
+          if (!stamp || text === undefined) continue;
+          // As it was kept, while the file is as it was: nothing is written for a read that found nothing new.
+          const before = known ?? textsNow[abs(rel)];
+          const next =
+            before?.stamp === stamp && before.text === text
+              ? before
+              : { stamp, text, at: listedAt };
+          // Never text of a file too fresh to be believed: the next start reads it, and keeps it then.
+          if (settled(next)) texts[abs(rel)] = next;
         }
+        textsBelieved ||= kept.size > 0;
+        keepTexts(texts);
         folderList = folders.join("\n");
         loaded = true;
         for (const [id, rel] of Object.entries(idx)) {
@@ -966,7 +1010,7 @@ export function createPhoneVault(
   // to go by, and its files are read at every start as before.
   let hashesLoaded = false;
   let hashesUnsaved = false;
-  const settled = (known: KeptHash) => {
+  const settled = (known: { stamp: string; at: number }) => {
     const modified = Number(known.stamp.split(":")[1]);
     return modified > 0 && modified < known.at - HASH_SETTLED_MS;
   };
@@ -997,6 +1041,92 @@ export function createPhoneVault(
     } catch {
       // Not kept this time: the next start reads the files, and sync is unharmed.
     }
+  };
+
+  // The notes' text is kept between starts too (`state/notes.json`), or every
+  // start read every note in full before Home could list one. Kept text is
+  // believed as a kept hash is: for the stamp it was read at, and only if the
+  // file was last modified well before that read's listing. It is only ever a
+  // way round a read: a save still reads the file first (`writeNote`).
+  /** What the file of kept text holds of each note (`mark`), as last read or written: nothing is written twice. */
+  let textsOnFile = new Map<string, string>();
+  /** The file holds something that is not this place's kept text (another folder's, or damage): it goes. */
+  let textsFileOdd = false;
+  /** The text as the latest read kept it, and what of it is still to be written. */
+  let textsNow: Record<string, KeptText> = {};
+  let textsUnsaved = false;
+  /** A start took text from the file: nothing compared those notes with their files yet. */
+  let textsBelieved = false;
+  let textsSaved: Promise<void> = Promise.resolve();
+  const TEXTS = join(STATE, "notes.json");
+  /** A listing's time is part of it: text kept again at a later one is believed sooner. */
+  const mark = (known: KeptText) => `${known.stamp}@${known.at}`;
+  const loadTexts = async () => {
+    const kept = new Map<string, KeptText>();
+    let raw: string | null = null;
+    try {
+      const bytes = files.readText ? null : await files.read(TEXTS);
+      raw = files.readText ? await files.readText(TEXTS) : bytes && new TextDecoder().decode(bytes);
+      if (!raw) return kept;
+      const file = JSON.parse(raw) as { place?: string; notes?: Record<string, KeptText> };
+      if (file.place !== place) throw new Error("another place's");
+      for (const [path, known] of Object.entries(file.notes ?? {})) {
+        if (typeof known?.text !== "string" || typeof known.stamp !== "string") continue;
+        if (typeof known.at !== "number") continue;
+        textsOnFile.set(path, mark(known));
+        if (settled(known)) kept.set(path, known);
+      }
+    } catch {
+      // Unreadable, or not this place's: the notes are read from their files,
+      // as before there was one, and the file is replaced.
+      textsFileOdd = raw !== null;
+      textsOnFile = new Map();
+      kept.clear();
+    }
+    return kept;
+  };
+  /**
+   * Writes the kept text as it now stands, once however often it was asked
+   * for meanwhile. Not waited for: a start does not wait to have it kept.
+   */
+  const saveTexts = () => {
+    textsUnsaved = true;
+    textsSaved = textsSaved.then(async () => {
+      if (!textsUnsaved) return;
+      textsUnsaved = false;
+      const texts = textsNow;
+      const paths = Object.keys(texts);
+      const size = paths.reduce((sum, path) => sum + texts[path].text.length, 0);
+      try {
+        if (!paths.length || size > KEPT_TEXT_MAX) {
+          if (await files.exists(TEXTS)) await files.remove(TEXTS);
+          textsOnFile = new Map();
+        } else {
+          await files.write(TEXTS, encoder.encode(JSON.stringify({ place, notes: texts })));
+          textsOnFile = new Map(paths.map((path) => [path, mark(texts[path])]));
+        }
+        textsFileOdd = false;
+      } catch {
+        // Not kept this time: the next start reads the files.
+      }
+    });
+  };
+  /** Keeps the notes' text as this read found it, when the file holds anything else. */
+  const keepTexts = (texts: Record<string, KeptText>) => {
+    textsNow = texts;
+    const paths = Object.keys(texts);
+    const same =
+      !textsFileOdd &&
+      paths.length === textsOnFile.size &&
+      paths.every((path) => textsOnFile.get(path) === mark(texts[path]));
+    if (!same) saveTexts();
+  };
+  /** A file was found to hold other text than was kept for it, at whatever stamp: that text goes. */
+  const forgetText = (rel: string) => {
+    if (!(abs(rel) in textsNow)) return;
+    const { [abs(rel)]: _gone, ...rest } = textsNow;
+    textsNow = rest;
+    saveTexts();
   };
 
   const store: LocalStore & { forgetSync(): Promise<void> } = {
@@ -1125,6 +1255,7 @@ export function createPhoneVault(
     hashes.delete(abs(rel));
     hashesUnsaved = true;
     await saveHashes();
+    forgetText(rel);
     const note = await parse(rel, known);
     if (!note) return;
     changedAt.set(note.id, ++clock);
@@ -1261,5 +1392,13 @@ export function createPhoneVault(
       return work();
     });
 
-  return { api, store, checkOutside, atRest };
+  return {
+    api,
+    store,
+    checkOutside,
+    atRest,
+    textsKept: () => textsSaved,
+    /** The start's notes came, in part, from kept text: a thorough look is owed. */
+    textsBelieved: () => textsBelieved,
+  };
 }

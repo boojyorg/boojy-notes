@@ -187,6 +187,12 @@ const NOTES_WAIT_MS = 1000;
  */
 const NOTES_WAIT_BARE_MS = 250;
 
+/**
+ * How long after its notes a start that took kept text compares them with
+ * their files: after the first sync pass as a rule, which the reading slows.
+ */
+const KEPT_LOOK_AFTER_MS = 4000;
+
 const reloaded = () =>
   (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)
     ?.type === "reload";
@@ -306,7 +312,10 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const files: FileOps = folder ? routedFiles(priv, folderFiles(folder, priv), VAULT) : priv;
   await files.recover("vault");
   let sync: ReturnType<typeof createPhoneSync> | null = null;
-  const vault = createPhoneVault(files, { onLocalChange: () => sync?.localChanged() });
+  const vault = createPhoneVault(files, {
+    onLocalChange: () => sync?.localChanged(),
+    place: folder?.tree ?? "",
+  });
   // The Dropbox folders the other locations sync with are theirs alone.
   // The list as this start found it, for the first frame; the open one's folder as just settled.
   const listed = locationRows(locations, kept).map((l) =>
@@ -443,5 +452,17 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
     lost: () => location.reload(),
   });
   watch.active(true, false);
-  App.addListener("appStateChange", ({ isActive }) => watch.active(isActive));
+  let front = true;
+  App.addListener("appStateChange", ({ isActive }) => {
+    front = isActive;
+    watch.active(isActive);
+  });
+  // A start that read every note compared each with its file. One that took
+  // kept text did not: the thorough look is owed, once Home is drawn. (In the
+  // background it is the return to the front that looks.)
+  read.then(() =>
+    setTimeout(() => {
+      if (front && vault.textsBelieved()) watch.active(true, true);
+    }, KEPT_LOOK_AFTER_MS),
+  );
 }
