@@ -9,9 +9,10 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     /**
      * The longest the launch screen stays up for a page that has not said it
-     * is drawn: a page that failed to start must still be seen.
+     * is drawn: a page that failed to start must still be seen. Long enough
+     * that a slow phone's start, which does say so, never meets it.
      */
-    private static final long LAUNCH_SCREEN_MS = 3000;
+    private static final long LAUNCH_SCREEN_MS = 5000;
 
     private boolean shown = false;
 

@@ -6,6 +6,8 @@ const shown = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => ({ shown }) }));
 
 import { NOTES_LAND_MS, useStartShown } from "../../src/phone/startShown";
+import { showStartupFailure } from "../../src/phone/startupFailure";
+import { askFolderAgain, showMoving } from "../../src/phone/storageScreens";
 
 /**
  * Android's launch screen went at the web view's first frame: a blank page
@@ -45,5 +47,26 @@ describe("letting go of the launch screen", () => {
     renderHook(() => useStartShown(false, false));
     vi.advanceTimersByTime(NOTES_LAND_MS);
     expect(shown).not.toHaveBeenCalled();
+  });
+
+  // Only the app said so: a first launch's setup sat hidden under the launch
+  // screen until its time ran out.
+  it("goes for a screen that stands in the app's place", async () => {
+    vi.useRealTimers();
+    document.body.innerHTML = '<div id="root"></div>';
+    void askFolderAgain();
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+    cleanup();
+    shown.mockClear();
+    document.body.innerHTML = '<div id="root"></div>';
+    const moving = showMoving();
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce());
+    moving.close();
+  });
+
+  it("goes for a start that failed", () => {
+    showStartupFailure(new Error("no"), () => {});
+    expect(shown).toHaveBeenCalledOnce();
+    document.body.innerHTML = "";
   });
 });

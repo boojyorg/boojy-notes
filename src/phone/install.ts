@@ -182,6 +182,16 @@ const locationRows = ({ open, list }: Locations, kept: Kept[]): LocationRow[] =>
 const NOTES_WAIT_MS = 1000;
 
 /**
+ * The same for a start with no launch screen over it (the page reloaded: a
+ * move, a folder chosen again), where the wait is a blank page.
+ */
+const NOTES_WAIT_BARE_MS = 250;
+
+const reloaded = () =>
+  (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)
+    ?.type === "reload";
+
+/**
  * A read made before the app renders, kept for the first to ask: Home then
  * draws its notes on its first frame, not an empty list and then the notes.
  * Every later call reads afresh; a read that failed fails for its asker.
@@ -420,7 +430,9 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         : undefined,
   };
   const read = Promise.all([notes.ready, folders.ready]);
-  const longEnough = new Promise((done) => setTimeout(done, home ? NOTES_WAIT_MS : 0));
+  const longEnough = new Promise((done) =>
+    setTimeout(done, !home ? 0 : reloaded() ? NOTES_WAIT_BARE_MS : NOTES_WAIT_MS),
+  );
   await Promise.all([sync.start(), Promise.race([read, longEnough])]);
   if (!folder) return;
   // Other apps write the folder too, and Android sends no word of it. A

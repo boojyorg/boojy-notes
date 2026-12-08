@@ -276,6 +276,28 @@ describe("the notes a start reads ahead", () => {
     expect(vaultApi.readAllNotes).toHaveBeenCalledOnce();
   });
 
+  // A reload has no launch screen over it: the wait there is a blank page.
+  it("waits less for the notes when the page was reloaded", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ type: "reload" }],
+    });
+    Object.assign(vaultApi, {
+      readAllNotes: vi.fn(() => new Promise(() => {})),
+      readFolders: vi.fn(async () => []),
+    });
+    let started = false;
+    void boot().then(() => {
+      started = true;
+    });
+    await vi.advanceTimersByTimeAsync(249);
+    expect(started).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(started).toBe(true);
+    delete (performance as { getEntriesByType?: unknown }).getEntriesByType;
+  });
+
   // Switched from Settings, the app starts again on Settings: Home's notes are behind it.
   it("doesn't wait for the notes at all on a start that opens on Settings", async () => {
     Object.assign(vaultApi, { readAllNotes: vi.fn(() => new Promise(() => {})) });

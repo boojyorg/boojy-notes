@@ -13,15 +13,29 @@ export const NOTES_LAND_MS = 150;
 
 /**
  * Lets go of Android's launch screen, which MainActivity keeps up until
- * told: the app shows once, with its notes, never as a blank page and then
- * an empty Home. A phone without the plugin shows as it always did.
+ * told. Every screen a start can end on says so: the app, and whatever
+ * stands in its place (setup, a lost folder, a move, a failure). A phone
+ * without the plugin shows as it always did.
+ */
+export function startShown(): void {
+  Start.shown().catch(() => {});
+}
+
+/**
+ * The app's own telling: once, with its notes, never a blank page and then
+ * an empty Home.
  */
 export function useStartShown(on: boolean, loading: boolean): void {
   useEffect(() => {
     if (!on) return;
-    const shown = () => void Start.shown().catch(() => {});
-    if (!loading) return shown();
-    const late = setTimeout(shown, NOTES_LAND_MS);
+    if (!loading) return startShown();
+    const late = setTimeout(startShown, NOTES_LAND_MS);
     return () => clearTimeout(late);
   }, [on, loading]);
+}
+
+/** A screen in the app's place, drawn: the launch screen goes. */
+export function StartShown(): null {
+  useStartShown(true, false);
+  return null;
 }
