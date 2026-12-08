@@ -306,7 +306,10 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const files: FileOps = folder ? routedFiles(priv, folderFiles(folder, priv), VAULT) : priv;
   await files.recover("vault");
   let sync: ReturnType<typeof createPhoneSync> | null = null;
-  const vault = createPhoneVault(files, { onLocalChange: () => sync?.localChanged() });
+  const vault = createPhoneVault(files, {
+    onLocalChange: () => sync?.localChanged(),
+    place: folder?.tree ?? "",
+  });
   // The Dropbox folders the other locations sync with are theirs alone.
   // The list as this start found it, for the first frame; the open one's folder as just settled.
   const listed = locationRows(locations, kept).map((l) =>
