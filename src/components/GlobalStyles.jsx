@@ -120,7 +120,8 @@ export default function GlobalStyles() {
         .motion-ghost.motion-fade { animation-name: motion-fade-out !important; }
         /* The copy's insides must not replay their own arrival. */
         .motion-ghost .motion-pop, .motion-ghost .motion-rise,
-        .motion-ghost .motion-fade, .motion-ghost .motion-glyph { animation: none !important; }
+        .motion-ghost .motion-fade, .motion-ghost .motion-glyph,
+        .screen-ghost .motion-fade { animation: none !important; }
         /* Everything on the panel's clock (tokens/motion.js) carries this
            class; a reduced-motion user gets the two states and no travel.
            Keyframe animations (every popover's arrival, the loading pulse) are

@@ -1,10 +1,17 @@
 import type { ReactNode } from "react";
-import { MoreHorizontalIcon, NewNoteIcon, SearchIcon } from "../components/Icons";
+import {
+  CheckIcon,
+  MoreHorizontalIcon,
+  NewNoteIcon,
+  RefreshIcon,
+  SearchIcon,
+} from "../components/Icons";
 import type { MenuAnchor } from "../components/Menu";
 import Wordmark from "../components/Wordmark";
 import { TOUCH } from "../constants/layout";
 import { useTheme } from "../hooks/useTheme";
 import { NAV_BAR_H } from "../utils/uiScale";
+import { useSyncedTick } from "./syncTurn";
 
 /** The teal New note button's side. */
 export const NEW_NOTE_SIZE = 72;
@@ -17,6 +24,32 @@ const FIELD_GAP = 20;
 /** How far the ···'s dots stand inside their button: an 18px glyph, centred, its dots 3px inside it. */
 const MORE_INSET = (TOUCH - 18) / 2 + 3;
 
+/**
+ * Sync at work, seen without opening the menu: at the Search field's far end
+ * the arrows turn while a pass runs (one long enough to show at all:
+ * `SYNCING_SHOWS_AFTER_MS`) and end in a tick for a moment. Nothing at rest,
+ * offline or in trouble: the ···'s dot and its menu say those. Part of the
+ * field, so a tap on it opens Search; it does nothing of its own, and is
+ * drawn for the eye alone (the menu's row says sync's state in words).
+ */
+function SyncMark({ state }: { state: string }) {
+  const turning = state === "syncing";
+  const done = useSyncedTick(turning, state);
+  if (!turning && !done) return null;
+  return (
+    <span
+      aria-hidden="true"
+      data-testid={turning ? "home-sync-turning" : "home-sync-synced"}
+      className="motion-fade"
+      style={{ display: "flex", marginLeft: "auto", flexShrink: 0 }}
+    >
+      <span className={turning ? "sync-turning" : undefined} style={{ display: "flex" }}>
+        {turning ? <RefreshIcon size={16} /> : <CheckIcon size={16} />}
+      </span>
+    </span>
+  );
+}
+
 const PLAIN = { border: "none", background: "transparent", padding: 0, font: "inherit" } as const;
 
 /**
@@ -25,7 +58,7 @@ const PLAIN = { border: "none", background: "transparent", padding: 0, font: "in
  * whose menu holds everything else (`HomeMenu`): one way to each thing. The
  * ··· is the note's own ··· button (EditorChrome): its size and corners, on
  * the row's grey while its menu is open. It carries a dot only while sync
- * needs the person; synced, syncing or offline it says nothing. The field
+ * needs the person; sync at work shows at the field's far end (`SyncMark`). The field
  * stands as far from the N as from the ···'s dots, which sit inside a button
  * wider than they are. A press brightens the N (`.home-mark`, GlobalStyles).
  */
@@ -35,12 +68,15 @@ export function HomeTop({
   onMenu,
   menuOpen,
   syncTrouble,
+  syncState = "off",
 }: {
   onTop: () => void;
   onSearch: () => void;
   onMenu: (anchor: MenuAnchor) => void;
   menuOpen: boolean;
   syncTrouble: boolean;
+  /** Sync's state as Home shows it. */
+  syncState?: string;
 }) {
   const { theme } = useTheme();
   const { TEXT, BG } = theme;
@@ -86,7 +122,17 @@ export function HomeTop({
         }}
       >
         <SearchIcon size={18} />
-        <span>Search notes</span>
+        <span
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+            textOverflow: "ellipsis",
+          }}
+        >
+          Search notes
+        </span>
+        <SyncMark state={syncState} />
       </button>
       <button
         type="button"

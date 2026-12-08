@@ -1243,6 +1243,7 @@ const Sidebar = memo(function Sidebar({
             onMenu={setHomeMenu}
             menuOpen={homeMenu !== null}
             syncTrouble={syncTrouble}
+            syncState={sync?.status.state}
           />
         ) : (
           <>
