@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckIcon,
   NewFolderIcon,
@@ -10,10 +10,10 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import { SORT_MODES } from "../components/SortMenu";
 import { useTheme } from "../hooks/useTheme";
 import { SYNC_OFF_LINE, syncAction, syncLine, syncNeedsSettings } from "./syncWords";
+import { useSyncedTick } from "./syncTurn";
 import type { PhoneSync } from "./useSyncStatus";
 
-/** How long the tick stands after a pass ends, before the arrows come back. */
-export const DONE_SHOWS_MS = 1500;
+export { DONE_SHOWS_MS } from "./syncTurn";
 /**
  * How long the arrows turn for a tap at the least: sync shows as working only
  * once a pass has run a while (SYNCING_SHOWS_AFTER_MS), so a quick one would
@@ -69,16 +69,7 @@ export default function HomeMenu({
     return () => clearTimeout(timer);
   }, [asked]);
   const turning = asked || state === "syncing";
-  const [done, setDone] = useState(false);
-  const wasTurning = useRef(turning);
-  useEffect(() => {
-    const ended = wasTurning.current && !turning && state === "synced";
-    wasTurning.current = turning;
-    setDone(ended);
-    if (!ended) return;
-    const timer = setTimeout(() => setDone(false), DONE_SHOWS_MS);
-    return () => clearTimeout(timer);
-  }, [turning, state]);
+  const done = useSyncedTick(turning, state);
 
   const glyph =
     state === "problem" ? (

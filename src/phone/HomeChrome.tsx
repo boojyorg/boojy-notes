@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   CheckIcon,
   MoreHorizontalIcon,
@@ -11,6 +11,7 @@ import Wordmark from "../components/Wordmark";
 import { TOUCH } from "../constants/layout";
 import { useTheme } from "../hooks/useTheme";
 import { NAV_BAR_H } from "../utils/uiScale";
+import { useSyncedTick } from "./syncTurn";
 
 /** The teal New note button's side. */
 export const NEW_NOTE_SIZE = 72;
@@ -23,32 +24,22 @@ const FIELD_GAP = 20;
 /** How far the ···'s dots stand inside their button: an 18px glyph, centred, its dots 3px inside it. */
 const MORE_INSET = (TOUCH - 18) / 2 + 3;
 
-/** How long the tick stands in the field after a pass ends. */
-const SYNCED_SHOWS_MS = 1500;
-
 /**
- * Trial: sync at work, seen without opening the menu. At the Search field's
- * far end the arrows turn while a pass runs (one long enough to show at all:
- * `SYNCING_SHOWS_AFTER_MS`), and end in a tick for a moment. Nothing at rest.
+ * Sync at work, seen without opening the menu: at the Search field's far end
+ * the arrows turn while a pass runs (one long enough to show at all:
+ * `SYNCING_SHOWS_AFTER_MS`) and end in a tick for a moment. Nothing at rest,
+ * offline or in trouble: the ···'s dot and its menu say those. Part of the
+ * field, so a tap on it opens Search; it does nothing of its own, and is
+ * drawn for the eye alone (the menu's row says sync's state in words).
  */
 function SyncMark({ state }: { state: string }) {
   const turning = state === "syncing";
-  const [done, setDone] = useState(false);
-  const wasTurning = useRef(turning);
-  useEffect(() => {
-    const ended = wasTurning.current && !turning && state === "synced";
-    wasTurning.current = turning;
-    setDone(ended);
-    if (!ended) return;
-    const timer = setTimeout(() => setDone(false), SYNCED_SHOWS_MS);
-    return () => clearTimeout(timer);
-  }, [turning, state]);
+  const done = useSyncedTick(turning, state);
   if (!turning && !done) return null;
   return (
     <span
-      role="status"
-      aria-label={turning ? "Syncing" : "Synced"}
-      data-testid="home-sync-mark"
+      aria-hidden="true"
+      data-testid={turning ? "home-sync-turning" : "home-sync-synced"}
       className="motion-fade"
       style={{ display: "flex", marginLeft: "auto", flexShrink: 0 }}
     >
@@ -67,7 +58,7 @@ const PLAIN = { border: "none", background: "transparent", padding: 0, font: "in
  * whose menu holds everything else (`HomeMenu`): one way to each thing. The
  * ··· is the note's own ··· button (EditorChrome): its size and corners, on
  * the row's grey while its menu is open. It carries a dot only while sync
- * needs the person; synced, syncing or offline it says nothing. The field
+ * needs the person; sync at work shows at the field's far end (`SyncMark`). The field
  * stands as far from the N as from the ···'s dots, which sit inside a button
  * wider than they are. A press brightens the N (`.home-mark`, GlobalStyles).
  */
