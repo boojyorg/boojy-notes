@@ -354,13 +354,18 @@ export function refreshingToken(opts: {
 }): () => Promise<string> {
   const now = opts.now ?? Date.now;
   let current: Tokens | null = null;
+  /** The refresh under way: calls made together wait on the one request. */
+  let refreshing: Promise<Tokens> | null = null;
   return async () => {
     if (!current || current.expiresAt - now() < 60_000) {
-      current = await tokenRequest(
+      refreshing ??= tokenRequest(
         opts.fetch ?? fetch,
         { grant_type: "refresh_token", refresh_token: opts.refreshToken, client_id: opts.clientId },
         now(),
-      );
+      ).finally(() => {
+        refreshing = null;
+      });
+      current = await refreshing;
     }
     return current.accessToken;
   };

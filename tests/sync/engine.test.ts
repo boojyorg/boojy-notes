@@ -925,3 +925,303 @@ describe("folders Dropbox answers in other capitals than the phone's", () => {
     expect([...env.phone.folders].sort()).toEqual(["Work", "Work/Sub"]);
   });
 });
+
+describe("what the person does while Dropbox answers (the phone's files are read first)", () => {
+  /**
+   * Runs `act` once the pass has read the phone's files and while its question
+   * to Dropbox is still out: the moment the scan is at its oldest.
+   */
+  function whileDropboxAnswers(env: ReturnType<typeof setup>, act: () => void) {
+    env.dropbox.before("listContinue", async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+      act();
+    });
+  }
+  /**
+   * The pass under way, then the one more the runner gives a change made
+   * during a pass: a save, a rename, a delete and a restore each ask for one.
+   */
+  async function settleAfterChange(env: ReturnType<typeof setup>) {
+    await env.settle();
+    return env.settle();
+  }
+
+  it("reads the phone's files before Dropbox has answered", async () => {
+    const env = await started({ "A.md": "alpha" });
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    // Typed after the scan: the pass takes the note for unchanged, and the write refuses.
+    whileDropboxAnswers(env, () => env.phone.type("A.md", "typed meanwhile"));
+    const first = await env.sync();
+    expect(first.again).toBe(true);
+    expect(first.log).toEqual([]);
+    expect(env.phone.text("A.md")).toBe("typed meanwhile");
+  });
+
+  it("never overwrites an edit made meanwhile with a download: both versions are kept", async () => {
+    const env = await started({ "A.md": "alpha" });
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    whileDropboxAnswers(env, () => env.phone.type("A.md", "typed meanwhile"));
+    await settleAfterChange(env);
+    expectBoth(env, { "A.md": "from the Mac", [`A ${COPY}.md`]: "typed meanwhile" });
+  });
+
+  it("uploads an edit made meanwhile to a note Dropbox left alone", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    whileDropboxAnswers(env, () => env.phone.type("A.md", "typed meanwhile"));
+    const calls = await env.callsDuring(env.sync);
+    expect(calls).toEqual(["listContinue"]);
+    await settleAfterChange(env);
+    expectBoth(env, { "A.md": "typed meanwhile", "B.md": "beta" });
+  });
+
+  it("never removes a note edited meanwhile, though the Mac deleted it: the edit goes back up", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    env.dropbox.macDelete("A.md");
+    whileDropboxAnswers(env, () => env.phone.type("A.md", "typed meanwhile"));
+    const first = await env.sync();
+    expect(first.again).toBe(true);
+    expect(env.phone.text("A.md")).toBe("typed meanwhile");
+    await settleAfterChange(env);
+    expectBoth(env, { "A.md": "typed meanwhile", "B.md": "beta" });
+  });
+
+  it("brings back a note deleted meanwhile that the Mac had edited: an edit beats a delete", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    whileDropboxAnswers(env, () => env.phone.files.delete("A.md"));
+    await settleAfterChange(env);
+    expectBoth(env, { "A.md": "from the Mac", "B.md": "beta" });
+  });
+
+  it("deletes in Dropbox, a pass later, a note deleted meanwhile", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    whileDropboxAnswers(env, () => env.phone.files.delete("A.md"));
+    const calls = await env.callsDuring(env.sync);
+    expect(calls).toEqual(["listContinue"]);
+    await settleAfterChange(env);
+    expectBoth(env, { "B.md": "beta" });
+  });
+
+  it("settles a note deleted on both sides meanwhile", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    env.dropbox.macDelete("A.md");
+    whileDropboxAnswers(env, () => env.phone.files.delete("A.md"));
+    await settleAfterChange(env);
+    expectBoth(env, { "B.md": "beta" });
+  });
+
+  it("moves in Dropbox, a pass later, a note renamed meanwhile", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    whileDropboxAnswers(env, () => {
+      env.phone.files.delete("A.md");
+      env.phone.type("Renamed.md", "alpha");
+    });
+    const calls = await env.callsDuring(() => settleAfterChange(env));
+    expect(calls).toContain("move");
+    expect(calls).not.toContain("remove");
+    expectBoth(env, { "Renamed.md": "alpha", "B.md": "beta" });
+  });
+
+  it("follows a rename made meanwhile and then takes the Mac's edit, as for any rename", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    whileDropboxAnswers(env, () => {
+      env.phone.files.delete("A.md");
+      env.phone.type("Renamed.md", "alpha");
+    });
+    await settleAfterChange(env);
+    expectBoth(env, { "Renamed.md": "from the Mac", "B.md": "beta" });
+  });
+
+  it("follows a Mac rename a pass later when the note was edited meanwhile", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    env.dropbox.macMove("A.md", "Moved.md");
+    whileDropboxAnswers(env, () => env.phone.type("A.md", "typed meanwhile"));
+    await settleAfterChange(env);
+    expect(env.phone.paths()).toEqual(env.dropbox.paths());
+    const texts = env.phone.paths().map((p) => env.phone.text(p));
+    expect(texts).toContain("typed meanwhile");
+    expect(texts).toContain("beta");
+  });
+
+  it("uploads a note written meanwhile", async () => {
+    const env = await started({ "A.md": "alpha" });
+    whileDropboxAnswers(env, () => env.phone.type("New.md", "written meanwhile"));
+    await settleAfterChange(env);
+    expectBoth(env, { "A.md": "alpha", "New.md": "written meanwhile" });
+  });
+
+  it("keeps both when a note written meanwhile takes a name Dropbox is about to deliver", async () => {
+    const env = await started({ "A.md": "alpha" });
+    await env.dropbox.macWrite("New.md", "from the Mac");
+    whileDropboxAnswers(env, () => env.phone.type("New.md", "written meanwhile"));
+    const first = await env.sync();
+    expect(env.phone.text("New.md")).toBe("written meanwhile");
+    expect(first.again).toBe(true);
+    await settleAfterChange(env);
+    expectBoth(env, {
+      "A.md": "alpha",
+      "New.md": "from the Mac",
+      [`New ${COPY}.md`]: "written meanwhile",
+    });
+  });
+
+  describe("a note put back from Recently Deleted", () => {
+    /** A pass binned A in Dropbox and died before recording it. */
+    async function binnedUnrecorded() {
+      const env = await started({ "A.md": "alpha", "B.md": "beta" });
+      env.phone.files.delete("A.md");
+      env.dropbox.failAt("remove", "after");
+      await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+      return env;
+    }
+
+    it("goes back up when it is put back meanwhile, and is never binned again", async () => {
+      const env = await binnedUnrecorded();
+      whileDropboxAnswers(env, () => {
+        env.phone.type("A.md", "alpha");
+        env.phone.restoredPaths = ["A.md"];
+      });
+      const first = await env.sync();
+      expect(env.phone.text("A.md")).toBe("alpha");
+      expect(first.log).toEqual([]);
+      await settleAfterChange(env);
+      expectBoth(env, { "A.md": "alpha", "B.md": "beta" });
+      expect(env.phone.restoredPaths).toEqual([]);
+    });
+
+    it("goes back up in the same pass when it was put back before", async () => {
+      const env = await binnedUnrecorded();
+      env.phone.type("A.md", "alpha");
+      env.phone.restoredPaths = ["A.md"];
+      const first = await env.sync();
+      expect(first.log).toEqual(["uploaded: A.md"]);
+      expectBoth(env, { "A.md": "alpha", "B.md": "beta" });
+    });
+
+    it("stays when one the Mac deleted is put back meanwhile", async () => {
+      const env = await started({ "A.md": "alpha", "B.md": "beta" });
+      env.dropbox.macDelete("A.md");
+      await env.settle();
+      expect(env.phone.paths()).toEqual(["B.md"]);
+      whileDropboxAnswers(env, () => {
+        env.phone.type("A.md", "alpha");
+        env.phone.restoredPaths = ["A.md"];
+      });
+      await settleAfterChange(env);
+      expectBoth(env, { "A.md": "alpha", "B.md": "beta" });
+    });
+  });
+
+  it("asks before removing every synced note, as before, when Dropbox's folder was emptied", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    env.dropbox.macDelete("A.md");
+    env.dropbox.macDelete("B.md");
+    whileDropboxAnswers(env, () => env.phone.type("C.md", "written meanwhile"));
+    const first = await env.sync();
+    expect(first.attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+    expect(env.phone.paths()).toEqual(["A.md", "B.md", "C.md"]);
+  });
+
+  it("finishes a clash left half done in the old order: its files are moved before they are read", async () => {
+    const env = await started({ "A.md": "alpha" });
+    env.phone.type("A.md", "phone's edit");
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    // Killed after the phone's version was renamed to its copy, before the record said so.
+    env.phone.failAt("rename", "after");
+    await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+    let scannedDuringListing = false;
+    const list = env.phone.list.bind(env.phone);
+    let listed = false;
+    env.phone.list = async () => {
+      listed = true;
+      return list();
+    };
+    whileDropboxAnswers(env, () => {
+      scannedDuringListing = listed;
+    });
+    await env.settle();
+    expect(scannedDuringListing).toBe(false);
+    expectBoth(env, { "A.md": "from the Mac", [`A ${COPY}.md`]: "phone's edit" });
+  });
+});
+
+describe("the account check, made while Dropbox is asked what changed", () => {
+  const wrongAccount = new Error("other account");
+  const refused = () => {
+    const allowed = Promise.reject(wrongAccount);
+    allowed.catch(() => {});
+    return allowed;
+  };
+  const pass = (env: ReturnType<typeof setup>, allowed: Promise<void>) =>
+    syncPass({ local: env.phone, remote: env.dropbox, allowed });
+
+  it("keeps and does nothing from a sign-in that is another account's", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "beta" });
+    await env.dropbox.macWrite("A.md", "another account's text");
+    env.dropbox.macDelete("B.md");
+    await env.dropbox.macWrite("C.md", "another account's note");
+    env.phone.type("D.md", "the phone's own");
+    const record = env.phone.record;
+    const calls = await env.callsDuring(() =>
+      expect(pass(env, refused())).rejects.toBe(wrongAccount),
+    );
+    expect(calls).toEqual(["listContinue"]);
+    expect(env.phone.record).toBe(record);
+    expect(env.phone.paths()).toEqual(["A.md", "B.md", "D.md"]);
+    expect(env.phone.text("A.md")).toBe("alpha");
+    expect(env.dropbox.paths()).toEqual(["A.md", "C.md"]);
+  });
+
+  it("does the same on the pass after: nothing is remembered from the refused one", async () => {
+    const env = await started({ "A.md": "alpha" });
+    await env.dropbox.macWrite("A.md", "another account's text");
+    const record = env.phone.record;
+    await expect(pass(env, refused())).rejects.toBe(wrongAccount);
+    await expect(pass(env, refused())).rejects.toBe(wrongAccount);
+    expect(env.phone.record).toBe(record);
+    expect(env.phone.text("A.md")).toBe("alpha");
+    // The right account, later, takes the change as if nothing had been asked.
+    await env.settle();
+    expectBoth(env, { "A.md": "another account's text" });
+  });
+
+  it("tells the account's refusal even when the listing failed first", async () => {
+    const env = await started({ "A.md": "alpha" });
+    env.dropbox.failAt("listContinue");
+    await expect(pass(env, refused())).rejects.toBe(wrongAccount);
+  });
+
+  it("tells the account's refusal when the record cannot be read", async () => {
+    const env = await started({ "A.md": "alpha" });
+    env.phone.record = JSON.stringify({ version: 99 });
+    await expect(pass(env, refused())).rejects.toBe(wrongAccount);
+  });
+
+  it("waits for the check before a first sync, which may make the folder in Dropbox", async () => {
+    const env = setup();
+    env.dropbox.rootExists = false;
+    env.phone.type("A.md", "alpha");
+    const calls = await env.callsDuring(() =>
+      expect(pass(env, refused())).rejects.toBe(wrongAccount),
+    );
+    expect(calls).toEqual([]);
+    expect(env.dropbox.rootExists).toBe(false);
+  });
+
+  it("waits for a slow check after Dropbox has answered, then syncs", async () => {
+    const env = await started({ "A.md": "alpha" });
+    await env.dropbox.macWrite("A.md", "from the Mac");
+    let allow = () => {};
+    const allowed = new Promise<void>((resolve) => {
+      allow = resolve;
+    });
+    const running = pass(env, allowed);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(env.dropbox.calls.at(-1)).toBe("listContinue");
+    expect(env.phone.text("A.md")).toBe("alpha");
+    allow();
+    await running;
+    expectBoth(env, { "A.md": "from the Mac" });
+  });
+});

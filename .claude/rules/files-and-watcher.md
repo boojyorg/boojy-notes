@@ -3,11 +3,11 @@
 ## Delete follows the platform
 
 - Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: text
-  and history kept 30 days, read-only; restored where it was (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
+  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
   once just OS cruft is left; other files are never touched.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
-- **The phone's bin**: one place through a crash; sync is told of a restore; a moment is
+- **The phone's bin**: one place through a crash; sync is told of a restore; a moment
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
@@ -16,10 +16,11 @@
   `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
   first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
-  restart, notes read ahead (`readAhead`); no shared folder. `locations.test.ts`.
-- **Phone sync is optional, the binding its connection**: no pass till accounts match.
-  **Dropbox with none of the synced files asks first** (`heldForAnswer`). `engine.test.ts`.
-- Desktop confirms only several files; one note goes, with Undo.
+  restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
+- **Phone sync is optional, the binding its connection**: nothing kept or done till accounts
+  match. **Dropbox with none of the synced files asks first** (`heldForAnswer`).
+  `engine.test.ts`.
+- Desktop confirms only several files; one goes, with Undo.
 
 ## The watcher drops only an event it can trace to the app's own operation
 
