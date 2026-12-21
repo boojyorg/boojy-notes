@@ -1036,27 +1036,41 @@ describe("Sidebar on the phone", () => {
     }
   };
 
-  // The foot stands below the list, so it is what must clear the gesture bar;
-  // the list's own end then needs no room for it.
-  it("keeps its foot clear of Android's gesture bar, with or without Recently Deleted", () =>
+  // The list runs to the foot of the screen, with New note standing over its
+  // corner: the button clears the gesture bar, and the list keeps room at its
+  // end for the bar, the button and a little air, so its last row scrolls clear.
+  it("has no foot but New note, which the list's last row scrolls clear of", () =>
     onPhone(async (PhoneSidebar) => {
       const { NAV_BAR_H } = await import("../../src/utils/uiScale");
-      for (const recentlyDeleted of [undefined, { open: false, onToggle: vi.fn() }]) {
-        const { container, getByTestId, unmount } = renderSidebar({
-          Component: PhoneSidebar,
-          recentlyDeleted,
-        });
-        const button = getByTestId("home-new-note");
-        const foot = button.parentElement;
-        expect(foot.getAttribute("style")).toContain(NAV_BAR_H);
-        // New note stands over the list's corner, across the foot's line, so the
-        // list keeps room at its end for its last row to scroll clear of it.
-        expect(button.style.position).toBe("absolute");
-        const scroller = container.querySelector(".sidebar-scroll");
-        expect(scroller.getAttribute("style")).not.toContain(NAV_BAR_H);
-        expect(scroller.style.paddingBottom).toBe("60px");
-        unmount();
-      }
+      const { container, getByTestId, queryByTestId } = renderSidebar({
+        Component: PhoneSidebar,
+        recentlyDeleted: { open: false, onToggle: vi.fn() },
+      });
+      const button = getByTestId("home-new-note");
+      expect(button.style.position).toBe("absolute");
+      expect(button.style.bottom).toContain(NAV_BAR_H);
+      expect(button.style.width).toBe("72px");
+      expect(button.parentElement.style.height).toBe("0px");
+      expect(queryByTestId("recently-deleted-row")).not.toBeInTheDocument();
+      const scroller = container.querySelector(".sidebar-scroll");
+      // The button's lift, its side and the air over it.
+      expect(scroller.getAttribute("style")).toContain(`calc(${24 + 72 + 12}px + ${NAV_BAR_H})`);
+    }));
+
+  // The desktop's row at the sidebar's foot is a row of Home's menu here.
+  it("opens Recently Deleted from Home's menu, above Settings", () =>
+    onPhone(async (PhoneSidebar) => {
+      const onToggle = vi.fn();
+      const view = renderSidebar({
+        Component: PhoneSidebar,
+        recentlyDeleted: { open: false, onToggle },
+      });
+      fireEvent.click(view.getByTestId("home-more"));
+      const rows = view.getAllByRole("menuitem").map((el) => el.textContent);
+      expect(rows.slice(-2)).toEqual(["Recently Deleted", "Settings"]);
+      fireEvent.click(view.getByTestId("home-recently-deleted"));
+      expect(onToggle).toHaveBeenCalledOnce();
+      expect(view.queryByRole("menu")).not.toBeInTheDocument();
     }));
 
   // One menu on Home, under the ···: the N is the brand, and leads nowhere.

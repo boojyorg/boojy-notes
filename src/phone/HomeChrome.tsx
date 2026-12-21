@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   CheckIcon,
   MoreHorizontalIcon,
@@ -13,8 +12,8 @@ import { useTheme } from "../hooks/useTheme";
 import { NAV_BAR_H } from "../utils/uiScale";
 import { useSyncedTick } from "./syncTurn";
 
-/** The teal New note button's side. */
-export const NEW_NOTE_SIZE = 72;
+/** The teal New note button's side: 80 on screen. */
+const NEW_NOTE_SIZE = 72;
 
 /** The N's height in the top row. */
 const MARK_H = 28;
@@ -188,34 +187,28 @@ const NEW_NOTE_SIDE = 20;
  * read smaller than it is. Judged on a Pixel.
  */
 export const NEW_NOTE_LIFT = 24;
+/** The air between the list's last row and the button, once scrolled to the end. */
+const NEW_NOTE_CLEAR = 12;
 /**
- * The room the list keeps at its end on the phone, so its last row scrolls
- * clear of the New note button, which stands over the list's corner: it
- * grows with the button's lift.
+ * The room the list keeps at its end on the phone, over the gesture bar's
+ * own (`NAV_BAR_H`): the New note button standing over the list's corner and
+ * a little air, so the last row scrolls wholly clear of the button.
  */
-export const HOME_LIST_END = NEW_NOTE_LIFT + 36;
+export const HOME_LIST_END = NEW_NOTE_LIFT + NEW_NOTE_SIZE + NEW_NOTE_CLEAR;
 
 /**
- * Home's foot on the phone, as the desktop's: a line the width of the screen,
- * then Recently Deleted as one quiet row (`children`). New note stands over
- * the corner, across the line: the one teal surface in the app, so the thing
- * done most is the easiest to find and reach. Its glyph is white on the mark
- * by Tyr's choice (about 2:1): the button's place, size and colour say what
- * it is, not the glyph alone.
+ * Home's foot on the phone is New note alone, standing over the list's
+ * corner: the one teal surface in the app, so the thing done most is the
+ * easiest to find and reach. The list runs to the bottom of the screen
+ * behind it (Recently Deleted is in Home's menu). Its glyph is white on the
+ * mark by Tyr's choice (about 2:1): the button's place, size and colour say
+ * what it is, not the glyph alone.
  */
-export function HomeFoot({ onNewNote, children }: { onNewNote: () => void; children: ReactNode }) {
+export function HomeFoot({ onNewNote }: { onNewNote: () => void }) {
   const { theme } = useTheme();
   return (
-    <div
-      style={{
-        position: "relative",
-        flexShrink: 0,
-        borderTop: `1px solid ${theme.BG.divider}`,
-        padding: `6px 0 calc(6px + ${NAV_BAR_H})`,
-      }}
-    >
-      {/* Recently Deleted keeps clear of the button beside it. */}
-      <div style={{ marginRight: NEW_NOTE_SIZE + 28, minHeight: 1 }}>{children}</div>
+    // No height of its own: the button hangs from the foot of the screen.
+    <div style={{ position: "relative", flexShrink: 0, height: 0 }}>
       <button
         type="button"
         className="press"
@@ -237,7 +230,7 @@ export function HomeFoot({ onNewNote, children }: { onNewNote: () => void; child
           color: theme.ACCENT.onAccent,
         }}
       >
-        <NewNoteIcon size={28} />
+        <NewNoteIcon size={29} />
       </button>
     </div>
   );

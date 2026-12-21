@@ -58,6 +58,7 @@ import RenameField from "./RenameField";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
 import { isElectronMac, isPhone } from "../utils/platform";
 import { treeIndent } from "../utils/treeStep";
+import { NAV_BAR_H } from "../utils/uiScale";
 import Wordmark from "./Wordmark";
 import { PANEL_FADE_MS, PANEL_MS, panelTransition, prefersReducedMotion } from "../tokens/motion";
 import {
@@ -1575,9 +1576,9 @@ const Sidebar = memo(function Sidebar({
             overflow: "auto",
             display: "flex",
             flexDirection: "column",
-            // The phone's foot (HomeFoot) keeps the list clear of Android's gesture
-            // bar; the list's last row scrolls clear of the New note button.
-            padding: isPhone ? `0 0 ${HOME_LIST_END}px` : "0 0 2px",
+            // The phone's list runs under Android's gesture bar; its last row
+            // scrolls clear of that and of the New note button (HomeFoot).
+            padding: isPhone ? `0 0 calc(${HOME_LIST_END}px + ${NAV_BAR_H})` : "0 0 2px",
           }}
         >
           {/* The phone: the notes edited last, under the top row and over the list. */}
@@ -1619,6 +1620,7 @@ const Sidebar = memo(function Sidebar({
               sortMode={sortMode}
               setSortMode={setSortMode}
               onNewFolder={() => createFolder(null)}
+              onRecentlyDeleted={recentlyDeleted?.onToggle}
               onSettings={() => setSettingsOpen(true)}
               onClose={() => setHomeMenu(null)}
             />
@@ -1666,7 +1668,7 @@ const Sidebar = memo(function Sidebar({
         </div>
       </div>
       {isPhone ? (
-        <HomeFoot onNewNote={() => createNote(null)}>{recentlyDeletedRow}</HomeFoot>
+        <HomeFoot onNewNote={() => createNote(null)} />
       ) : (
         recentlyDeletedRow && (
           <div style={{ borderTop: `1px solid ${BG.divider}`, padding: "6px 0", flexShrink: 0 }}>

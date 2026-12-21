@@ -11,6 +11,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("Home's recent cards", () => {
+  // One row, swiped: each card comes to rest on its own edge.
+  it("are the six notes edited last, in one row that rests on a card", () => {
+    vi.setSystemTime(10_000);
+    const noteData = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [
+        `n${i}`,
+        {
+          id: `n${i}`,
+          title: `Note ${i}`,
+          folder: null,
+          lastModified: 1000 + i,
+          content: { blocks: [] },
+        },
+      ]),
+    ) as unknown as NoteData;
+    render(
+      <ThemeProvider>
+        <RecentCards noteData={noteData} editedAt={{}} onOpen={() => {}} inset={24} />
+      </ThemeProvider>,
+    );
+    const cards = screen.getAllByTestId("recent-card");
+    expect(cards.map((c) => c.firstChild?.textContent)).toEqual(
+      [7, 6, 5, 4, 3, 2].map((i) => `Note ${i}`),
+    );
+    const rail = cards[0].parentElement as HTMLElement;
+    expect(rail.style.overflowX).toBe("auto");
+    expect(rail.style.scrollSnapType).toBe("x mandatory");
+    for (const card of cards) expect(card.style.scrollSnapAlign).toBe("start");
+  });
+});
+
 describe("a card's time on Home", () => {
   // It was worked out once, as Home was drawn: "Just now" stood for hours.
   it("moves on as time passes, and at once when the app comes back to the front", () => {

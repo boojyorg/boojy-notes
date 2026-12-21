@@ -5,7 +5,7 @@ import type { DeletedNote } from "../hooks/useRecentlyDeleted";
 import { useTheme } from "../hooks/useTheme";
 import { cssZoom } from "../utils/domHelpers";
 import { isPhone } from "../utils/platform";
-import { STATUS_BAR_H } from "../utils/uiScale";
+import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 import { TrashIcon, RestoreIcon } from "./Icons";
 import RowAction from "./RowAction";
 import { fromTouch } from "../utils/touch";
@@ -43,6 +43,8 @@ const ROW_H = isPhone ? TOUCH : 30;
 const NAME_SIZE = isPhone ? PHONE_LABEL_SIZE : 13.5;
 /** The phone's side margin. */
 const PHONE_GUTTER = 16;
+/** The phone's gap under the list, above the gesture bar. */
+const PHONE_FOOT = 16;
 /** The least air it keeps above itself, below the status bar or the window's edge. */
 const TOP_AIR = 8;
 /** Where it stands before it is measured. */
@@ -61,30 +63,38 @@ export default function RecentlyDeletedMenu({
   const ref = useRef<HTMLDivElement>(null);
   useExitGhost(ref);
   /** `room`: from the top of the screen to its foot, all it may grow into. */
-  const [pos, setPos] = useState<{ left: number; bottom: number; room: number } | null>(null);
+  const [pos, setPos] = useState<{
+    left: number;
+    bottom: number | string;
+    room: number;
+  } | null>(null);
   const [active, setActive] = useState(-1);
   const [hovered, setHovered] = useState<string | null>(null);
 
-  // Beside the sidebar, its foot level with the row's (on the phone, just
-  // above the row): measured, then divided by the UI scale before it becomes
-  // a style. It grows up no further than the room above its foot; past that
-  // the list scrolls, its heading and footer kept (on a short screen six
-  // rows had pushed the heading under the status bar).
+  // Beside the sidebar, its foot level with the row's: measured, then divided
+  // by the UI scale before it becomes a style. The phone has no such row (the
+  // list opens from Home's menu): there it stands at the foot of the screen,
+  // clear of the gesture bar. It grows up no further than the room above its
+  // foot; past that the list scrolls, its heading and footer kept (on a short
+  // screen six rows had pushed the heading under the status bar).
   useLayoutEffect(() => {
-    const row = document.querySelector('[data-testid="recently-deleted-row"]');
     const z = cssZoom(document.documentElement);
     const height = window.innerHeight / z;
+    if (isPhone) {
+      setPos({
+        left: PHONE_GUTTER,
+        bottom: `calc(${PHONE_FOOT}px + ${NAV_BAR_H})`,
+        room: height - PHONE_FOOT,
+      });
+      return;
+    }
+    const row = document.querySelector('[data-testid="recently-deleted-row"]');
     if (!row) {
       setPos({ left: DEFAULT_LEFT, bottom: 10, room: height - 10 });
       return;
     }
     const r = row.getBoundingClientRect();
-    const foot = isPhone ? r.top / z - 4 : r.bottom / z;
-    setPos({
-      left: isPhone ? PHONE_GUTTER : (r.right + 10) / z,
-      bottom: height - foot,
-      room: foot,
-    });
+    setPos({ left: (r.right + 10) / z, bottom: height - r.bottom / z, room: r.bottom / z });
   }, []);
 
   useEffect(() => {
@@ -142,7 +152,9 @@ export default function RecentlyDeletedMenu({
           : { width: "fit-content", minWidth: 220, maxWidth: 320 }),
         visibility: pos ? "visible" : "hidden",
         boxSizing: "border-box",
-        maxHeight: pos ? `calc(${pos.room}px - ${STATUS_BAR_H} - ${TOP_AIR}px)` : undefined,
+        maxHeight: pos
+          ? `calc(${pos.room}px - ${STATUS_BAR_H} - ${TOP_AIR}px${isPhone ? ` - ${NAV_BAR_H}` : ""})`
+          : undefined,
         display: "flex",
         flexDirection: "column",
       }}

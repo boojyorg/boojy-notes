@@ -14,17 +14,19 @@ const note = (id: string, lastModified: number, over: Partial<Note> = {}): Note 
 const data = (...notes: Note[]): NoteData => Object.fromEntries(notes.map((n) => [n.id, n]));
 
 describe("the notes edited most recently", () => {
-  it("are the four newest, by the later of the file's time and an edit in the app", () => {
+  it("are the six newest, by the later of the file's time and an edit in the app", () => {
     const notes = data(
       note("a", 100),
       note("b", 500),
       note("c", 300),
       note("d", 200),
       note("e", 50),
+      note("f", 80),
+      note("g", 60),
     );
-    expect(recentlyEdited(notes, {})).toEqual(["b", "c", "d", "a"]);
+    expect(recentlyEdited(notes, {})).toEqual(["b", "c", "d", "a", "f", "g"]);
     // Edited in the app just now: ahead of its file's time.
-    expect(recentlyEdited(notes, { e: 900 })).toEqual(["e", "b", "c", "d"]);
+    expect(recentlyEdited(notes, { e: 900 })).toEqual(["e", "b", "c", "d", "a", "f"]);
   });
 
   // Opening is not editing: nothing but an edit moves a note here, as in Most recent.

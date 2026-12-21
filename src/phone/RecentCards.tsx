@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import type { NoteData } from "../types/notes";
 import { cardPreview, cardTime, recentlyEdited } from "../utils/recentCards";
@@ -6,15 +6,31 @@ import { recencyOf } from "../utils/noteSort";
 
 /** A card's height: the name, three lines of the note, and where and when. */
 const CARD_H = 124;
+const CARD_GAP = 10;
+/** The air under the cards, before the list. */
+const CARDS_END = 9;
+/**
+ * How much of the third card shows at rest: enough to say there is more to
+ * the side, and less than a card's own edge and padding (13), so none of its
+ * words show cut.
+ */
+const HINT = 10;
 /** How often the cards' times are said again. */
 const TICK_MS = 30_000;
 
 /**
- * Home's recent notes on the phone: the notes edited last, up to four, as a
- * 2 × 2 grid of cards (name, first lines, folder and time), each a way to
- * its note. Fewer notes, fewer cards; none, nothing. No heading: the list's
- * name stands over the cards and the list alike, and a card's time says why
- * it is here. The same whichever way the list is sorted.
+ * Home's recent notes on the phone: the notes edited last, up to six, as one
+ * row of cards (name, first lines, folder and time) swiped sideways, each a
+ * way to its note. Two cards show whole with a sliver of the third, whatever
+ * the screen's width or the interface size: the width is the row's own, never
+ * measured. A swipe carries as far as it was thrown and comes to rest on a
+ * card's edge. Fewer notes, fewer cards; none, nothing. No heading, dots or
+ * arrows: a card's time says why it is here and the sliver that there are
+ * more. The same whichever way the list is sorted.
+ *
+ * The row goes back to its start when a different note becomes the newest
+ * (the one just edited is then first, and would be off screen); otherwise it
+ * stays where it was left, as Home's list does.
  */
 export default function RecentCards({
   noteData,
@@ -31,6 +47,12 @@ export default function RecentCards({
   const { theme } = useTheme();
   const { TEXT, BG } = theme;
   const ids = useMemo(() => recentlyEdited(noteData, editedAt), [noteData, editedAt]);
+  const railRef = useRef<HTMLDivElement>(null);
+  const newest = ids[0];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new newest note is the trigger
+  useEffect(() => {
+    if (railRef.current) railRef.current.scrollLeft = 0;
+  }, [newest]);
   // The cards' own clock: "Just now" must not stand for an hour. It moves
   // every half minute, and at once when the app comes back to the front.
   const [now, setNow] = useState(Date.now);
@@ -48,9 +70,25 @@ export default function RecentCards({
     <section
       aria-label="Recent"
       data-testid="recent-cards"
-      style={{ padding: `4px ${inset}px 10px` }}
+      style={{ padding: `4px 0 ${CARDS_END}px`, flexShrink: 0 }}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      {/* Android draws a scrollbar over a scroller's content while it moves: not under the cards. */}
+      <style>{".recent-rail::-webkit-scrollbar { display: none; }"}</style>
+      <div
+        ref={railRef}
+        className="recent-rail"
+        style={{
+          display: "flex",
+          gap: CARD_GAP,
+          padding: `0 ${inset}px`,
+          overflowX: "auto",
+          // A card comes to rest on the list's left edge, never mid-card.
+          scrollSnapType: "x mandatory",
+          scrollPaddingLeft: inset,
+          // A swipe at either end stays the row's: it never pulls the page.
+          overscrollBehaviorX: "contain",
+        }}
+      >
         {ids.map((id) => {
           const note = noteData[id];
           const lines = cardPreview(note);
@@ -73,6 +111,10 @@ export default function RecentCards({
                 flexDirection: "column",
                 height: CARD_H,
                 minWidth: 0,
+                // Two cards and the sliver fill the row: its width, less the gaps, the
+                // sliver and the far side's inset (which a percentage here already leaves out).
+                flex: `0 0 calc((100% + ${inset}px - ${2 * CARD_GAP + HINT}px) / 2)`,
+                scrollSnapAlign: "start",
                 boxSizing: "border-box",
                 padding: "12px 12px 10px",
                 border: `1px solid ${BG.divider}`,
