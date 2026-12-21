@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changePins, parsePins, pinHints, serializePins } from "../../src/utils/pinned";
+import { changePins, parsePins, pinHints, serializePins, mergePins } from "../../src/utils/pinned";
 
 describe("parsePins", () => {
   it("reads back what serializePins writes, in order", () => {
@@ -86,5 +86,24 @@ describe("pinHints", () => {
       note("3", "Plan", "Home"),
     ]);
     expect(Object.fromEntries(hints)).toEqual({ 1: "Acme/Work", 2: "Bolt/Work", 3: "Home" });
+  });
+});
+
+describe("mergePins", () => {
+  it("is the same list when merged again with the same other side", () => {
+    const lists = [[], ["a"], ["a", "b", "c"], ["c", "a"], ["b", "d"], ["d", "c", "b", "a", "e"]];
+    for (const base of [null, ...lists])
+      for (const here of lists)
+        for (const there of lists) {
+          const once = mergePins(base, here, there);
+          expect(mergePins(base, once, there)).toEqual(once);
+          expect(new Set(once).size).toBe(once.length);
+        }
+  });
+
+  it("changes nothing a side did not", () => {
+    expect(mergePins(["a", "b"], ["a", "b"], ["b", "a", "c"])).toEqual(["b", "a", "c"]);
+    expect(mergePins(["a", "b"], ["b", "a", "c"], ["a", "b"])).toEqual(["b", "a", "c"]);
+    expect(mergePins(["a", "b"], ["a", "b"], ["a", "b"])).toEqual(["a", "b"]);
   });
 });

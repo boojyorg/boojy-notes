@@ -24,15 +24,47 @@ export type PinChange =
  * format, holds none: it is never repaired on read, only replaced by the
  * next change the user makes.
  */
-export function parsePins(text: string | null): string[] {
-  if (!text) return [];
+export const parsePins = (text: string | null): string[] => readablePins(text) ?? [];
+
+/** The list, or null when there is no file or it is not this format. */
+export function readablePins(text: string | null): string[] | null {
+  if (!text) return null;
   try {
     const list = (JSON.parse(text) as { pinned?: unknown } | null)?.pinned;
-    if (!Array.isArray(list)) return [];
+    if (!Array.isArray(list)) return null;
     return [...new Set(list.filter((path): path is string => typeof path === "string" && !!path))];
   } catch {
-    return [];
+    return null;
   }
+}
+
+/**
+ * Two devices changed the list apart (sync): one list from both, judged
+ * against `base`, the list both last held. A pin either side added is kept
+ * and one either side removed stays removed. The order is `there`'s if it
+ * moved a pin both already had, with `here`'s new pins after; otherwise
+ * `here`'s, with `there`'s new pins after. With no `base` (two lists that
+ * never met), everything pinned on either side is kept, `there`'s first.
+ *
+ * Merging the result again with the same `there` gives the same list, so a
+ * merge cut short is finished by doing it again.
+ */
+export function mergePins(
+  base: readonly string[] | null,
+  here: readonly string[],
+  there: readonly string[],
+): string[] {
+  const was = new Set(base ?? []);
+  const h = new Set(here);
+  const t = new Set(there);
+  const kept = (p: string) => (h.has(p) && t.has(p)) || ((h.has(p) || t.has(p)) && !was.has(p));
+  // `here`'s order stands unless `there` moved a pin both already had.
+  const thereAsBase =
+    !!base &&
+    there.filter((p) => was.has(p)).join("\n") === base.filter((p) => t.has(p)).join("\n");
+  const [spine, rest] = thereAsBase ? [here, there] : [there, here];
+  const inSpine = new Set(spine);
+  return [...spine, ...rest.filter((p) => !inSpine.has(p))].filter(kept);
 }
 
 export const serializePins = (pinned: readonly string[]) =>

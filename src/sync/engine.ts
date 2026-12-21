@@ -1,4 +1,5 @@
 import { localDay } from "../utils/localDay";
+import { mergePins, PINS_FILE, readablePins, serializePins } from "../utils/pinned";
 import { contentHash } from "./contentHash";
 import { discover, loadRecord, type Synced, type SyncRecord, saveRecord } from "./syncRecord";
 import {
@@ -25,7 +26,8 @@ import {
  *
  * When both sides changed a file differently, both versions are kept: the
  * phone's goes up as `Name (conflicted copy YYYY-MM-DD).md`. An edit beats a
- * delete. The phone never deletes a folder in Dropbox: Dropbox cannot make a
+ * delete. The pinned notes alone are merged (`reconcilePinned`): a list of
+ * paths, which no one could put back together from a conflicted copy. The phone never deletes a folder in Dropbox: Dropbox cannot make a
  * folder delete conditional, so a file another device just added could go too.
  */
 
@@ -82,8 +84,15 @@ interface LocalFile {
   hash: string;
 }
 
-/** Dot files and folders (`.DS_Store`, a save's `.~Note.md.tmp`) are never synced. */
-export const isIgnored = (path: string) => path.split("/").some((part) => part.startsWith("."));
+/**
+ * Dot files and folders (`.DS_Store`, a save's `.~Note.md.tmp`) are never
+ * synced, but the one file every device must agree on: the pinned notes.
+ */
+export const isIgnored = (path: string) =>
+  keyOf(path) !== PINS_FILE && path.split("/").some((part) => part.startsWith("."));
+
+const decoder = new TextDecoder();
+const pinsIn = (bytes: Uint8Array) => readablePins(decoder.decode(bytes));
 
 /** `Note (conflicted copy 2026-10-15).md`, then `…-2.md` and on, until `taken` says no. */
 export function clashCopyPath(path: string, day: string, taken: (key: string) => boolean): string {
@@ -191,7 +200,9 @@ class Pass {
     ]);
     const waiting = await this.heldForAnswer(keys);
     const order = [...keys]
-      .filter((key) => !this.skip.has(key) && !isIgnored(key) && !waiting.has(key))
+      .filter(
+        (key) => key !== PINS_FILE && !this.skip.has(key) && !isIgnored(key) && !waiting.has(key),
+      )
       .sort(notesFirst);
     // Judged before anything is done: the work changes both pictures.
     const differ = new Set(
@@ -211,6 +222,9 @@ class Pass {
       }
       if (differ.has(key)) this.onProgress(++done, differ.size);
     }
+    // After the notes it names; not while the notes wait for an answer, when
+    // nothing here should be read as Dropbox's word on them.
+    if (!waiting.size && !this.skip.has(PINS_FILE)) await this.reconcilePinned();
     if (this.unsaved) await this.save();
     await this.reconcileFolders(waiting);
     return this.result;
@@ -232,7 +246,10 @@ class Pass {
    */
   private async heldForAnswer(keys: Set<string>) {
     const { synced, remote } = this.record;
-    const judged = (key: string) => !!synced[key] && !isIgnored(key) && !this.skip.has(key);
+    // The pinned notes are no note: left in Dropbox when every note has gone,
+    // they must not make it look as if something survived.
+    const judged = (key: string) =>
+      key !== PINS_FILE && !!synced[key] && !isIgnored(key) && !this.skip.has(key);
     /** Synced, gone from Dropbox, unchanged here: what the ordinary rules remove. */
     const doomed = (key: string) =>
       judged(key) && !remote[key] && this.files.get(key)?.hash === synced[key].hash;
@@ -607,6 +624,7 @@ class Pass {
     }
     this.record.remote[key] = file;
     this.record.synced[key] = syncedFrom(file, hash);
+    if (key === PINS_FILE) this.keepPinned(hash, bytes);
     await this.save();
     this.note(`uploaded: ${file.path}`);
   }
@@ -635,6 +653,7 @@ class Pass {
     }
     this.record.remote[key] = got.file;
     this.record.synced[key] = syncedFrom(got.file, hash);
+    if (key === PINS_FILE) this.keepPinned(hash, got.bytes);
     await this.saveSoon();
     this.note(`downloaded: ${got.file.path}`);
   }
@@ -663,6 +682,102 @@ class Pass {
     delete this.record.synced[key];
     await this.save();
     this.note(`deleted here: ${here.path}`);
+  }
+
+  /** The list both sides now hold, kept to merge the next changes against. */
+  private keepPinned(hash: string, bytes: Uint8Array) {
+    const pinned = pinsIn(bytes);
+    if (pinned) this.record.pins = { hash, pinned };
+    else delete this.record.pins;
+  }
+
+  /**
+   * The pinned notes (`.boojy/pinned.json`). Changed on one side, the file
+   * goes across as any other. It is never deleted: a side without it is given
+   * the other's. Changed on both, the two lists are merged (`mergePins`)
+   * against the one both last held, and both sides get the result.
+   */
+  private async reconcilePinned() {
+    const key = PINS_FILE;
+    const here = this.files.get(key) ?? null;
+    const there = this.record.remote[key] ?? null;
+    const synced = this.record.synced[key] ?? null;
+    if (!here && !there) {
+      if (!synced) return;
+      delete this.record.synced[key];
+      delete this.record.pins;
+      return this.save();
+    }
+    if (!there) return this.upload(key, here as LocalFile, null);
+    if (!here) return this.download(key, null, there);
+    if (here.hash === there.hash) {
+      // The same on both sides: only the record may need to catch up.
+      if (synced?.rev === there.rev && this.record.pins?.hash === here.hash) return;
+      const bytes = await this.local.read(here.path);
+      if (!bytes) return;
+      this.record.synced[key] = syncedFrom(there, there.hash);
+      this.keepPinned(there.hash, bytes);
+      return this.save();
+    }
+    if (there.hash === synced?.hash) return this.upload(key, here, there);
+    if (here.hash === synced?.hash) return this.download(key, here, there);
+    return this.mergePinned(key, here, there, synced);
+  }
+
+  /**
+   * Both sides changed the pinned notes. The phone's file is written first,
+   * then Dropbox's, then the record: cut short anywhere, the next pass merges
+   * again and comes to the same list.
+   */
+  private async mergePinned(
+    key: string,
+    here: LocalFile,
+    there: RemoteFile,
+    synced: Synced | null,
+  ) {
+    const mine = await this.local.read(here.path);
+    let got: { file: RemoteFile; bytes: Uint8Array };
+    try {
+      got = await this.remote.download(there.path);
+    } catch (error) {
+      if (!(error instanceof RemoteNotFoundError)) throw error;
+      this.result.again = true;
+      return;
+    }
+    if (!mine) {
+      this.result.again = true;
+      return;
+    }
+    const a = pinsIn(mine);
+    const b = pinsIn(got.bytes);
+    // A file that cannot be read has no say: the other replaces it. Neither
+    // readable, Dropbox's stands.
+    if (!a) return this.download(key, here, got.file);
+    if (!b) return this.upload(key, here, got.file);
+    const base = synced && this.record.pins?.hash === synced.hash ? this.record.pins.pinned : null;
+    const pinned = mergePins(base, a, b);
+    const bytes = new TextEncoder().encode(serializePins(pinned));
+    const hash = await contentHash(bytes);
+    const mineHash = await contentHash(mine);
+    if (hash !== mineHash && !(await this.local.writeIfUnchanged(here.path, bytes, mineHash))) {
+      this.result.again = true;
+      return;
+    }
+    let file = got.file;
+    if (hash !== got.file.hash) {
+      try {
+        file = await this.remote.upload(file.path, bytes, { kind: "update", rev: file.rev });
+      } catch (error) {
+        if (!(error instanceof RemoteConflictError)) throw error;
+        this.result.again = true;
+        return;
+      }
+    }
+    this.record.remote[key] = file;
+    this.record.synced[key] = syncedFrom(file, hash);
+    this.record.pins = { hash, pinned };
+    await this.save();
+    this.note(`merged: ${file.path}`);
   }
 
   /** Both changed: write down the plan, then carry it out. */
