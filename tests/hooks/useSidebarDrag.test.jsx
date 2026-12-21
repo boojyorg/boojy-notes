@@ -177,7 +177,7 @@ describe("useSidebarDrag in the sidebar", () => {
     release();
     expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: false });
     expect(result.current.sidebarDrag.current.active).toBe(false);
-    expect(document.body.classList.contains("sidebar-dragging")).toBe(false);
+    expect(document.body.classList.contains("row-dragging")).toBe(false);
   });
 
   it("a drop on the location row moves it to the root", () => {

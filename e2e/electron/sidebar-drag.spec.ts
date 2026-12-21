@@ -174,6 +174,22 @@ test("a rest on a closed folder opens it; a cancel closes it; an immediate drop 
     const work = folder(h.page, "Work");
     await expect(work).toHaveAttribute("aria-expanded", "false");
 
+    // Other transitions still run mid-drag (the folder's own slide is one).
+    await carryOnto(h.page, note(h.page, "Ideas"), work);
+    expect(
+      await h.page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.transition = "opacity 1s";
+        document.body.append(probe);
+        const d = getComputedStyle(probe).transitionDuration;
+        probe.remove();
+        return d;
+      }),
+    ).toBe("1s");
+    await h.page.keyboard.press("Escape");
+    await h.page.mouse.up();
+    await sleep(300);
+
     // Passing over, then resting.
     await carryOnto(h.page, note(h.page, "Plan"), work);
     await sleep(250);

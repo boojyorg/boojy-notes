@@ -97,7 +97,7 @@ const ROWS = `${TARGETS}, button, [role='treeitem']`;
  *
  * What is painted is CSS (GlobalStyles), switched by attributes the drag
  * sets: `data-drop-target`, `data-drop-settle`, `data-drag-origin`, and
- * `sidebar-dragging` on the body. React never renders those attributes, so a
+ * `row-dragging` on the body. React never renders those attributes, so a
  * re-render mid-drag leaves them alone.
  */
 export function useSidebarDrag({
@@ -203,7 +203,7 @@ export function useSidebarDrag({
     document.body.appendChild(label);
     sd.label = label;
 
-    document.body.classList.add("block-dragging", "sidebar-dragging");
+    document.body.classList.add("block-dragging", "row-dragging");
 
     // Escape cancels a live drag: the label goes home and nothing moves. On
     // the document in the capture phase, so the surface the drag started in
@@ -396,7 +396,7 @@ export function useSidebarDrag({
     sd.originEl = null;
     if (sd.treeEl) sd.treeEl.style.touchAction = "";
     sd.treeEl = null;
-    document.body.classList.remove("block-dragging", "sidebar-dragging");
+    document.body.classList.remove("block-dragging", "row-dragging");
     if (sd.keyHandler) document.removeEventListener("keydown", sd.keyHandler, true);
     sd.keyHandler = null;
     sd.scrollEl = null;

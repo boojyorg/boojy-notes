@@ -344,17 +344,17 @@ export default function GlobalStyles() {
            actions, so a lit row always means "it would go here". */
         [data-drop-target], [data-drop-target] * { color: ${theme.TEXT.primary} !important; }
         [data-drop-target]:not(.sidebar-section-header) { background-color: ${theme.BG.drop} !important; }
-        body.sidebar-dragging .sidebar-row:hover:not(.is-open, .is-held, [data-drop-target]) {
+        body.row-dragging .sidebar-row:hover:not(.is-open, .is-held, [data-drop-target]) {
           background-color: transparent;
         }
-        body.sidebar-dragging .sidebar-row.lift-ink:hover:not([data-drop-target]) {
+        body.row-dragging .sidebar-row.lift-ink:hover:not([data-drop-target]) {
           color: ${theme.TEXT.secondary};
         }
-        body.sidebar-dragging :is(.sidebar-note-more, .sidebar-folder-actions) {
+        body.row-dragging :is(.sidebar-note-more, .sidebar-folder-actions) {
           opacity: 0 !important;
           width: 0 !important;
         }
-        body.sidebar-dragging .sidebar-section-action { opacity: 0 !important; }
+        body.row-dragging .sidebar-section-action { opacity: 0 !important; }
         /* The location row is not a row pill at rest; as a destination it
            wears one of the rows' shape, drawn behind its name. */
         .sidebar-section-header { position: relative; isolation: isolate; }

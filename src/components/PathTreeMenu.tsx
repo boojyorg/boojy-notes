@@ -326,7 +326,7 @@ export default function PathTreeMenu({
 
   const highlightRow = (key: string) => {
     // A drag lights only where it would land (useSidebarDrag).
-    if (document.body.classList.contains("sidebar-dragging")) return;
+    if (document.body.classList.contains("row-dragging")) return;
     setKeyed(false);
     if (active?.key !== key) setActiveIndex(rows.findIndex((r) => r.key === key));
   };
