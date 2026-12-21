@@ -6,10 +6,20 @@ import {
   tagPillCss,
   tagPillGround,
 } from "../styles/tagPill";
-import { CHROME_BTN, LABEL_PAD_X, MENU_PAD, SCROLLBAR_W, TOUCH } from "../constants/layout";
+import {
+  ACTION_RADIUS,
+  CHROME_BTN,
+  LABEL_PAD_X,
+  MENU_PAD,
+  ROW_INSET,
+  SCROLLBAR_W,
+  TOUCH,
+  TREE_ROW_H,
+} from "../constants/layout";
 import { Z } from "../constants/zIndex";
 import { CHROME_TOP } from "./EditorChrome";
 import {
+  DROP_SETTLE_MS,
   EASE_EXIT,
   MOTION_VARS,
   NEW_ROW_MS,
@@ -326,6 +336,97 @@ export default function GlobalStyles() {
         @keyframes row-new-out { from, 96% { background-color: ${theme.BG.hover}; } to { background-color: transparent; } }
         :where(html:not(.is-phone)) [role="tree"] .sidebar-row.is-new {
           animation: row-new-out ${NEW_ROW_MS}ms linear forwards;
+        }
+        /* A drag of a row (useSidebarDrag). Only the destination is lit:
+           a step stronger than hover and selection, neutral, in primary ink,
+           with no ring and no fade in or out while the pointer travels. Rows
+           the pointer merely crosses show no hover, and no row offers its
+           actions, so a lit row always means "it would go here". */
+        [data-drop-target], [data-drop-target] * { color: ${theme.TEXT.primary} !important; }
+        [data-drop-target]:not(.sidebar-section-header) { background-color: ${theme.BG.drop} !important; }
+        body.sidebar-dragging .sidebar-row:hover:not(.is-open, .is-held, [data-drop-target]) {
+          background-color: transparent;
+        }
+        body.sidebar-dragging .sidebar-row.lift-ink:hover:not([data-drop-target]) {
+          color: ${theme.TEXT.secondary};
+        }
+        body.sidebar-dragging :is(.sidebar-note-more, .sidebar-folder-actions) {
+          opacity: 0 !important;
+          width: 0 !important;
+        }
+        body.sidebar-dragging .sidebar-section-action { opacity: 0 !important; }
+        /* The location row is not a row pill at rest; as a destination it
+           wears one of the rows' shape, drawn behind its name. */
+        .sidebar-section-header { position: relative; isolation: isolate; }
+        .sidebar-section-header:is([data-drop-target], [data-drop-settle])::before {
+          content: "";
+          position: absolute;
+          inset: 0 2px 0 ${ROW_INSET}px;
+          z-index: -1;
+          border-radius: ${ACTION_RADIUS}px;
+          background-color: ${theme.BG.drop};
+        }
+        /* Dropped: the destination lets its fill go, to whatever it wears
+           next (the hover the pointer is still giving it, or nothing). */
+        @keyframes drop-settle { from { background-color: ${theme.BG.drop}; } }
+        @keyframes drop-settle-out { to { background-color: transparent; } }
+        [data-drop-settle]:not(.sidebar-section-header) { animation: drop-settle ${DROP_SETTLE_MS}ms ease-out !important; }
+        .sidebar-section-header[data-drop-settle]::before { animation: drop-settle-out ${DROP_SETTLE_MS}ms ease-out forwards; }
+        /* What was lifted stays in its place, dimmed, a folder with what is
+           open under it. */
+        [data-drag-origin], [data-folder-path][data-drag-origin] + * { opacity: 0.4; }
+        /* The label that travels with the pointer: the name on a raised
+           surface. It arrives with the small clock's pop, goes home on the
+           settle clock (.is-home), and after a drop just fades (.is-dropped). */
+        .sidebar-drag-label {
+          position: fixed;
+          left: 0;
+          top: 0;
+          z-index: ${Z.TOOLTIP};
+          pointer-events: none;
+          display: flex;
+          align-items: center;
+          max-width: 220px;
+          height: ${TREE_ROW_H}px;
+          box-sizing: border-box;
+          padding: 0 10px;
+          border-radius: 8px;
+          background: ${theme.BG.elevated};
+          color: ${theme.TEXT.primary};
+          box-shadow: ${theme.dragShadow}, 0 0 0 1px ${theme.BG.divider};
+          font-size: 13px;
+          font-weight: 500;
+          white-space: nowrap;
+          transform-origin: 0 0;
+          will-change: transform;
+          animation: drag-label-in var(--motion-enter) var(--ease-enter);
+        }
+        .sidebar-drag-label > span { overflow: hidden; text-overflow: ellipsis; }
+        @keyframes drag-label-in { from { opacity: 0; scale: 0.96; } }
+        .sidebar-drag-label.is-home {
+          opacity: 0;
+          transition: transform var(--motion-settle) var(--ease-enter), opacity var(--motion-settle) var(--ease-exit);
+        }
+        .sidebar-drag-label.is-dropped {
+          opacity: 0;
+          scale: 0.97;
+          transition: opacity var(--motion-exit) var(--ease-exit), scale var(--motion-exit) var(--ease-exit);
+        }
+        /* How many travel, when it is a selection: neutral, like the rest. */
+        .sidebar-drag-count {
+          flex-shrink: 0;
+          margin: 0 -4px 0 8px;
+          min-width: 18px;
+          height: 18px;
+          box-sizing: border-box;
+          padding: 0 5px;
+          border-radius: 9px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: ${theme.BG.drop};
+          font-size: 11px;
+          font-weight: 600;
         }
         .sidebar-note.is-renaming .sidebar-note-more,
         .sidebar-folder.is-renaming .sidebar-folder-actions {

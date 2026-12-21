@@ -314,7 +314,7 @@ test("a row in the path's popup drags onto a folder row there; a folder too; a r
     const semester = popup(h.page).locator('[data-folder-path="University/Semester 1"]');
     await holdAndDrag(h.page, popupNote, semester);
     // The target is painted while the pointer is on it.
-    expect(await semester.evaluate((el) => el.style.boxShadow)).toContain("inset");
+    await expect(semester).toHaveAttribute("data-drop-target", "");
     await h.page.mouse.up();
     await waitForFile(h.vault.file("University/Semester 1/Todd's Note.md"), (c) =>
       c.includes("Alpha."),
@@ -411,7 +411,7 @@ test("the popup's head row is the folder whose contents are shown: a drop on it 
       popup(h.page).locator("[data-note-id]").filter({ hasText: "Hi" }),
       head,
     );
-    expect(await head.evaluate((el) => el.style.boxShadow)).toContain("inset");
+    await expect(head).toHaveAttribute("data-drop-target", "");
     await h.page.mouse.up();
     await waitForFile(h.vault.file("Hi.md"), (c) => c.includes("Hi."));
     await expect.poll(() => h.vault.exists("test/Hi.md")).toBe(false);

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Improvements
+
+- **Dragging in the sidebar moves only where it shows** — A note or folder dragged in the sidebar now goes only into the folder that is lit, or to the top level when the location's name is lit. Letting go anywhere else (on another note, under the list, outside the sidebar) puts it back; it used to move to the top level. A row lights only if the drop would actually move something.
+- **A calmer drag** — The destination is a plain grey fill with no outline, the row you picked up stays in place, faded, and a small label with its name follows just below the pointer so it never covers where you are aiming. Other rows no longer light up or show their buttons while you drag. A cancelled drag slides the label back to where it came from.
+- **Folders open as you hover** — Hold a dragged note or folder over a closed folder for half a second and it opens, so you can drop deeper. Folders you only pass over stay shut, and a cancelled drag closes the ones it opened.
+- **Smoother scrolling while dragging** — The list scrolls gently when the pointer nears its top or bottom edge, at the same speed on every display, and what is lit keeps up with the list as it moves.
+
+### Fixes
+
+- **The drag label sits under the pointer at any interface size** — Above 100% it drifted away from the pointer.
+
 ## v0.24.0 — 2026-12-21
 
 ### Improvements

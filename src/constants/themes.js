@@ -22,6 +22,7 @@ export const NIGHT = {
     surface: "#282828", // content hover
     divider: "#313131", // border, ink @ 8% on the sidebar
     hover: "#2D2D2D", // row/menu hover + selected
+    drop: "#373737", // where a drag would land: white @ 10% on the sidebar, primary ink only
   },
   TEXT: {
     primary: "#E7E6E5", // 13.9:1 on the sheet; one step warm (three read cream)
@@ -142,6 +143,7 @@ export const DAY = {
     surface: "#F4F4F5", // content hover
     divider: "#E9E9E9", // border, ink @ 8%
     hover: "#ECECEC", // row/tab hover + selected
+    drop: "#E0E0E0", // where a drag would land: black @ 10% on the sidebar, primary ink only
   },
   TEXT: {
     primary: "#14110F", // 18.3:1 on ground
