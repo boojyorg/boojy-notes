@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clashCopyPath, type PassResult, SAVE_EVERY, syncPass } from "../../src/sync/engine";
 import { RemoteNotFoundError } from "../../src/sync/types";
+import { parsePins, serializePins } from "../../src/utils/pinned";
 import { Crash, FakeDropbox, FakeLocal } from "./fakes";
 
 const COPY = "(conflicted copy 2026-10-15)";
@@ -1223,5 +1224,188 @@ describe("the account check, made while Dropbox is asked what changed", () => {
     allow();
     await running;
     expectBoth(env, { "A.md": "from the Mac" });
+  });
+});
+
+describe("the pinned notes: the one hidden file that syncs, merged when both sides change it", () => {
+  const PINS = ".boojy/pinned.json";
+  const pins = (...paths: string[]) => serializePins(paths);
+  const NOTES = { "A.md": "a", "B.md": "b", "C.md": "c", "D.md": "d" };
+  const bothHold = (env: ReturnType<typeof setup>, ...paths: string[]) => {
+    expect(parsePins(env.phone.text(PINS))).toEqual(paths);
+    expect(parsePins(env.dropbox.read(PINS))).toEqual(paths);
+  };
+  const withPins = async (...paths: string[]) => {
+    const env = await started({ ...NOTES, [PINS]: pins(...paths) });
+    bothHold(env, ...paths);
+    return env;
+  };
+
+  it("comes down from Dropbox and goes up from the phone; no other hidden file does", async () => {
+    const env = await started({ ...NOTES, [PINS]: pins("A.md"), ".boojy/other.json": "{}" });
+    expect(env.phone.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
+    env.phone.type(PINS, pins("A.md", "B.md"));
+    env.phone.type(".boojy/mine.json", "{}");
+    env.phone.type(".~A.md.tmp", "half a save");
+    await env.settle();
+    bothHold(env, "A.md", "B.md");
+    expect(env.dropbox.paths()).toEqual([".boojy/other.json", PINS, ...Object.keys(NOTES)]);
+    // And then there is nothing to do.
+    expect(await env.callsDuring(env.sync)).toEqual(["listContinue"]);
+  });
+
+  it("keeps what each side pinned and unpinned apart", async () => {
+    const env = await withPins("A.md", "B.md");
+    env.phone.type(PINS, pins("B.md", "C.md")); // unpinned A, pinned C
+    await env.dropbox.macWrite(PINS, pins("A.md", "B.md", "D.md")); // pinned D
+    await env.settle();
+    bothHold(env, "B.md", "C.md", "D.md");
+    // No conflicted copy of a file no one can read.
+    expect(env.dropbox.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
+  });
+
+  it("takes the order of the side that reordered; Dropbox's when both did, the phone's new pins after", async () => {
+    const env = await withPins("A.md", "B.md", "C.md");
+    env.phone.type(PINS, pins("C.md", "A.md", "B.md"));
+    await env.dropbox.macWrite(PINS, pins("A.md", "B.md", "C.md", "D.md"));
+    await env.settle();
+    bothHold(env, "C.md", "A.md", "B.md", "D.md");
+
+    env.phone.type(PINS, pins("A.md", "C.md", "B.md", "D.md"));
+    await env.dropbox.macWrite(PINS, pins("D.md", "C.md", "A.md", "B.md"));
+    await env.settle();
+    bothHold(env, "D.md", "C.md", "A.md", "B.md");
+
+    env.phone.type(PINS, pins("B.md", "A.md", "C.md", "D.md", "New.md"));
+    await env.dropbox.macWrite(PINS, pins("A.md", "B.md", "C.md", "D.md"));
+    await env.settle();
+    bothHold(env, "A.md", "B.md", "C.md", "D.md", "New.md");
+  });
+
+  it("joins two lists that never met: Dropbox's, then the phone's own", async () => {
+    const env = setup();
+    for (const [path, content] of Object.entries(NOTES)) await env.dropbox.macWrite(path, content);
+    await env.dropbox.macWrite(PINS, pins("A.md", "B.md"));
+    env.phone.type(PINS, pins("C.md", "A.md"));
+    await env.settle();
+    bothHold(env, "A.md", "B.md", "C.md");
+  });
+
+  it("an explicit unpin stays unpinned, and an empty list is still a file", async () => {
+    const env = await withPins("A.md");
+    env.phone.type(PINS, pins());
+    await env.dropbox.macWrite(PINS, pins("A.md", "B.md"));
+    await env.settle();
+    bothHold(env, "B.md");
+    await env.dropbox.macWrite(PINS, pins());
+    await env.settle();
+    bothHold(env);
+    expect(env.dropbox.paths()).toContain(PINS);
+  });
+
+  it("is never deleted by a sync: a side without it is given the other's", async () => {
+    const env = await withPins("A.md");
+    env.dropbox.macDelete(PINS);
+    await env.settle();
+    bothHold(env, "A.md");
+    env.phone.files.delete(PINS);
+    await env.settle();
+    bothHold(env, "A.md");
+  });
+
+  it("a file that cannot be read has no say when both changed", async () => {
+    const env = await withPins("A.md");
+    env.phone.type(PINS, pins("A.md", "B.md"));
+    await env.dropbox.macWrite(PINS, "{ not json");
+    await env.settle();
+    bothHold(env, "A.md", "B.md");
+    env.phone.type(PINS, "garbage");
+    await env.dropbox.macWrite(PINS, pins("C.md"));
+    await env.settle();
+    bothHold(env, "C.md");
+  });
+
+  describe("a merge cut short comes to the same list", () => {
+    const clashed = async () => {
+      const env = await withPins("A.md", "B.md");
+      env.phone.type(PINS, pins("B.md", "C.md"));
+      await env.dropbox.macWrite(PINS, pins("A.md", "B.md", "D.md"));
+      return env;
+    };
+    const finished = async (env: ReturnType<typeof setup>) => {
+      await env.settle();
+      bothHold(env, "B.md", "C.md", "D.md");
+      expect(env.dropbox.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
+      expect(await env.callsDuring(env.sync)).toEqual(["listContinue"]);
+    };
+
+    it("killed after the phone's file is written", async () => {
+      const env = await clashed();
+      env.dropbox.failAt("upload");
+      await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+      expect(parsePins(env.phone.text(PINS))).toEqual(["B.md", "C.md", "D.md"]);
+      await finished(env);
+    });
+
+    it("killed after the upload, its answer lost", async () => {
+      const env = await clashed();
+      env.dropbox.failAt("upload", "after");
+      await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+      await finished(env);
+    });
+
+    it("killed before the record is saved", async () => {
+      const env = await clashed();
+      // The saves before the merge: the listing's, then none for the notes.
+      env.phone.failAt("saveRecord", "before", { skip: 1 });
+      await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+      await finished(env);
+    });
+
+    it("the Mac changes it again mid-merge: merged again, nothing lost", async () => {
+      const env = await clashed();
+      env.dropbox.before("upload", () =>
+        env.dropbox.macWrite(PINS, pins("A.md", "B.md", "D.md", "A2.md")),
+      );
+      await env.settle();
+      bothHold(env, "B.md", "C.md", "D.md", "A2.md");
+    });
+
+    it("the phone changes it again mid-merge: left for the next pass", async () => {
+      const env = await clashed();
+      env.dropbox.before("download", () => env.phone.type(PINS, pins("C.md")));
+      await env.settle();
+      bothHold(env, "C.md", "D.md");
+    });
+  });
+
+  describe("and the question asked when Dropbox holds none of the synced files", () => {
+    it("is still asked when only the pinned notes are left in Dropbox", async () => {
+      const env = await withPins("A.md");
+      for (const path of Object.keys(NOTES)) env.dropbox.macDelete(path);
+      const result = await env.settle();
+      expect(result.attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+      expect(env.phone.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
+      expect(env.dropbox.paths()).toEqual([PINS]);
+      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+    });
+
+    it("is not asked about the pinned notes themselves, nor are they removed with the notes", async () => {
+      const env = await withPins("A.md");
+      for (const path of [PINS, ...Object.keys(NOTES)]) env.dropbox.macDelete(path);
+      const first = await env.settle();
+      expect(first.attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+      expect(env.dropbox.paths()).toEqual([]);
+      await env.sync("remove");
+      await env.settle();
+      expect(env.phone.paths()).toEqual([PINS]);
+    });
+
+    it("one note deleted beside the pinned notes is no emptied vault", async () => {
+      const env = await started({ "A.md": "a", [PINS]: pins("A.md") });
+      env.dropbox.macDelete("A.md");
+      expect((await env.settle()).attention).toEqual([]);
+      expect(env.phone.paths()).toEqual([PINS]);
+    });
   });
 });

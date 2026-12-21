@@ -1583,7 +1583,7 @@ export default function BoojyNotes() {
     setBlockKind,
     duplicateBlocks: () => blockActionsRef.current?.duplicate(),
     copyNoteText,
-    togglePin: isPhone ? undefined : toggleNotePin,
+    togglePin: toggleNotePin,
     blockSelectionIds,
     updateBlockIndent: blockOps.updateBlockIndent,
     indentBlockRange,
@@ -2000,7 +2000,7 @@ export default function BoojyNotes() {
         viewedFile={viewedFileMenu}
         onVersionHistory={window.electronAPI?.history ? versionHistory.open : undefined}
         pinned={pinned}
-        onTogglePin={isPhone ? undefined : toggleNotePin}
+        onTogglePin={toggleNotePin}
       />
       {binOpen && (
         <RecentlyDeletedMenu

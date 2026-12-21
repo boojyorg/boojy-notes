@@ -143,13 +143,10 @@ the test its rule names when it is built.
 
 **Organisation**
 
-- **Pinned notes, the same on every device**: Pin / Unpin in the note's ··· menu; a section
-  that comes with the first and goes with the last; a second route, never a move. Kept in the
-  vault as `.boojy/pinned.json`, by vault-relative path. **On the desktop now.** Still to
-  come: ordering by hand (drag, keys); sync and the phone, where sync and the phone's listing
-  skip dot paths (`isIgnored` in `src/sync/engine.ts`, `hidden` in `phoneVault.ts`) and that
-  one file is let through, merged three ways, never counted as a note. Not planned: pinned
-  folders.
+- **Pinned notes, the same on every device**: on the desktop and the phone now, kept in the
+  vault as `.boojy/pinned.json` and synced. The phone shows the desktop's order and does not
+  reorder (by decision, for now). An offline Mac's change and a phone's made meanwhile meet as
+  Dropbox's own conflicted copy, which nothing reads. Not planned: pinned folders.
 
 **Phone (Android)**
 

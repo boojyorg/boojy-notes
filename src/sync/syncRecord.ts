@@ -59,6 +59,12 @@ export interface SyncRecord {
    * Absent while nothing waits.
    */
   held?: string[];
+  /**
+   * The pinned notes both sides held when `.boojy/pinned.json` last synced,
+   * and that file's hash: what a change on both sides is merged against
+   * (the engine's `mergePinned`). Absent before then, or if it was unreadable.
+   */
+  pins?: { hash: string; pinned: string[] };
 }
 
 const empty = (): SyncRecord => ({

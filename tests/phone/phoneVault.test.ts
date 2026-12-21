@@ -672,3 +672,77 @@ describe("the vault at rest", () => {
     await Promise.all([held, save]);
   });
 });
+
+describe("pinned notes: the vault's own file, by the desktop's rules", () => {
+  const PINS = ".boojy/pinned.json";
+  const pinsOnDisk = async () => JSON.parse(await onDisk(PINS)).pinned as string[];
+  const pinsThere = () =>
+    fs.stat(path.join(root, "vault", PINS)).then(
+      () => true,
+      () => false,
+    );
+
+  it("makes the file with the first pin, by path, and keeps an empty list after the last", async () => {
+    await vault.api.writeNote(note("n1", "Plan", "p"));
+    await vault.api.writeNote(note("n2", "Brief", "b", "Work"));
+    expect(await vault.api.readPins()).toEqual([]);
+    expect(await pinsThere()).toBe(false);
+    const told = vi.fn();
+    vault.api.onPinsChanged(told);
+    expect(await vault.api.togglePin("n2")).toEqual(["n2"]);
+    expect(await vault.api.togglePin("n1")).toEqual(["n2", "n1"]);
+    expect(await pinsOnDisk()).toEqual(["Work/Brief.md", "Plan.md"]);
+    expect(told).toHaveBeenCalled();
+    expect(await vault.api.placePin("n1", "n2")).toEqual(["n1", "n2"]);
+    await vault.api.togglePin("n1");
+    expect(await vault.api.togglePin("n2")).toEqual([]);
+    expect(await pinsOnDisk()).toEqual([]);
+  });
+
+  it("a pin follows its note through a rename and a move, and goes with a deleted note for good", async () => {
+    await vault.api.writeNote(note("n1", "Plan", "p"));
+    await vault.api.writeNote(note("n2", "Idea", "i"));
+    await vault.api.togglePin("n1");
+    await vault.api.togglePin("n2");
+    await vault.api.writeNote(note("n1", "Plan B", "p", "Work"));
+    expect(await pinsOnDisk()).toEqual(["Work/Plan B.md", "Idea.md"]);
+    expect(await vault.api.readPins()).toEqual(["n1", "n2"]);
+    await vault.api.trashNote("n2");
+    expect(await pinsOnDisk()).toEqual(["Work/Plan B.md"]);
+    await vault.api.restoreDeletedNote("n2");
+    expect(await vault.api.readPins()).toEqual(["n1"]);
+  });
+
+  it("a path that names no note here is kept, unseen; an unreadable file shows no pins and is left alone", async () => {
+    await vault.api.writeNote(note("n1", "Plan", "p"));
+    await fs.mkdir(path.join(root, "vault", ".boojy"), { recursive: true });
+    const file = path.join(root, "vault", PINS);
+    await fs.writeFile(file, JSON.stringify({ version: 1, pinned: ["Elsewhere.md", "Plan.md"] }));
+    expect(await vault.api.readPins()).toEqual(["n1"]);
+    await vault.api.writeNote(note("n2", "Idea", "i"));
+    await vault.api.togglePin("n2");
+    expect(await pinsOnDisk()).toEqual(["Elsewhere.md", "Plan.md", "Idea.md"]);
+    await fs.writeFile(file, "{ not json");
+    expect(await vault.api.readPins()).toEqual([]);
+    await vault.api.trashNote("n1");
+    expect(await fs.readFile(file, "utf8")).toBe("{ not json");
+  });
+
+  it("is the one hidden file the sync engine is shown, and a change it writes is told", async () => {
+    await vault.api.writeNote(note("n1", "Plan", "p"));
+    await fs.mkdir(path.join(root, "vault", ".boojy"), { recursive: true });
+    await fs.writeFile(path.join(root, "vault", ".boojy", "other.json"), "{}");
+    await fs.writeFile(path.join(root, "vault", ".hidden.md"), "x");
+    expect((await vault.store.list()).files).toEqual(["Plan.md"]);
+    await vault.api.togglePin("n1");
+    expect((await vault.store.list()).files).toEqual(["Plan.md", PINS]);
+    const told = vi.fn();
+    vault.api.onPinsChanged(told);
+    const next = bytes('{"version":1,"pinned":[]}');
+    expect(
+      await vault.store.writeIfUnchanged(PINS, next, (await vault.store.hash?.(PINS)) ?? null),
+    ).toBe(true);
+    expect(told).toHaveBeenCalled();
+    expect(await vault.api.readPins()).toEqual([]);
+  });
+});
