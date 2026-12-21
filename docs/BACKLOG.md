@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-11-16 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2026-12-21 (what
 is wanted before 1.0 was revised on 2026-11-13); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
 *review §n* come from the whole-app review of 2026-09-07.
@@ -304,6 +304,23 @@ none blocks a stage.
   as it is. boojy.org/notes may show a short Now / Public Beta / 1.0 table (three plain lists,
   no dates), updated in each release's docs pass. Short, friendly help pages; the aim is that
   nobody needs them.
+- **Phone sync speed, the rest** (paused 2026-12-21, to be judged by daily use). On a Pixel 8a
+  on Wi-Fi with 34 notes, a change waiting in Dropbox shows about 3 seconds after opening the
+  app and Home is usable at about 1.3. What is left, none of it started:
+  - **Removing many files is slow**: about 2 seconds a file, so a folder deleted on the
+    desktop takes minutes to leave the phone. Cause not traced.
+  - **Sync in the background**, so the phone is already up to date when opened (Android's
+    WorkManager; what Dropbox and the battery allow is to investigate). The largest gain left.
+  - **Starting sooner**: nothing of sync runs during the first second or so, while the app's
+    shell loads.
+  - **Keeping the Dropbox access token between starts** saves about 0.4 seconds, only within
+    four hours of the last open. Acceptable only with its storage, expiry, account,
+    disconnection and retry all handled.
+  - Smaller: a second short pass follows every pass that downloaded something (cause not
+    traced); coming back to the app re-reads every note.
+  - **Decided: tokens stay in the Authorization header, never in a URL** (it would save a
+    quarter of a second, the browser's permission request before each first call). Whether
+    Capacitor's native networking avoids that request is open.
 
 ## Known issues
 
