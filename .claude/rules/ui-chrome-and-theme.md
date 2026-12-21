@@ -135,8 +135,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **The row shows the storage location's name** (its folder's, or a label; code: vault). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
-- **A file that is not a note** follows its folder's notes, type tagged right; menu Open in
-  Default App, Show in Finder, Delete; never renamed or dragged. The attachment store is the root's last row.
+- **A file that is not a note** follows its folder's notes, type tagged right, its own short menu; never renamed or dragged. The attachment store is the root's last row.
 - The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG; hovered,
   its N alone lights (`litMark`). `chrome-tooltips.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
@@ -196,7 +195,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   a held slide following (`keyBar.ts`). A block hold is felt once. **The top clears `STATUS_BAR_H`**.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
   (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
-  **Cards: the six notes edited last, one swiped row resting on a card** (`RecentCards.tsx`), any sort. **Settings: locations, ticked at the press** (`PhoneSettings`).
+  **Cards: the six notes edited last, one swiped row resting on a card** (`RecentCards.tsx`), any sort; Pinned under, not ordered here. **Settings: locations, ticked at the press** (`PhoneSettings`).
   **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
   most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.

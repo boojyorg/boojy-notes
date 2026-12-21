@@ -163,3 +163,22 @@ describe("the notes after a move", () => {
     expect(before.notes).toHaveLength(3);
   });
 });
+
+describe("the pinned notes move with the notes", () => {
+  it("is copied, the one hidden file that is, and cleared from the app's storage after", async () => {
+    const { priv, fake, folder } = await phone();
+    await priv.write("vault/.boojy/pinned.json", bytes('{"version":1,"pinned":["Old.md"]}'));
+    await priv.write("vault/.boojy/other.json", bytes("{}"));
+    await copyNotes(priv, "vault", folder);
+    const there = fake.snapshot();
+    expect(text(there.get(".boojy/pinned.json"))).toBe('{"version":1,"pinned":["Old.md"]}');
+    expect(there.has(".boojy/other.json")).toBe(false);
+    expect(there.has(".~Draft.md.tmp")).toBe(false);
+    await clearCopied(priv, "vault", folder);
+    expect(inVault(priv)).toEqual([
+      "vault/.boojy",
+      "vault/.boojy/other.json",
+      "vault/.~Draft.md.tmp",
+    ]);
+  });
+});

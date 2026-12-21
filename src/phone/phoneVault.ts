@@ -3,6 +3,7 @@ import type { LocalStore } from "../sync/types";
 import type { Note, NoteData } from "../types/notes";
 import { attachmentRef, pickAttachment } from "../utils/attachmentPath";
 import { applyEol, blocksToMarkdown, detectEol, markdownToBlocks } from "../utils/markdown";
+import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from "../utils/pinned";
 import { genNoteId } from "../utils/storage";
 import type { FileOps } from "./files";
 
@@ -91,6 +92,11 @@ export interface PhoneVaultAPI {
   restoreDeletedNote(id: string): Promise<PhoneNote | null>;
   purgeDeletedNote(id: string): Promise<boolean>;
   onDeletedNotesChanged(cb: Listener<void>): () => void;
+  /** The pinned notes this phone knows, by id, in order (`.boojy/pinned.json`). */
+  readPins(): Promise<string[]>;
+  togglePin(id: string): Promise<string[]>;
+  placePin(id: string, beforeId: string | null): Promise<string[]>;
+  onPinsChanged(cb: Listener<void>): () => void;
   onFileChanged(cb: Listener<PhoneNote>): () => void;
   onFileMoved(cb: Listener<PhoneNote>): () => void;
   onFileDeleted(cb: Listener<void>): () => void;
@@ -299,6 +305,7 @@ export function createPhoneVault(
     folders: new Set<Listener<void>>(),
     bin: new Set<Listener<void>>(),
     attachments: new Set<Listener<void>>(),
+    pins: new Set<Listener<void>>(),
   };
   const emit = <T>(set: Set<Listener<T>>, payload: T) => {
     for (const cb of set) cb(payload);
@@ -320,10 +327,55 @@ export function createPhoneVault(
     return index as Record<string, string>;
   };
   const saveIndex = async () => {
+    const was: Record<string, string> = savedIndex ? JSON.parse(savedIndex) : {};
     const text = JSON.stringify(index);
     await files.write(join(STATE, "ids.json"), encoder.encode(text));
     savedIndex = text;
+    // A note renamed or moved, by the person or by a sync pass, keeps its pin;
+    // one the index has only now met may be one a pin was waiting for.
+    const moved = Object.entries(index ?? {})
+      .filter(([id, rel]) => was[id] && was[id] !== rel)
+      .map(([id, rel]): [string, string] => [was[id], rel]);
+    if (moved.length) await pinsFollow({ moved });
+    emit(listeners.pins, undefined);
   };
+
+  // ─── Pinned notes: `.boojy/pinned.json`, the desktop's file by the desktop's rules ───
+
+  const pinsText = async () => {
+    const bytes = await files.read(abs(PINS_FILE));
+    return bytes ? new TextDecoder().decode(bytes) : null;
+  };
+  /**
+   * One change to the list as the file holds it now. Nothing is written when
+   * the list comes out as it went in, and only a pin makes the file.
+   */
+  const changePinFile = async (change: PinChange) => {
+    const text = await pinsText();
+    if (text === null && !("toggle" in change || "placed" in change)) return;
+    const before = parsePins(text);
+    const after = changePins(before, change);
+    if (after.length === before.length && after.every((p, i) => p === before[i])) return;
+    await files.write(abs(PINS_FILE), encoder.encode(serializePins(after)));
+    emit(listeners.pins, undefined);
+    onLocalChange();
+  };
+  /** A change made on the person's behalf must never fail what caused it. */
+  const pinsFollow = (change: PinChange) =>
+    changePinFile(change).catch((error) =>
+      console.error("The pinned notes could not be updated", error),
+    );
+  /** The pinned notes this phone knows, by id, in order. */
+  const pinnedIds = async () => {
+    await loadIndex();
+    return parsePins(await pinsText()).flatMap((rel) => idAt(rel) ?? []);
+  };
+  const pinChange = (change: (rel: string) => PinChange, id: string) =>
+    lock(async () => {
+      const rel = (await loadIndex())[id];
+      if (rel) await changePinFile(change(rel));
+      return pinnedIds();
+    });
   const idAt = (rel: string) => {
     const key = rel.toLowerCase();
     for (const [id, p] of Object.entries(index ?? {})) if (p.toLowerCase() === key) return id;
@@ -553,6 +605,8 @@ export function createPhoneVault(
       await saveBin();
     }
     await files.rename(abs(rel), join(TRASH, path));
+    // A deleted note is unpinned; put back later, it is not pinned again.
+    if (isNote(rel)) await pinsFollow({ removed: [rel] });
     emit(listeners.bin, undefined);
   };
 
@@ -963,6 +1017,12 @@ export function createPhoneVault(
     onFoldersChanged: subscribe(listeners.folders),
     onAttachmentsChanged: subscribe(listeners.attachments),
     onDeletedNotesChanged: subscribe(listeners.bin),
+
+    readPins: () => lock(pinnedIds),
+    togglePin: (id: string) => pinChange((rel) => ({ toggle: rel }), id),
+    placePin: (id: string, beforeId: string | null) =>
+      pinChange((rel) => ({ placed: rel, before: (beforeId && index?.[beforeId]) || null }), id),
+    onPinsChanged: subscribe(listeners.pins),
   };
 
   // ─── What the sync engine calls ───
@@ -1137,6 +1197,9 @@ export function createPhoneVault(
         const found = await walk();
         await hashChanged(found.files);
         await saveHashes();
+        // The one hidden file that syncs, asked for by name: the walk and
+        // every other listing go on leaving dot files out.
+        if (await files.exists(abs(PINS_FILE))) found.files.push(PINS_FILE);
         return found;
       }),
     read: (rel) => lock(() => files.read(abs(rel))),
@@ -1171,6 +1234,7 @@ export function createPhoneVault(
           }
         }
         if (newFolder) emit(listeners.folders, undefined);
+        if (rel === PINS_FILE) emit(listeners.pins, undefined);
         return true;
       }),
 

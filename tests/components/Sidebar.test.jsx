@@ -369,6 +369,38 @@ describe("Sidebar", () => {
     }
   });
 
+  it("on the phone, the pinned notes stand over the list, in the vault's order", async () => {
+    vi.resetModules();
+    vi.doMock("../../src/utils/platform", async (actual) => ({
+      ...(await actual()),
+      isPhone: true,
+    }));
+    try {
+      const { default: PhoneSidebar } = await import("../../src/components/Sidebar.jsx");
+      const noteData = {
+        n1: { title: "Plan", blocks: [] },
+        n2: { title: "Brief", blocks: [] },
+      };
+      const handleNoteClick = vi.fn();
+      const { container, getByTestId } = renderSidebar({
+        Component: PhoneSidebar,
+        noteData,
+        pinned: ["n2", "n1"],
+        handleNoteClick,
+      });
+      const pins = [...container.querySelectorAll("[data-pinned-id]")];
+      expect(pins.map((el) => el.dataset.pinnedId)).toEqual(["n2", "n1"]);
+      expect(container.querySelector(".sidebar-scroll").contains(getByTestId("home-pinned"))).toBe(
+        true,
+      );
+      fireEvent.click(pins[0]);
+      expect(handleNoteClick).toHaveBeenCalledWith("n2", {});
+    } finally {
+      vi.doUnmock("../../src/utils/platform");
+      vi.resetModules();
+    }
+  });
+
   // The phone's tree steps further than the desktop's (its rows are taller),
   // and the folder's guide moves with it.
   it("on the phone, a nested row and its folder's guide step the phone's step", async () => {

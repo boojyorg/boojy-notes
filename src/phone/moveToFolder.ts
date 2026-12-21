@@ -1,4 +1,5 @@
 import type { FileOps } from "./files";
+import { PINS_FILE } from "../utils/pinned";
 
 type Entry = { path: string; mtime: number; size: number };
 
@@ -75,6 +76,9 @@ export async function copyNotes(
     }
     onProgress(++done, files.length);
   }
+  // The pinned notes: the one hidden file that is the notes' own.
+  const pins = await src.read(join(from, PINS_FILE));
+  if (pins && !(await dst.exists(PINS_FILE))) await dst.write(PINS_FILE, pins);
 }
 
 /**
@@ -87,5 +91,9 @@ export async function clearCopied(src: FileOps, from: string, dst: FileOps): Pro
   const { files, dirs } = await tree(src, from);
   const there = new Set((await tree(dst, "")).files.map((f) => f.path));
   for (const { path } of files) if (there.has(path)) await src.remove(join(from, path));
+  if ((await dst.exists(PINS_FILE)) && (await src.exists(join(from, PINS_FILE)))) {
+    await src.remove(join(from, PINS_FILE));
+    await src.rmdir(join(from, PINS_FILE.split("/")[0])).catch(() => {});
+  }
   for (const dir of dirs.reverse()) await src.rmdir(join(from, dir)).catch(() => {});
 }

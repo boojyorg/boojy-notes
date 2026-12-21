@@ -537,3 +537,22 @@ describe("a note whose save failed, saved or deleted elsewhere", () => {
     expect([...fake.snapshot().keys()]).toEqual(["Untitled.md"]);
   });
 });
+
+describe("pinned notes in a picked folder", () => {
+  it("are kept in the folder's own `.boojy/pinned.json`, shown to a sync pass, and no other hidden file is", async () => {
+    const { fake, vault } = open();
+    fake.outside.put("Plan.md", bytes("plan"));
+    fake.outside.put(".boojy/other.json", bytes("{}"));
+    const [id] = Object.keys(await vault.api.readAllNotes());
+    expect(await vault.api.togglePin(id)).toEqual([id]);
+    expect(await vault.api.readPins()).toEqual([id]);
+    expect((await vault.store.list()).files).toEqual(["Plan.md", ".boojy/pinned.json"]);
+    const dropbox = new FakeDropbox();
+    await syncPass({ local: vault.store, remote: dropbox });
+    expect(dropbox.paths()).toEqual([".boojy/pinned.json", "Plan.md"]);
+    // Changed on the Mac: the phone's list follows.
+    await dropbox.macWrite(".boojy/pinned.json", '{"version":1,"pinned":[]}');
+    await syncPass({ local: vault.store, remote: dropbox });
+    expect(await vault.api.readPins()).toEqual([]);
+  });
+});
