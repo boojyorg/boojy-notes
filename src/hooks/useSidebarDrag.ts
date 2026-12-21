@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import {
   currentSettleMs,
   DROP_SETTLE_MS,
@@ -10,6 +11,17 @@ import type { NoteData } from "../types/notes";
 import { cssZoom, suppressNextClick } from "../utils/domHelpers";
 import { edgeScrollSpeed } from "../utils/edgeScroll";
 import { POINTER_FOCUS } from "../utils/focusRing";
+import {
+  endPinReorder,
+  type PinDrop,
+  pinDropAt,
+  pinTops,
+  settlePins,
+  showPinLine,
+  startPinReorder,
+  updatePinReorder,
+} from "./pinDrop";
+import { setPinnedCollapsed } from "./usePinned";
 import { isPhone } from "../utils/platform";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
@@ -34,7 +46,11 @@ type MoveOptions = { reveal: boolean };
 
 type DragState = {
   active: boolean;
-  type: "note" | "folder" | null;
+  /** "pin": a pinned row. Within Pinned it is reordered, its file no part of
+   *  it; carried out onto a lit row, it is its note. */
+  type: "note" | "folder" | "pin" | null;
+  /** The pin is among the pins, taking a place there. */
+  reordering: boolean;
   id: string | null;
   draggedIds: string[];
   /** The scroller the drag lives in, and the row it was lifted from. */
@@ -44,6 +60,10 @@ type DragState = {
   origins: HTMLElement[];
   label: HTMLElement | null;
   dropTarget: DropTarget | null;
+  /** Where a release would pin the note, and whether the drag opened Pinned. */
+  pinDrop: PinDrop | null;
+  pinTimer: ReturnType<typeof setTimeout> | null;
+  pinSprung: boolean;
   /** Folders this drag opened by resting on them. */
   sprung: string[];
   springTimer: ReturnType<typeof setTimeout> | null;
@@ -104,6 +124,7 @@ const ROWS = `${TARGETS}, [data-note-id], button, [role='treeitem']`;
 export function useSidebarDrag({
   noteDataRef,
   moveNotes,
+  placePin,
   moveFolder,
   setFolderOpen,
   sidebarScrollRef,
@@ -112,6 +133,8 @@ export function useSidebarDrag({
 }: {
   noteDataRef: RefObject<NoteData>;
   moveNotes: (ids: string[], folder: string | null, opts: MoveOptions) => void;
+  /** Pin the note before another pin, or last; an existing pin moves there. */
+  placePin: (id: string, beforeId: string | null) => void;
   moveFolder?: (path: string, parent: string | null, opts: MoveOptions) => void;
   /** Opens or closes a folder in the sidebar's tree, for a rest on a closed one. */
   setFolderOpen?: (path: string, open: boolean) => void;
@@ -122,6 +145,7 @@ export function useSidebarDrag({
   const sidebarDrag = useRef<DragState>({
     active: false,
     type: null,
+    reordering: false,
     id: null,
     draggedIds: [],
     scrollEl: null,
@@ -129,6 +153,9 @@ export function useSidebarDrag({
     origins: [],
     label: null,
     dropTarget: null,
+    pinDrop: null,
+    pinTimer: null,
+    pinSprung: false,
     sprung: [],
     springTimer: null,
     holdTimer: null,
@@ -150,7 +177,7 @@ export function useSidebarDrag({
     label.style.transform = `translate(${x / zoom}px, ${y / zoom}px)`;
   };
 
-  const activateSidebarDrag = (type: "note" | "folder", id: string, el: HTMLElement) => {
+  const activateSidebarDrag = (type: "note" | "folder" | "pin", id: string, el: HTMLElement) => {
     const sd = sidebarDrag.current;
     const scrollEl = sd.scrollEl;
     if (!scrollEl) return;
@@ -182,6 +209,7 @@ export function useSidebarDrag({
           )
         : [el];
     for (const row of sd.origins) row.setAttribute("data-drag-origin", "");
+    if (type === "pin") startPinReorder(el, sd.startY);
 
     // The label: the name alone (a note row carries no glyph at rest, so
     // neither does what is lifted off it), with a count when several travel.
@@ -237,7 +265,9 @@ export function useSidebarDrag({
       const head = scrollEl.querySelector("[data-drop-root]");
       const top = head ? Math.max(rect.top, head.getBoundingClientRect().bottom) : rect.top;
       const speed =
-        sd.x >= rect.left && sd.x <= rect.right ? edgeScrollSpeed(sd.y, top, rect.bottom) : 0;
+        !sd.reordering && sd.x >= rect.left && sd.x <= rect.right
+          ? edgeScrollSpeed(sd.y, top, rect.bottom)
+          : 0;
       // Whole pixels only, the rest carried: a slow scroll must not stall on
       // a fraction that rounds to nothing every frame.
       carry = speed ? carry + speed * dt : 0;
@@ -273,8 +303,13 @@ export function useSidebarDrag({
     // The gap under a row is that row's: a pointer crossing from one folder
     // to the next must not pass through "nowhere" on the way.
     const row = at?.closest(ROWS) ? at : under(sd.y - TREE_ROW_GAP);
+    const over = row?.closest<HTMLElement>(TARGETS);
+    // A pin let go just past the last pin must not move its note to the root:
+    // the location's row, right under Pinned, takes no pin. A folder does,
+    // and so does the empty space under the tree.
+    if (sd.type === "pin" && over?.matches("[data-drop-root]")) return null;
     const el =
-      row?.closest<HTMLElement>(TARGETS) ??
+      over ??
       // The space under the last row is the folder shown, and lights its row.
       (underRows(row)
         ? zone.querySelector<HTMLElement>("[data-drop-root], [data-drop-scope]")
@@ -293,10 +328,51 @@ export function useSidebarDrag({
     return { folder: dest, el };
   };
 
+  /**
+   * One note carried over Pinned would be pinned where the line shows,
+   * and then nothing is lit: a drag has one outcome. Closed, Pinned opens
+   * after the folders' own beat and takes no drop until it has.
+   */
+  const updatePinDrop = () => {
+    const sd = sidebarDrag.current;
+    const pin =
+      sd.type === "note" &&
+      sd.id &&
+      sd.draggedIds.length === 1 &&
+      sd.scrollEl === sidebarScrollRef.current
+        ? pinDropAt(sd.x, sd.y, sd.id)
+        : null;
+    const closed = !!pin && pin.lineY === null;
+    const wasClosed = !!sd.pinDrop && sd.pinDrop.lineY === null;
+    sd.pinDrop = pin;
+    showPinLine(pin);
+    if (closed === wasClosed) return;
+    if (sd.pinTimer) clearTimeout(sd.pinTimer);
+    sd.pinTimer = closed
+      ? setTimeout(() => {
+          sd.pinTimer = null;
+          if (!sd.active || sd.pinDrop?.lineY !== null) return;
+          sd.pinSprung = true;
+          setPinnedCollapsed(false);
+        }, SPRING_OPEN_MS)
+      : null;
+  };
+
+  /** Pinned goes back to closed if the drag opened it and did not pin. */
+  const closePinned = () => {
+    const sd = sidebarDrag.current;
+    if (sd.pinSprung) setPinnedCollapsed(true);
+    sd.pinSprung = false;
+  };
+
   const updateDropTarget = () => {
     const sd = sidebarDrag.current;
     if (!sd.active) return;
-    const target = targetAtPointer();
+    // A pin among the pins lights nothing, its own row showing the
+    // place; carried out of Pinned it is its note, and a folder takes it.
+    sd.reordering = sd.type === "pin" && updatePinReorder(sd.x, sd.y);
+    if (sd.type !== "pin") updatePinDrop();
+    const target = sd.reordering || sd.pinDrop ? null : targetAtPointer();
     if (target?.el === sd.dropTarget?.el) return;
     sd.dropTarget?.el.removeAttribute("data-drop-target");
     if (sd.springTimer) clearTimeout(sd.springTimer);
@@ -344,30 +420,55 @@ export function useSidebarDrag({
     // under the pointer — very often the row we lifted from. Swallow it.
     suppressNextClick();
 
-    if (!target) {
+    const pin = sd.pinDrop;
+    // A pin released in a new place is reordered there, the rows redrawn in
+    // the task that puts them back, so none is seen to jump.
+    const placed = sd.type === "pin" ? endPinReorder(true) : null;
+    if (placed) flushSync(() => placePin(placed.id, placed.beforeId));
+    if (!placed && !target && !(pin && pin.lineY !== null)) {
       sendHome();
       return;
     }
 
-    // The destination keeps its fill for a beat and lets it go (CSS), and
-    // the label fades where it is: the thing is seen to have gone in.
-    const { el, folder } = target;
-    el.removeAttribute("data-drop-target");
-    el.setAttribute("data-drop-settle", "");
-    setTimeout(() => el.removeAttribute("data-drop-settle"), DROP_SETTLE_MS);
+    // The label fades where it is: the thing is seen to have gone in.
     const label = sd.label;
     sd.label = null;
     if (label) {
       label.classList.add("is-dropped");
       setTimeout(() => label.remove(), prefersReducedMotion() ? 0 : MOTION_EXIT_MS);
     }
+    const settle = (el: Element | null | undefined) => {
+      el?.setAttribute("data-drop-settle", "");
+      setTimeout(() => el?.removeAttribute("data-drop-settle"), DROP_SETTLE_MS);
+    };
+
+    if (!target) {
+      // Pinned where the line was (an existing pin moves there), the
+      // rows settling into the new order. The note's file is not touched.
+      if (pin && !placed) {
+        const { section, beforeId } = pin;
+        const before = pinTops(section);
+        const id = sd.id;
+        if (id) flushSync(() => placePin(id, beforeId));
+        settlePins(section, before);
+      }
+      closeSprung(null);
+      cleanupSidebarDrag();
+      return;
+    }
+
+    // The destination keeps its fill for a beat and lets it go (CSS).
+    const { el, folder } = target;
+    el.removeAttribute("data-drop-target");
+    settle(el);
+    closePinned();
     // A folder opened on the way stays open only if the drop went into it.
     closeSprung(folder);
 
     // A drop in the sidebar lands where the eye already is; one made in the
     // popup asks the sidebar (if it is showing) to reveal the destination.
     const reveal = sd.scrollEl !== sidebarScrollRef.current;
-    if (sd.type === "note") {
+    if (sd.type !== "folder") {
       // write-note relocates the .md on disk. A location is a change of
       // record, not an edit: no undo entry, and undo never moves a file back.
       moveNotes(sd.draggedIds, folder, { reveal });
@@ -388,6 +489,7 @@ export function useSidebarDrag({
     sd.label = null;
     sd.origins = [];
     closeSprung(null);
+    closePinned();
     cleanupSidebarDrag();
     const land = () => {
       label?.remove();
@@ -416,6 +518,13 @@ export function useSidebarDrag({
     sd.springTimer = null;
     sd.dropTarget?.el.removeAttribute("data-drop-target");
     sd.dropTarget = null;
+    if (sd.pinTimer) clearTimeout(sd.pinTimer);
+    sd.pinTimer = null;
+    sd.pinDrop = null;
+    sd.pinSprung = false;
+    sd.reordering = false;
+    showPinLine(null);
+    endPinReorder(false);
     for (const row of sd.origins) row.removeAttribute("data-drag-origin");
     sd.origins = [];
     sd.originEl = null;
@@ -459,15 +568,18 @@ export function useSidebarDrag({
 
     // A folder row is a button beside its children, so a press on a nested
     // note resolves to the note, never to the folder above it.
-    const rowEl = pressed.closest<HTMLElement>("[data-note-id], [data-folder-path]");
+    const rowEl = pressed.closest<HTMLElement>(
+      "[data-note-id], [data-folder-path], [data-pinned-id]",
+    );
     if (!rowEl) return;
 
     // Prevent browser scroll takeover on touch devices
     if (e.pointerType === "touch") e.preventDefault?.();
 
     const noteId = rowEl.dataset.noteId;
-    const type = noteId ? "note" : "folder";
-    const id = noteId || rowEl.dataset.folderPath || "";
+    const pinId = rowEl.dataset.pinnedId;
+    const type = noteId ? "note" : pinId ? "pin" : "folder";
+    const id = noteId || pinId || rowEl.dataset.folderPath || "";
 
     const sd = sidebarDrag.current;
     // The scroller the drag lives in: the row's own, or the sidebar's.

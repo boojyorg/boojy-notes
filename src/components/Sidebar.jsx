@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, memo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useTheme } from "../hooks/useTheme";
 import { useLayout } from "../context/LayoutContext";
 import { useNoteData } from "../context/NoteDataContext";
@@ -15,6 +16,7 @@ import {
 } from "../utils/treeNav";
 import { attachmentLabel, groupOtherFiles, nameAndType } from "../utils/otherFiles";
 import { useVaultView } from "../hooks/useVaultView";
+import { pinTops, settlePins } from "../hooks/pinDrop";
 import { setPinnedCollapsed, usePinnedCollapsed } from "../hooks/usePinned";
 import { pinHints } from "../utils/pinned";
 import { focusNote } from "../utils/domHelpers";
@@ -472,6 +474,8 @@ const Sidebar = memo(function Sidebar({
   handleSidebarPointerDown,
   // The location's pinned note ids, in their order (hooks/usePinned.ts).
   pinned = NO_PINS,
+  // Move a pin before another, or last (null).
+  onPlacePin,
   selectedNotes,
   handleNoteClick,
   clearSelection,
@@ -1120,6 +1124,45 @@ const Sidebar = memo(function Sidebar({
   const pinnedHints = pinHints(
     livePinned.map((id) => ({ id, title: noteData[id].title, folder: noteData[id].folder })),
   );
+  // One Tab stop, as the tree is: the pin last focused, else the open note's,
+  // else the first. Arrows walk the pins; ⌘⇧↑/↓ move the focused one.
+  const [pinFocus, setPinFocus] = useState(null);
+  const pinStop = [pinFocus, activeNote].find((id) => livePinned.includes(id)) ?? livePinned[0];
+  const onPinKeyDown = (e, nId) => {
+    if (e.defaultPrevented || e.target !== e.currentTarget) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    const i = livePinned.indexOf(nId);
+    if (step && !e.altKey && mod === e.shiftKey) {
+      e.preventDefault();
+      const to = i + step;
+      if (to < 0 || to >= livePinned.length) return;
+      if (!mod) {
+        e.currentTarget.parentElement
+          ?.querySelector(`[data-pinned-id="${CSS.escape(livePinned[to])}"]`)
+          ?.focus();
+        return;
+      }
+      // The rows glide to the new order, as after a drag.
+      const section = e.currentTarget.closest("[data-pin-zone]");
+      const before = pinTops(section);
+      flushSync(() => onPlacePin?.(nId, livePinned[step > 0 ? to + 1 : to] ?? null));
+      settlePins(section, before);
+      return;
+    }
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      const anchor = rowMenuAnchor({ left: r.right - 28, right: r.right }, r);
+      setCtxMenu({ x: anchor.left, y: anchor.bottom, anchor, type: "note", id: nId });
+      return;
+    }
+    if (e.key === "Escape" && !mod) {
+      if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      focusNote();
+    }
+  };
   const renderPinned = (nId) => {
     const n = noteData[nId];
     const menuOpen = ctxMenuNoteId === nId;
@@ -1132,6 +1175,9 @@ const Sidebar = memo(function Sidebar({
         key={nId}
         type="button"
         data-pinned-id={nId}
+        tabIndex={nId === pinStop ? 0 : -1}
+        onFocus={() => setPinFocus(nId)}
+        onKeyDown={(e) => onPinKeyDown(e, nId)}
         onClick={() => handleNoteClick(nId, {})}
         className={[
           "sidebar-note sidebar-row",
@@ -1203,6 +1249,8 @@ const Sidebar = memo(function Sidebar({
     <fieldset
       aria-label="Pinned"
       data-testid="pinned-section"
+      // Where a sidebar drag pins or reorders (hooks/pinDrop.ts).
+      data-pin-zone=""
       style={{
         margin: 0,
         // The section stands clear of the location's row by more than a

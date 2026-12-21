@@ -451,6 +451,29 @@ export default function GlobalStyles() {
         }
         /* Pinned's name is its own fold. Ink only, never a box; the chevron
            shows on hover, focus, or while closed. */
+        /* Where a note dragged from the tree would be pinned (pinDrop.ts): a
+           line between the pins with a dot at its head, the accent as a thin
+           marker. */
+        .pin-drop-line {
+          position: fixed;
+          height: 2px;
+          border-radius: 1px;
+          pointer-events: none;
+          z-index: 999;
+          background: ${theme.ACCENT.primary};
+          transition: top var(--motion-fast) var(--ease-enter);
+        }
+        .pin-drop-line::before {
+          content: "";
+          position: absolute;
+          left: -3px;
+          top: -2px;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: ${theme.ACCENT.primary};
+        }
+        @media (prefers-reduced-motion: reduce) { .pin-drop-line { transition: none; } }
         .sidebar-pinned-toggle {
           background: transparent;
           color: ${theme.TEXT.muted};
