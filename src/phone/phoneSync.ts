@@ -288,12 +288,17 @@ export function createPhoneSync(
     status.started();
     const answer = allDeleted;
     try {
-      await verify(bound, through);
+      // The account is checked while the pass asks Dropbox what changed: the
+      // pass keeps and does nothing until the check has passed. A binding made
+      // before accounts were bound is settled first, as it writes the binding.
+      const allowed = bound.accountId ? verify(bound, through) : undefined;
+      if (!allowed) await verify(bound, through);
       const result = await syncPass({
         local,
         remote: through,
         onProgress: status.progress,
         allDeleted: answer,
+        allowed,
       });
       for (const line of result.log) log(line);
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));

@@ -330,6 +330,23 @@ describe("signing in", () => {
     });
   });
 
+  it("asks for one access token when two calls need it at once", async () => {
+    const f = fakeFetch(json({ access_token: "A1", expires_in: 3600 }));
+    const token = refreshingToken({ clientId: "KEY", refreshToken: "R", fetch: f.fetch });
+    expect(await Promise.all([token(), token()])).toEqual(["A1", "A1"]);
+    expect(f.sent).toHaveLength(1);
+  });
+
+  it("asks again after a refresh that failed", async () => {
+    const f = fakeFetch(
+      json({ error: "temporarily_unavailable" }, { status: 503 }),
+      json({ access_token: "A1", expires_in: 3600 }),
+    );
+    const token = refreshingToken({ clientId: "KEY", refreshToken: "R", fetch: f.fetch });
+    await expect(Promise.all([token(), token()])).rejects.toThrow();
+    expect(await token()).toBe("A1");
+  });
+
   it("escapes every non-ASCII character in header JSON", () => {
     expect(headerJson({ path: "/日記 😀.md" })).toBe(
       '{"path":"/\\u65e5\\u8a18 \\ud83d\\ude00.md"}',

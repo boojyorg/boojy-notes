@@ -62,6 +62,12 @@ export interface PassDeps {
   onProgress?: (done: number, total: number) => void;
   /** The answer, once given, to Dropbox holding none of the synced files (`all-deleted`). */
   allDeleted?: AllDeletedAnswer;
+  /**
+   * Settles once the sign-in is known to be these notes' account. The pass may
+   * ask Dropbox what changed meanwhile, but keeps and does nothing until this
+   * resolves; rejected, the pass fails with its error, whatever else failed.
+   */
+  allowed?: Promise<void>;
 }
 
 /** Files recorded without a save of their own, before the record is saved for them all. */
@@ -114,8 +120,9 @@ export async function syncPass({
   now = () => new Date(),
   onProgress = () => {},
   allDeleted,
+  allowed,
 }: PassDeps) {
-  return new Pass(local, remote, now, onProgress, allDeleted).run();
+  return new Pass(local, remote, now, onProgress, allDeleted, allowed).run();
 }
 
 class Pass {
@@ -133,18 +140,47 @@ class Pass {
     private now: () => Date,
     private onProgress: (done: number, total: number) => void,
     private allDeleted?: AllDeletedAnswer,
+    private allowed: Promise<void> = Promise.resolve(),
   ) {}
 
   async run(): Promise<PassResult> {
-    this.record = await loadRecord(this.local);
+    // Told below, where it is awaited.
+    this.allowed.catch(() => {});
+    let restored: string[] | null = null;
+    let scanning: Promise<void> | null = null;
+    let found: Awaited<ReturnType<typeof discover>>;
+    try {
+      this.record = await loadRecord(this.local);
+      // The phone's files are read while Dropbox answers: neither waits on the
+      // other. Not with a clash or a capitals-only rename left unfinished, whose
+      // steps move files the scan must see moved. The scan is only a picture:
+      // every write, removal and upload checks the file again
+      // (`writeIfUnchanged`, `removeIfUnchanged`, the bytes read at upload), so
+      // what the person does after it is the next pass's, as during any pass.
+      // The notes put back from Recently Deleted are read first: one listed is
+      // one the scan has seen.
+      if (!this.record.plan && !this.record.caseMove) {
+        restored = await this.local.restored();
+        scanning = this.scan();
+        scanning.catch(() => {});
+      }
+      found = await this.discovered();
+    } catch (error) {
+      // The pass ends with nothing of its own still reading the phone, and the
+      // account's refusal is the failure told, whatever else failed first.
+      await scanning?.catch(() => {});
+      await this.allowed;
+      throw error;
+    }
     // The new picture of Dropbox and its cursor are saved before anything is
     // acted on, so the changes they describe are never skipped after a crash.
-    Object.assign(this.record, await discover(this.remote, this.record));
+    Object.assign(this.record, found);
     await this.save();
-    await this.adoptRestored();
+    await this.adoptRestored(restored ?? (await this.local.restored()));
     if (this.record.plan) await this.finishClash();
     if (this.record.caseMove) await this.finishCaseMove();
-    await this.scan();
+    if (scanning) await scanning;
+    else await this.scan();
     await this.followCaseRenames();
     await this.followRemoteRenames();
     await this.sendLocalRenames();
@@ -221,6 +257,18 @@ class Pass {
     return new Set(waiting);
   }
 
+  /**
+   * What Dropbox holds now, once the sign-in is known to be the right account.
+   * The two are asked together only where asking changes nothing in Dropbox: a
+   * first listing may make the notes' folder there, so it waits for the account.
+   */
+  private async discovered() {
+    if (!this.record.cursor) await this.allowed;
+    const found = await discover(this.remote, this.record);
+    await this.allowed;
+    return found;
+  }
+
   private save() {
     this.unsaved = 0;
     return saveRecord(this.local, this.record);
@@ -250,8 +298,7 @@ class Pass {
    * restore the ordinary rules already handle. The store forgets the paths
    * only once the record is saved, so a crash between hands them over again.
    */
-  private async adoptRestored() {
-    const paths = await this.local.restored();
+  private async adoptRestored(paths: string[]) {
     if (!paths.length) return;
     let changed = false;
     for (const path of paths) {

@@ -59,8 +59,13 @@ const passes = vi.fn<() => Promise<PassResult>>();
 const tokensUsed: string[] = [];
 /** The answer each pass was handed for Dropbox holding none of the synced files. */
 const answersGiven: (string | undefined)[] = [];
+/** Whether each pass was handed the account check to wait on, still under way. */
+const checksHanded: boolean[] = [];
 vi.mock("../../src/sync/engine", () => ({
-  syncPass: async ({ allDeleted }: { allDeleted?: string }) => {
+  // As the engine does: nothing is kept or done until the account check has passed.
+  syncPass: async ({ allDeleted, allowed }: { allDeleted?: string; allowed?: Promise<void> }) => {
+    checksHanded.push(!!allowed);
+    await allowed;
     tokensUsed.push(await remotes[0].token()); // the worker's, made first
     answersGiven.push(allDeleted);
     return passes();
@@ -181,6 +186,7 @@ beforeEach(() => {
   longpoll = hang;
   tokensUsed.length = 0;
   answersGiven.length = 0;
+  checksHanded.length = 0;
   passes.mockReset();
   browserOpen.mockReset();
   exchangeCode.mockReset();
@@ -329,6 +335,31 @@ describe("the phone's sync worker", () => {
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
     expect(passes).toHaveBeenCalledTimes(4);
+  });
+
+  it("hands the pass the account check to wait on, so both ask Dropbox together", async () => {
+    passes.mockResolvedValue(done());
+    await started();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checksHanded).toEqual([true]);
+    expect(passes).toHaveBeenCalledOnce();
+  });
+
+  it("settles a binding with no account before its pass starts: the binding is written first", async () => {
+    passes.mockResolvedValue(done());
+    const { files } = await started(undefined, undefined, { folder: "Personal" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checksHanded).toEqual([false]);
+    expect(await readBinding(files)).toEqual(BOUND_TO_A);
+  });
+
+  it("starts no pass's work for another account's sign-in, and says whose it is", async () => {
+    passes.mockResolvedValue(done());
+    const { sync } = await started({ refreshToken: "theirs", accountId: "dbid:A" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checksHanded).toEqual([true]);
+    expect(passes).not.toHaveBeenCalled();
+    expect(sync.status.status().problems).toEqual([{ kind: "other-account" }]);
   });
 
   it("learns a binding's account before its first pass, once Dropbox can be reached", async () => {
