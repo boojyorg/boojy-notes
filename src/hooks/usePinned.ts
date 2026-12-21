@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getAPI } from "../services/apiProvider";
+import { changePins } from "../utils/pinned";
 
 type API = Pick<
   NonNullable<Window["electronAPI"]>,
@@ -43,9 +44,16 @@ export function usePinned(vaultKey: string) {
   }, [show]);
 
   const togglePin = useCallback((id: string) => show(pins()?.togglePin?.(id)), [show]);
+  // Shown at once, in the order asked for: a row let go in its new place
+  // must be drawn there in the same frame. The file's answer then stands.
   const placePin = useCallback(
-    (id: string, before: string | null) => show(pins()?.placePin?.(id, before)),
-    [show],
+    (id: string, before: string | null) => {
+      setState((s) =>
+        s.key === vaultKey ? { key: s.key, ids: changePins(s.ids, { placed: id, before }) } : s,
+      );
+      show(pins()?.placePin?.(id, before));
+    },
+    [show, vaultKey],
   );
   return { pinned: state.key === vaultKey ? state.ids : EMPTY, togglePin, placePin };
 }

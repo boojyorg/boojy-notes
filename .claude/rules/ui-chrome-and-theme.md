@@ -2,9 +2,9 @@
 
 ## Theme and colour
 
-`src/constants/themes.js` is the only colour authority.
+`themes.js` is the only colour authority.
 
-- Product terms Light / Dark / System; stored keys stay `day` / `night` / `auto`. The system's surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
+- Product terms Light / Dark / System; stored keys stay `day` / `night` / `auto`. System surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
 - **Neutral surfaces, by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
   sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
 - **The accent is two tokens.** `ACCENT.primary` is the mark (fills, bars, markers);
@@ -14,11 +14,11 @@
   **One button, bordered and neutral**: the asked-for action is bold, Delete red ink.
   The only tints: the tag pill, a mode that is on (the lit `</>`),
   a note's selection (`bandFill`, below the ==highlight==), a search hit's words.
-- **A menu is `Menu`** (`components/Menu.tsx`): portalled, placed via `cssZoom`, keys on its own
+- **A menu is `Menu`** (`Menu.tsx`): portalled, placed via `cssZoom`, keys on its own
   element (over a selection, never focused: keys in capture), rows as pills, the highlight state
   alone. A choice is ticked in the row's ink, never accent; a surface it cannot be uses `menuSurface`. `Menu.test.tsx`.
 - **Every ink reads on every ground it can sit on**,
-  hover included. `themeContrast.test.js`, `e2e/accessibility.spec.ts`.
+  hover included. `themeContrast.test.js`, `accessibility.spec.ts`.
 - **The focus ring is `--boojy-focus-ring` (`ACCENT.text`)**, never the mark;
   tree rows draw it inset. Keyboard focus only, and a lone modifier is not keyboard
   (`focusRing.ts`); never `outline: none` on a control.
@@ -62,7 +62,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **The header ··· is the active note's menu** (a row's ··· is its first group and Delete).
   Both end with words and when edited (`editedLabel`), one line.
   While the Markdown view is on, a lit `</>` stands left of the ···, its room kept by the path band.
-- **The menu bar is every command with its shortcut** (`electron/appMenu.ts`). **An item does
+- **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`) and `useAppKeyboard` runs what the key runs,
   under the key's ownership rules. It rebuilds only when the window's
   `menu-state` changes. A held format or kind is checked. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
@@ -89,10 +89,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## Motion is two clocks
 
-`tokens/motion.js`: the panel's clock moves the sidebar (`.panel-motion`); the small one
+`motion.js`: the panel's clock moves the sidebar (`.panel-motion`); the small one
 (`MOTION_*`) moves popovers, dialogs, toasts, ticks and presses; never a spring.
 
-- **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`: inert, timer-removed); mounted, it would keep its focus trap and keys. Its root
+- **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`, inert); mounted, it would keep its focus trap and keys. Its root
   is `position: fixed`. A menu is measured at its resting `scale` (`useMenuPosition`).
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
@@ -110,7 +110,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   while editing, on `BG.hover` under the caret.
 - **Where it sits is CSS; what it shows is JavaScript.** Sticky band with `chromePathInset()`
   and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it on the pane when it fits, never
-  over a control. What fits is measured by an invisible twin (`utils/pathCrumbs.ts`).
+  over a control. What fits is measured by an invisible twin (`pathCrumbs.ts`).
 - **The note's first line shares the New note row's middle, for every block type**, so its
   grip holds still. The column padding is one number (`columnTop`); a first block grows about it
   (`firstBlockLift`), not pushing the line down. A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen; a Markdown-view note at the top). `note-path.spec.ts`, `editor-scroll.spec.ts`, `note-history.spec.ts`.
@@ -131,13 +131,13 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - Above the scroller: the window row (wordmark, Search, toggle), the `New note` pill (the one
   labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; at most
   three glyphs), the tree; one `data-drop-zone`.
-- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. `pinned.spec.ts`.
+- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. `pinned*.spec.ts`.
 - **The row shows the storage location's name** (its folder's, or a label; code: vault). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right; menu Open in
   Default App, Show in Finder, Delete; never renamed or dragged. The attachment store is the root's last row.
-- The wordmark opens Settings; per theme (`dev/wordmarks.sh`), never the master PNG; hovered,
+- The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG; hovered,
   its N alone lights (`litMark`). `chrome-tooltips.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
@@ -150,35 +150,34 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   (`rowMenuAnchor`) so a flipped menu clears the row.
 - A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
   folder.
-- **The tree is one Tab stop** (roving tabindex: last focused row, else the open note).
-  `visibleTreeRows` / `treeMove` (`utils/treeNav.ts`) are the order and the arrows; rows
+- **The tree is one Tab stop** (roving: last focused row, else the open note).
+  `visibleTreeRows` / `treeMove` (`treeNav.ts`) are the order and the arrows; rows
   carry `aria-level`/`setsize`/`posinset`. Enter opens, F2 renames, ⌘⌫ deletes, Shift+F10 its
-  menu, Escape back to the note (not under a menu or dialog); ⌃⌘S lands on the open
+  menu, Escape back to the note; ⌃⌘S lands on the open
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
-- **Sort is a preference, not an arrangement**: Most recent is *modified* (`recencyOf()`),
-  never opened.
+- **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
 - **The divider is 1px; hovered or held, 2px centred**, the layout unmoved; mid-drag nothing
   else takes the pointer. `chrome-row.spec.ts`.
-- **Drag means location, not order; only a lit row is a destination** (`useSidebarDrag`; the
+- **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
   popup too): a folder, or the location row (the popup's head row; empty space under the
   rows lights it), only if the drop would move something. A rest opens a closed folder, a
-  cancel shuts it. `sidebar-drag.spec.ts`.
+  cancel shuts it. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
 
 ## Search is a palette, not a panel
 
 - `SearchPalette.tsx` (Cmd+P, Search button, tag click): opens fresh; Escape closes at once.
   An excerpt only when the title doesn't explain the hit. Empty: **Recent**
-  (`utils/recentNotes.ts`).
+  (`recentNotes.ts`).
 - **A result is a note, a folder (own name) or a file (never the attachment
   store)**, in one order: `orderResults` (a note or file named as well as a folder stays
   first). `#` lists tags, nested (`nestTags`). A tag (exact set) or folder (subfolders in) is a
   chip; chips combine; Backspace returns the last as text.
   Nothing matched: a Create row (none under a tag chip).
-- **Matching** (`utils/search.ts`): every word or `"phrase"` in title or body, folded for case,
+- **Matching** (`search.ts`): every word or `"phrase"` in title or body, folded for case,
   accents, whitespace; **no fuzzy matching**. Enter acts on the query as typed
   (`flushSearch`). The sidebar never reads the query.
-- Opening a hit tints its words (`utils/searchHighlight.ts`: a CSS highlight, never the DOM).
+- Opening a hit tints its words (`searchHighlight.ts`: a CSS highlight, never the DOM).
   `search-palette.spec.ts`.
 
 ## A file in the note's place

@@ -931,6 +931,7 @@ export default function BoojyNotes() {
   const { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag } = useSidebarDrag({
     noteDataRef,
     moveNotes: (ids, folder, opts) => moveRef.current?.moveNotesTo(ids, folder, opts),
+    placePin: (id, before) => moveRef.current?.placePin(id, before),
     sidebarScrollRef,
     selectedNotesRef: multiSelectRef,
     clearSelectionRef: clearSelectionRef,
@@ -1495,7 +1496,7 @@ export default function BoojyNotes() {
     },
     [moveFolder, revealInSidebar],
   );
-  moveRef.current = { moveNotesTo, moveFolderTo };
+  moveRef.current = { moveNotesTo, moveFolderTo, placePin };
 
   // The Move to… picker: what is being moved and where the menu that asked
   // for it stood. `subject` is `{ kind: "notes", ids }` or `{ kind: "folder", path }`.
@@ -1815,6 +1816,7 @@ export default function BoojyNotes() {
           <Sidebar
             activeNote={activeNote}
             pinned={pinned}
+            onPlacePin={placePin}
             toggle={toggle}
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
