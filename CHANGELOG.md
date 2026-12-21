@@ -2,19 +2,7 @@
 
 ## Unreleased
 
-### Improvements
-
-- **The phone shows when it is syncing** — Sync at work showed only inside Home's ··· menu, so notes could change on Home with nothing to say why. Two arrows now turn at the end of the Search field while a sync runs, and end in a tick for a moment. A sync too quick to notice shows nothing, and so does a phone with no Dropbox. A problem is still the dot on the ··· and its menu.
-- **The phone opens faster** — Every start read all your notes in full before Home could list them, which took about half of the two seconds before Home appeared with 300 notes. The phone now keeps a private copy of each note's text and reads only the notes that changed since, so Home appears in about 1.3 seconds on a Pixel 8a. A note changed by sync or another app is still read from its file, every note is checked against its file a few seconds after Home appears, and a save still checks the file first. The copy is in the app's own storage and is not synced.
-- **The phone's first sync after opening is quicker** — Opening the app read every folder in Recently Deleted and every note in the vault before sync could fetch anything, so a note changed on another device took many seconds to appear. Folders in Recently Deleted are now read once, not at every start, and the app remembers what it knows about each file between starts, so it re-reads only what changed. On a Pixel 8a with 300 notes the first sync went from about 6.5 seconds to under 3.
-- **A change made elsewhere reaches the phone sooner after opening** — On opening, the phone checked the Dropbox account, then asked Dropbox what had changed, then read its own files, each waiting for the one before. It now asks Dropbox both questions together and reads its files meanwhile. On a Pixel 8a on Wi-Fi with 34 notes, a change waiting in Dropbox shows about 3 seconds after opening the app, where it took a little over 4, and a sync with nothing to fetch ends at under 2 seconds, where it took over 2.5. Nothing Dropbox says is kept or acted on until the account check has passed, and a note you change during a sync is still never overwritten.
-- **The phone's Home opens with its notes** — Opening the app showed a blank page after the launch screen, then Home's top row over an empty list, then the notes. The launch screen now stays until Home is drawn with its notes, so the app appears once, already full, and no later than the notes used to arrive. A very large or slow folder still shows Home first and fills it after.
-
-### Fixes
-
-- **The phone asks before removing every note** — If the Dropbox folder a phone syncs with was deleted, renamed, moved or emptied, the phone took that as every note deleted and moved them all to Recently Deleted. It now leaves them where they are and says that Dropbox no longer has them. In Settings, the location's menu offers "Put back in Dropbox" and "Remove from this phone". Notes deleted a few at a time still go as before, and anything new on the phone keeps syncing meanwhile.
-
-## v0.24.0 — 2026-11-16
+## v0.24.0 — 2026-12-21
 
 ### Improvements
 
@@ -34,6 +22,15 @@
 - **Pasting a note's text no longer makes a Properties block mid-note** — Text that began with `---`, some lines and `---` (a note copied whole from Obsidian or another editor) was pasted as a Properties block wherever the cursor stood, and that block turned into a divider and plain text the next time the note was opened. Mid-note it is now pasted as that divider and text from the start. Pasted into the empty first line of a note, it is still the note's properties.
 - **A Markdown link to a name holding `#` opens its note** — `[text](C%23%20notes.md)` did nothing when clicked.
 - **A dragged block no longer takes another item's nested items** — Dropping a block between a list item and the items nested under it made those items the dropped block's own. The drop now lands after them, and the line that shows where it will land says so while you drag. An item dragged from the same level still lands among them. A picture dropped there from Finder follows the same rule.
+
+### Android (in testing)
+
+- **The phone asks before removing every note** — If the Dropbox folder a phone syncs with was deleted, renamed, moved or emptied, the phone took that as every note deleted and moved them all to Recently Deleted. It now leaves them where they are and says that Dropbox no longer has them. In Settings, the location's menu offers "Put back in Dropbox" and "Remove from this phone". Notes deleted a few at a time still go as before, and anything new on the phone keeps syncing meanwhile.
+- **The phone shows when it is syncing** — Sync at work showed only inside Home's ··· menu, so notes could change on Home with nothing to say why. Two arrows now turn at the end of the Search field while a sync runs, and end in a tick for a moment. A sync too quick to notice shows nothing, and so does a phone with no Dropbox. A problem is still the dot on the ··· and its menu.
+- **The phone opens faster** — Every start read all your notes in full before Home could list them, which took about half of the two seconds before Home appeared with 300 notes. The phone now keeps a private copy of each note's text and reads only the notes that changed since, so Home appears in about 1.3 seconds on a Pixel 8a. A note changed by sync or another app is still read from its file, every note is checked against its file a few seconds after Home appears, and a save still checks the file first. The copy is in the app's own storage and is not synced.
+- **The phone's first sync after opening is quicker** — Opening the app read every folder in Recently Deleted and every note in the vault before sync could fetch anything, so a note changed on another device took many seconds to appear. Folders in Recently Deleted are now read once, not at every start, and the app remembers what it knows about each file between starts, so it re-reads only what changed. On a Pixel 8a with 300 notes the first sync went from about 6.5 seconds to under 3.
+- **A change made elsewhere reaches the phone sooner after opening** — On opening, the phone checked the Dropbox account, then asked Dropbox what had changed, then read its own files, each waiting for the one before. It now asks Dropbox both questions together and reads its files meanwhile. On a Pixel 8a on Wi-Fi with 34 notes, a change waiting in Dropbox shows about 3 seconds after opening the app, where it took a little over 4, and a sync with nothing to fetch ends at under 2 seconds, where it took over 2.5. Nothing Dropbox says is kept or acted on until the account check has passed, and a note you change during a sync is still never overwritten.
+- **The phone's Home opens with its notes** — Opening the app showed a blank page after the launch screen, then Home's top row over an empty list, then the notes. The launch screen now stays until Home is drawn with its notes, so the app appears once, already full, and no later than the notes used to arrive. A very large or slow folder still shows Home first and fills it after.
 
 ## v0.23.1 — 2026-11-16
 
