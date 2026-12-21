@@ -78,7 +78,7 @@ export default function PhoneTweaker() {
         bottom: calc(${values.newNoteLift}px + ${NAV_BAR_H}) !important;
       }
       html.is-phone .sidebar-scroll {
-        padding-bottom: ${HOME_LIST_END + values.newNoteLift - NEW_NOTE_LIFT}px !important;
+        padding-bottom: calc(${HOME_LIST_END + values.newNoteLift - NEW_NOTE_LIFT}px + ${NAV_BAR_H}) !important;
       }
       html.is-phone [data-title] { font-size: ${values.nameSize}px !important; }
     `;

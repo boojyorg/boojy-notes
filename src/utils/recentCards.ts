@@ -3,8 +3,8 @@ import { stripMarkdownFormatting } from "./inlineFormatting";
 import { recencyOf } from "./noteSort";
 import { editedLabel } from "./versionTime";
 
-/** How many cards Home shows at most: a 2 × 2 grid. */
-export const RECENT_CARDS = 4;
+/** How many cards Home shows at most: one row, swiped. */
+export const RECENT_CARDS = 6;
 /** How much of a note a card previews. */
 const PREVIEW_LINES = 4;
 const LINE_MAX = 80;

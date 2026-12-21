@@ -10,6 +10,8 @@
 - **A calmer drag** — The destination is the only row filled, in the ordinary grey with no outline (the open note gives up its own grey while you drag), the row you picked up stays in place, faded, and a small label with its name follows just below the pointer so it never covers where you are aiming. Other rows no longer light up or show their buttons while you drag. A cancelled drag slides the label back to where it came from.
 - **Folders open as you hover** — Hold a dragged note or folder over a closed folder for half a second and it opens, so you can drop deeper. Folders you only pass over stay shut, and a cancelled drag closes the ones it opened.
 - **Smoother scrolling while dragging** — The list scrolls gently when the pointer nears its top or bottom edge, at the same speed on every display, and what is lit keeps up with the list as it moves.
+- **Android: recent notes in one row** — Home shows the six notes you edited last as a row of cards you swipe sideways, two in view with the edge of the next, in place of the grid of four. The list under them starts higher.
+- **Android: Home's list runs to the bottom of the screen** — The Recently Deleted row at the foot is gone; it is now in Home's ··· menu, above Settings, and opens the same list. New note stays where it was, and the last row scrolls clear of it. Rows are a touch closer together.
 
 ### Fixes
 

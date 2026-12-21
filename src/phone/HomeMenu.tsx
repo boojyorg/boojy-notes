@@ -5,6 +5,7 @@ import {
   RefreshIcon,
   SettingsIcon,
   SyncProblemIcon,
+  TrashIcon,
 } from "../components/Icons";
 import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import { SORT_MODES } from "../components/SortMenu";
@@ -32,7 +33,8 @@ const WIDTH = 200;
  * words: with Dropbox connected that row is the way to sync now, or to sign in
  * again when that is what is wrong, and the menu stays open so its arrows can
  * be seen to turn and end in a tick. Then New folder, the list's two orders
- * (the desktop's Sort menu, in place) and Settings. Changing the storage
+ * (the desktop's Sort menu, in place), and the two places to go: Recently
+ * Deleted (the desktop's row at the sidebar's foot) and Settings. Changing the storage
  * location is Settings' alone: it is rare, and a wrong tap here would move
  * the whole list.
  */
@@ -43,6 +45,7 @@ export default function HomeMenu({
   sortMode,
   setSortMode,
   onNewFolder,
+  onRecentlyDeleted,
   onSettings,
   onClose,
 }: {
@@ -53,6 +56,8 @@ export default function HomeMenu({
   sortMode: string;
   setSortMode: (mode: string) => void;
   onNewFolder: () => void;
+  /** Opens the list of deleted notes; absent where nothing is kept. */
+  onRecentlyDeleted?: () => void;
   onSettings: () => void;
   onClose: () => void;
 }) {
@@ -138,10 +143,24 @@ export default function HomeMenu({
         },
       }),
     ),
+    ...(onRecentlyDeleted
+      ? [
+          {
+            label: "Recently Deleted",
+            icon: <TrashIcon />,
+            rule: true,
+            testId: "home-recently-deleted",
+            action: () => {
+              onClose();
+              onRecentlyDeleted();
+            },
+          },
+        ]
+      : []),
     {
       label: "Settings",
       icon: <SettingsIcon />,
-      rule: true,
+      rule: !onRecentlyDeleted,
       testId: "home-open-settings",
       action: () => {
         onClose();

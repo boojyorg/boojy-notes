@@ -118,18 +118,15 @@ describe("RecentlyDeletedMenu keeps its keys", () => {
 });
 
 // Beside the sidebar it stood off the phone's screen, and its actions waited
-// for a hover a finger never makes.
+// for a hover a finger never makes. Home has no row for it to stand by: it
+// opens from Home's menu.
 describe("RecentlyDeletedMenu on the phone", () => {
-  it("stands above its row across the screen, every row showing its actions", async () => {
+  it("stands at the foot of the screen, across it, every row showing its actions", async () => {
     vi.resetModules();
     vi.doMock("../../src/utils/platform", async (actual) => ({
       ...(await actual<object>()),
       isPhone: true,
     }));
-    const row = document.createElement("button");
-    row.dataset.testid = "recently-deleted-row";
-    row.getBoundingClientRect = () => ({ top: 700, bottom: 742, left: 0, right: 400 }) as DOMRect;
-    document.body.append(row);
     try {
       const { default: PhoneMenu } = await import("../../src/components/RecentlyDeletedMenu");
       const { TOUCH } = await import("../../src/constants/layout.js");
@@ -147,10 +144,14 @@ describe("RecentlyDeletedMenu on the phone", () => {
       const menu = screen.getByRole("dialog", { name: "Recently Deleted" });
       expect(menu.style.left).toBe("16px");
       expect(menu.style.right).toBe("16px");
-      expect(menu.style.bottom).toBe(`${window.innerHeight - 700 + 4}px`);
-      // On a short screen it grows up only to the status bar; the list scrolls.
-      const { STATUS_BAR_H } = await import("../../src/utils/uiScale");
-      expect(menu.style.maxHeight).toBe(`calc(696px - ${STATUS_BAR_H} - 8px)`);
+      // Clear of the gesture bar; on a short screen it grows up only to the
+      // status bar, and the list scrolls.
+      const { NAV_BAR_H, STATUS_BAR_H } = await import("../../src/utils/uiScale");
+      const style = menu.getAttribute("style") ?? "";
+      expect(style).toContain(`bottom: calc(16px + ${NAV_BAR_H})`);
+      expect(style).toContain(
+        `max-height: calc(${window.innerHeight - 16}px - ${STATUS_BAR_H} - 8px - ${NAV_BAR_H})`,
+      );
       expect(menu.style.flexDirection).toBe("column");
       const list = screen.getByRole("listbox");
       expect([list.style.minHeight, list.style.overflowY]).toEqual(["0px", "auto"]);
@@ -162,7 +163,6 @@ describe("RecentlyDeletedMenu on the phone", () => {
       }
       expect(document.body.textContent).toContain("Tap a note to view it.");
     } finally {
-      row.remove();
       vi.doUnmock("../../src/utils/platform");
       vi.resetModules();
     }

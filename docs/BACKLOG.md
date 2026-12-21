@@ -162,7 +162,7 @@ the test its rule names when it is built.
 - **Home's cards show the notes written to this phone last**, which is the notes edited last
   only once the phone has been in use: a file Dropbox downloads, or a move to a folder writes,
   is stamped with that moment (Android sets no modified time), so after a first connect or a
-  reinstall the cards are the last four downloaded. Putting it right needs the edit's own time
+  reinstall the cards are the last six downloaded. Putting it right needs the edit's own time
   carried through sync.
 - **Export and import**, **adding pictures** (off, `addsFiles` in `platform.js`), the Dropbox
   token in Android's Keystore (a plain file today), a deliberate backup setting (settings yes,

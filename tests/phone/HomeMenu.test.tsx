@@ -69,6 +69,27 @@ describe("Home's menu", () => {
     expect(m.onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("leads to Recently Deleted above Settings, where notes are kept, closing first", () => {
+    const calls = { onRecentlyDeleted: vi.fn(), onSettings: vi.fn(), onClose: vi.fn() };
+    render(
+      <ThemeProvider>
+        <HomeMenu
+          anchor={ANCHOR}
+          name="Personal"
+          sync={sync(SYNCED)}
+          sortMode={SORT_RECENT}
+          setSortMode={vi.fn()}
+          onNewFolder={vi.fn()}
+          {...calls}
+        />
+      </ThemeProvider>,
+    );
+    expect(rows("menuitem").slice(-2)).toEqual(["Recently Deleted", "Settings"]);
+    fireEvent.click(screen.getByTestId("home-recently-deleted"));
+    expect(calls.onClose).toHaveBeenCalledOnce();
+    expect(calls.onRecentlyDeleted).toHaveBeenCalledOnce();
+  });
+
   // The menu covers the list on a phone: closing is what shows the new order.
   it("an order chosen is set and the menu closes, as the desktop's Sort menu does", () => {
     const m = menu(sync(SYNCED));
