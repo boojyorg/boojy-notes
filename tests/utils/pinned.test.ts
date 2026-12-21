@@ -42,6 +42,26 @@ describe("changePins", () => {
     expect(changePins(list, { moved: [["Work/b.md", "a.md"]] })).toEqual(["a.md", "gone.md"]);
   });
 
+  it("places a pin before another, or last; a pin already there moves", () => {
+    expect(changePins(list, { placed: "c.md", before: "Work/b.md" })).toEqual([
+      "a.md",
+      "c.md",
+      "Work/b.md",
+      "gone.md",
+    ]);
+    expect(changePins(list, { placed: "gone.md", before: "a.md" })).toEqual([
+      "gone.md",
+      "a.md",
+      "Work/b.md",
+    ]);
+    expect(changePins(list, { placed: "a.md", before: null })).toEqual([
+      "Work/b.md",
+      "gone.md",
+      "a.md",
+    ]);
+    expect(changePins(list, { placed: "c.md", before: "unpinned.md" })).toEqual([...list, "c.md"]);
+  });
+
   it("a deleted note is unpinned", () => {
     expect(changePins(list, { removed: ["a.md", "nope.md"] })).toEqual(["Work/b.md", "gone.md"]);
   });

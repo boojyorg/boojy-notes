@@ -120,6 +120,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Pinned notes, by id, in order (`.boojy/pinned.json` holds their paths).
   readPins: () => ipcRenderer.invoke("read-pins"),
   togglePin: (noteId) => ipcRenderer.invoke("toggle-pin", noteId),
+  placePin: (noteId, beforeId) => ipcRenderer.invoke("place-pin", noteId, beforeId),
   onPinsChanged: subscribe("pins-changed"),
   history: {
     savePoint: (noteId) => ipcRenderer.invoke("history-save-point", noteId),

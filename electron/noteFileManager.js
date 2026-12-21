@@ -713,6 +713,17 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     return readPins(getNotesDir()).flatMap((rel) => ids.get(rel) ?? []);
   };
   ipcMain.handle("read-pins", () => pinnedIds());
+  // Pinned where it stood: an Undo of a delete puts the pin back in its place.
+  ipcMain.handle("place-pin", (_event, id, beforeId) => {
+    const rel = typeof id === "string" ? _idIndex[id] : undefined;
+    if (rel) {
+      const notesDir = getNotesDir();
+      assertVaultPresent(notesDir);
+      const before = typeof beforeId === "string" ? _idIndex[beforeId] : undefined;
+      changePinFile(notesDir, { placed: pinPath(rel), before: before ? pinPath(before) : null });
+    }
+    return pinnedIds();
+  });
   ipcMain.handle("toggle-pin", (_event, id) => {
     const rel = typeof id === "string" ? _idIndex[id] : undefined;
     if (rel) {

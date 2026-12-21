@@ -5,8 +5,8 @@
  * The file comes with the first pin and follows the note through a rename, a
  * move and a folder rename; it is read again after a restart, and when the
  * window is come back to (another device's change arrives through the sync
- * folder). A note deleted in the app is unpinned and a restore does not pin
- * it again. A path that names no note is kept, unseen. Pinning never touches
+ * folder). A note deleted in the app is unpinned: Undo pins it again where
+ * it stood, a later restore does not. A path that names no note is kept, unseen. Pinning never touches
  * a note's own file.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -124,7 +124,7 @@ test("the shortcut pins the open note; two pins of one name show their folder; t
   }
 });
 
-test("a note deleted in the app is unpinned, and a restore does not pin it again", async () => {
+test("a note deleted in the app is unpinned, and a restore from Recently Deleted does not pin it again", async () => {
   const h = await launchApp(FILES);
   try {
     await choose(h.page, "Ideas", "Pin");
@@ -141,6 +141,24 @@ test("a note deleted in the app is unpinned, and a restore does not pin it again
     await expect(row(h.page, "Ideas")).toBeVisible();
     await expect(pins(h.page)).toHaveText(["Plan"]);
     expect(onDisk(h)).toEqual(["Plan.md"]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("Undo of a delete puts the pin back in its place", async () => {
+  test.skip(process.platform === "linux", "Linux CI has no desktop Trash");
+  const h = await launchApp(FILES);
+  try {
+    await choose(h.page, "Ideas", "Pin");
+    await choose(h.page, "Plan", "Pin");
+    await choose(h.page, "Ideas", "Delete");
+    await expect.poll(() => onDisk(h)).toEqual(["Plan.md"]);
+    // Undo, there and then: the note is back, pinned first as it was.
+    await h.page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => onDisk(h)).toEqual(["Ideas.md", "Plan.md"]);
+    await expect(pins(h.page)).toHaveText(["Ideas", "Plan"]);
+    expect(h.vault.read("Ideas.md")).toBe("Ideas.\n");
   } finally {
     await h.close();
   }

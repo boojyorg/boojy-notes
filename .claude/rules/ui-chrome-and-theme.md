@@ -4,13 +4,11 @@
 
 `src/constants/themes.js` is the only colour authority.
 
-- Product terms Light / Dark / System; stored keys stay `day` / `night` / `auto`. The
-  system's own surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
-- Neutral palettes; teal is the identity.
-- **Use surfaces by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
+- Product terms Light / Dark / System; stored keys stay `day` / `night` / `auto`. The system's surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
+- **Neutral surfaces, by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
   sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
 - **The accent is two tokens.** `ACCENT.primary` is the mark (fills, bars, markers);
-  `ACCENT.text` is accent as readable ink; `onAccent` is for shapes only. The tag
+  `ACCENT.text` is readable ink; `onAccent` is for shapes only. The tag
   pill alone has its own ink (`tagText`).
 - **Accent is never a desktop surface**: identity, focus rings, thin markers, links, caret.
   **One button, bordered and neutral**: the asked-for action is bold, Delete red ink.
@@ -27,7 +25,7 @@
 
 ## Toasts
 
-A quiet surface; **one coloured glyph carries the meaning**. `done` fades (a click
+**One coloured glyph carries the meaning.** `done` fades (a click
 dismisses); `notice`, `warning`, `error`
 wait for their ×. **Notices about one condition share
 a key, the newer replacing the older, and end when it stops being true** (`writeRecovered`).
@@ -39,10 +37,9 @@ a key, the newer replacing the older, and end when it stops being true** (`write
   every `::-webkit-scrollbar-*` rule. They live only in `@supports not
   selector(::-webkit-scrollbar)`.
 - State rules set `background-color`, never `background` (it resets the clip).
-- The editor keeps `scrollbar-gutter: stable`; its track
-  starts below the chrome row.
+- The editor keeps `scrollbar-gutter: stable`; its track starts below the chrome row.
 - `.editor-scroll` stays a class: components query it.
-- **The phone styles no scrollbar**: Android's own is drawn over the content.
+- **The phone styles no scrollbar**: Android draws its own over the content.
 
 ## Icons: Lucide only
 
@@ -54,30 +51,22 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 ## Window chrome
 
 - The window is shown on `ready-to-show` (else an empty canvas). `first-paint.spec.ts`.
-- **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen
-  they hide: ask `trafficLightsShown(fullScreen)`, never `isElectronMac` alone. At any scale they keep to the row (`trafficLightsAt`). **Full
+- **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
   through undocumented AppKit: check it after each macOS update).
-- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit,
-  Format, View open the real menus (`popup-menu`); one open, the pointer on another name opens
-  it. Window and Help are the Mac's. The system's buttons are the overlay. Fixed chrome stands
+- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Window and Help are the Mac's; the system's buttons the overlay. Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
   regions in DOM order. Regions stand down while a popup is open; a surface that floats into the row (the
   selection toolbar) is `no-drag`. `chrome-row.spec.ts`.
-- Leave the `resolveInitialActiveNote()` migration read path.
 - **The header ··· is the active note's menu** (a row's ··· is its first group and Delete).
   Both end with words and when edited (`editedLabel`), one line.
-  While the Markdown view is on, a lit `</>` stands left of the ···; the path band reserves its
-  room.
+  While the Markdown view is on, a lit `</>` stands left of the ···, its room kept by the path band.
 - **The menu bar is every command with its shortcut** (`electron/appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`) and `useAppKeyboard` runs what the key runs,
   under the key's ownership rules. It rebuilds only when the window's
-  `menu-state` changes. A held format or kind is checked. Undo is not the `undo` role (it
-  bypasses the app's history); no zoom roles (they steal the UI scale's keys); Reload is dev
-  only. `app-menu.spec.ts`.
-- **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`):
-  portalled above every surface, placed via `cssZoom`. A shortcut shown must match `useAppKeyboard`. `chrome-tooltips.spec.ts`.
+  `menu-state` changes. A held format or kind is checked. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
+- **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`), portalled, placed via `cssZoom`. A shortcut shown matches `useAppKeyboard`. `chrome-tooltips.spec.ts`.
 - **Shell keys live in `useAppKeyboard`.** `⌘[`/`⌘]` (Alt+←/→ elsewhere) walk the notes and files opened
   (`useNoteHistory`, memory only), as do the desktop's ← → before the path. `⌘K` is link,
   not Search. `⇧⌘L`/`E`/`R` align a table column, claimed only in a cell.
@@ -88,15 +77,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## Settings, setup and UI scale
 
-- Settings is one pane on the palette's surface.
-- **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings, never a
-  dead control; elsewhere, languages are ticked in a menu. `SpellingSection.test.tsx`.
-- **Interface size is one segmented control; every press applies at once**. The figure is a
-  field committed on Enter/blur; an outside change cancels it. `stepScale` is the one rule shared with `⌘±`.
+- Settings is one pane on the palette's surface. **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, languages are ticked in a menu. `SpellingSection.test.tsx`.
+- **Interface size is one segmented control; every press applies at once**. The figure commits on Enter/blur; an outside change cancels it. `stepScale` is shared with `⌘±`.
 - **Settings keeps the scale it opened with**, so the pane holds still. Centred by a wrapper,
-  never a transform (it would contain the `fixed` children). A menu inside it passes
-  `overSettings` (else it stacks under the pane) and owns Escape; the scale keys are the one
-  shortcut over Settings. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
+  never a transform (it would contain the `fixed` children). A menu inside it passes `overSettings` (else it stacks under) and owns Escape; the scale keys are the one shortcut over Settings. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
   resets Chromium's on `dom-ready`. A scale key answers with `UiScaleChip`.
@@ -108,8 +92,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 `tokens/motion.js`: the panel's clock moves the sidebar (`.panel-motion`); the small one
 (`MOTION_*`) moves popovers, dialogs, toasts, ticks and presses; never a spring.
 
-- **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`: inert,
-  timer-removed), never by staying mounted (it would keep its focus trap and keys). Its root
+- **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`: inert, timer-removed); mounted, it would keep its focus trap and keys. Its root
   is `position: fixed`. A menu is measured at its resting `scale` (`useMenuPosition`).
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
@@ -122,8 +105,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## The note's path is centred in the chrome row
 
-- `NotePath`: folders (secondary, clickable) / name (primary, editable). A root note shows its
-  name alone.
+- `NotePath`: folders (secondary, clickable) / name (primary, editable); a root note, its name alone.
 - **The empty name's placeholder is CSS on the DOM**, never debounced state; its width holds
   while editing, on `BG.hover` under the caret.
 - **Where it sits is CSS; what it shows is JavaScript.** Sticky band with `chromePathInset()`
@@ -131,29 +113,25 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   over a control. What fits is measured by an invisible twin (`utils/pathCrumbs.ts`).
 - **The note's first line shares the New note row's middle, for every block type**, so its
   grip holds still. The column padding is one number (`columnTop`); a first block grows about it
-  (`firstBlockLift`) rather than pushing the line down. A note opens scrolled to the
-  top, but Back/Forward return to the visit's place (`notePlace.ts`, per visit: top block, the caret only if on screen; a Markdown-view note opens at the top). `note-path.spec.ts`, `editor-scroll.spec.ts`, `note-history.spec.ts`.
+  (`firstBlockLift`), not pushing the line down. A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen; a Markdown-view note at the top). `note-path.spec.ts`, `editor-scroll.spec.ts`, `note-history.spec.ts`.
 
 ## A folder crumb opens the sidebar's tree under itself
 
 - `PathTreeMenu` shows the crumb's parent's contents with the path to the open note expanded
-  (`crumbScope`); `…` shows the root. A root note's path carries a folder glyph to
-  click, never hover.
+  (`crumbScope`); `…` shows the root. A root note's path has a folder glyph to click.
 - Tree keys on a document listener; **a press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
-  folder ticked. Choosing (row body) and expanding (chevron) are separate. A folder being moved
-  and its subtree are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
+  folder ticked. Row body chooses, chevron expands. A folder being moved and its subtree are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
 - **Every move ends in `moveNotesTo` / `moveFolderTo`**: notes via `bulkMoveNotes`
   (`adoptNoteData`). **The destination is shown, never announced**: revealed and
   pill-marked in a showing sidebar, no toast; a sidebar drag skips the reveal.
 
 ## Sidebar
 
-- Above the scroller: the window row (wordmark, Search, toggle), the `New note` pill (the
-  one labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover;
-  never more than three glyphs), the tree; one `data-drop-zone`.
-- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name
-  folds it; the open note is lit in both; namesakes show their folder. `pinned.spec.ts`.
+- Above the scroller: the window row (wordmark, Search, toggle), the `New note` pill (the one
+  labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; at most
+  three glyphs), the tree; one `data-drop-zone`.
+- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. `pinned.spec.ts`.
 - **The row shows the storage location's name** (its folder's, or a label; code: vault). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
@@ -166,13 +144,11 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
-- The active note is never bold or accent. Only structure and actions get a glyph. An unnamed
-  note reads `Untitled` muted.
+- The active note is never bold or accent; only structure and actions get a glyph; an unnamed note reads `Untitled`, muted.
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
   (`rowMenuAnchor`) so a flipped menu clears the row.
-- A note renames inline on double-click; a folder only from its menu, committing once.
-- One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
+- A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
   folder.
 - **The tree is one Tab stop** (roving tabindex: last focused row, else the open note).
   `visibleTreeRows` / `treeMove` (`utils/treeNav.ts`) are the order and the arrows; rows
@@ -208,9 +184,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 ## A file in the note's place
 
 - **A PDF, a picture, or a card for any other file stands where the note would** (`FileView`,
-  `useFileView`); no note, not even a draft, is open meanwhile. `file-view.spec.ts`.
-- PDF.js draws it. ⌘± stays the UI scale; zoom and page are per file.
-- Its controls stand left of the ··· and the path ends before them (`chromePathRightInset`).
+  `useFileView`); no note, even a draft, is open meanwhile. `file-view.spec.ts`.
+- PDF.js draws it; ⌘± stays the UI scale; zoom and page are per file. Its controls stand left of the ··· and the path ends before them (`chromePathRightInset`).
 - **Link Page in Note** (⌥⌘L): the page's link at the left note's cursor, written as the picker's.
 
 ## Narrow desktop and the phone

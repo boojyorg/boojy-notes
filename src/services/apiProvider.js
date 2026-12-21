@@ -1,4 +1,5 @@
 import { onCommand } from "../phone/commands";
+import { changePins } from "../utils/pinned";
 import { isElectron, isPhone, keyBarInWeb } from "../utils/platform";
 
 function pickFileWeb(accept) {
@@ -48,18 +49,20 @@ const webPins = () => {
   }
 };
 
+const webPinChange = (change) => {
+  const next = changePins(webPins(), change);
+  try {
+    localStorage.setItem(WEB_PINS, JSON.stringify(next));
+  } catch {
+    /* storage full or blocked */
+  }
+  return next;
+};
+
 const webAPI = {
   readPins: async () => webPins(),
-  togglePin: async (id) => {
-    const list = webPins();
-    const next = list.includes(id) ? list.filter((p) => p !== id) : [...list, id];
-    try {
-      localStorage.setItem(WEB_PINS, JSON.stringify(next));
-    } catch {
-      /* storage full or blocked */
-    }
-    return next;
-  },
+  togglePin: async (id) => webPinChange({ toggle: id }),
+  placePin: async (id, before) => webPinChange({ placed: id, before }),
   pickImageFile: () => pickFileWeb("image/*"),
   pickFile: () => pickFileWeb(),
   saveImage: ({ fileName, dataBase64 }) => {

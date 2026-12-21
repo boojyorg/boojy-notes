@@ -15,7 +15,9 @@ export type PinChange =
   /** Notes the app moved or renamed: each pin follows its file. */
   | { moved: [from: string, to: string][] }
   /** Notes the app deleted. */
-  | { removed: string[] };
+  | { removed: string[] }
+  /** Pin the note before another pin, or last (`null`, or a pin no longer there). */
+  | { placed: string; before: string | null };
 
 /**
  * The list a file's text holds. A missing file, or one that is not this
@@ -44,6 +46,13 @@ export function changePins(list: readonly string[], change: PinChange): string[]
       : [...list, change.toggle];
   }
   if ("removed" in change) return list.filter((path) => !change.removed.includes(path));
+  if ("placed" in change) {
+    const rest = list.filter((path) => path !== change.placed);
+    const at = change.before === null ? -1 : rest.indexOf(change.before);
+    return at < 0
+      ? [...rest, change.placed]
+      : [...rest.slice(0, at), change.placed, ...rest.slice(at)];
+  }
   const to = new Map(change.moved);
   return [...new Set(list.map((path) => to.get(path) ?? path))];
 }

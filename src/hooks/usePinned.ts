@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getAPI } from "../services/apiProvider";
 
-type API = Pick<NonNullable<Window["electronAPI"]>, "readPins" | "togglePin" | "onPinsChanged">;
+type API = Pick<
+  NonNullable<Window["electronAPI"]>,
+  "readPins" | "togglePin" | "placePin" | "onPinsChanged"
+>;
 const pins = () => getAPI() as Partial<API> | undefined;
 
 /**
@@ -40,7 +43,11 @@ export function usePinned(vaultKey: string) {
   }, [show]);
 
   const togglePin = useCallback((id: string) => show(pins()?.togglePin?.(id)), [show]);
-  return { pinned: state.key === vaultKey ? state.ids : EMPTY, togglePin };
+  const placePin = useCallback(
+    (id: string, before: string | null) => show(pins()?.placePin?.(id, before)),
+    [show],
+  );
+  return { pinned: state.key === vaultKey ? state.ids : EMPTY, togglePin, placePin };
 }
 
 const EMPTY: string[] = [];

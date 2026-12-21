@@ -169,6 +169,8 @@ declare global {
       readPins: () => Promise<string[]>;
       /** Pins the note, last, or unpins it; answers the list as it now is. */
       togglePin: (noteId: string) => Promise<string[]>;
+      /** Pins the note before another pin, or last (`null`). */
+      placePin: (noteId: string, beforeId: string | null) => Promise<string[]>;
       onPinsChanged: (callback: () => void) => () => void;
       /** Version history (electron/history.ts): a note's past, kept outside the vault. */
       history: {
