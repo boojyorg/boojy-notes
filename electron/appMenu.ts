@@ -182,6 +182,8 @@ function template(state: MenuState, isDev: boolean, send: (id: string) => () => 
         note("rename", "Rename…"),
         file("duplicate", "Duplicate", { accelerator: "Shift+CmdOrCtrl+D" }),
         note("copyText", "Copy Note", "Shift+CmdOrCtrl+C"),
+        // The open note's Pin or Unpin (its ··· menu says which).
+        note("pin", "Pin or Unpin", "Shift+CmdOrCtrl+P"),
         // A PDF open: its page's link put in the note it was opened from, at
         // the cursor there (the renderer's Link Page in Note).
         item(

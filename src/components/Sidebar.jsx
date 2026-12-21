@@ -15,11 +15,14 @@ import {
 } from "../utils/treeNav";
 import { attachmentLabel, groupOtherFiles, nameAndType } from "../utils/otherFiles";
 import { useVaultView } from "../hooks/useVaultView";
+import { setPinnedCollapsed, usePinnedCollapsed } from "../hooks/usePinned";
+import { pinHints } from "../utils/pinned";
 import { focusNote } from "../utils/domHelpers";
 import { useDrawnScale, useSettings } from "../context/SettingsContext";
 import {
   AttachmentsIcon,
   TrashIcon,
+  FoldChevronIcon,
   FolderIcon,
   OffloadedIcon,
   UnreadableIcon,
@@ -50,17 +53,18 @@ import RecentCards from "../phone/RecentCards";
 import { liveRows } from "../phone/locations";
 import { syncFolderName } from "../phone/syncFolder";
 import RenameField from "./RenameField";
-import Collapsible, { GuidedGroup } from "./Collapsible";
+import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
 import { isElectronMac, isPhone } from "../utils/platform";
 import { treeIndent } from "../utils/treeStep";
 import Wordmark from "./Wordmark";
-import { PANEL_FADE_MS, PANEL_MS, panelTransition } from "../tokens/motion";
+import { PANEL_FADE_MS, PANEL_MS, panelTransition, prefersReducedMotion } from "../tokens/motion";
 import {
   ACTION_RADIUS,
   ACTION_ROW_H,
   COLUMN_HEAD_GAP,
   HEADER_RIGHT_INSET,
   NOTES_ROW_GAP,
+  PINNED_GAP,
   ROW_INSET,
   ROW_LABEL_LINE_HEIGHT,
   ROW_LABEL_SIZE,
@@ -455,6 +459,8 @@ function VaultLabel({ name, open, onOpen }) {
   );
 }
 
+const NO_PINS = [];
+
 const Sidebar = memo(function Sidebar({
   activeNote,
   toggle,
@@ -464,6 +470,8 @@ const Sidebar = memo(function Sidebar({
   createFolder,
   createNote,
   handleSidebarPointerDown,
+  // The location's pinned note ids, in their order (hooks/usePinned.ts).
+  pinned = NO_PINS,
   selectedNotes,
   handleNoteClick,
   clearSelection,
@@ -552,6 +560,9 @@ const Sidebar = memo(function Sidebar({
   const [homeMenu, setHomeMenu] = useState(null);
   const syncTrouble = isPhone && sync?.status.state === "problem";
   const [vaultView, setVaultView] = useVaultView(notesDir || "web");
+  const pinnedCollapsed = usePinnedCollapsed();
+  const pinnedTip = useTooltip();
+  const pinnedToggleRef = useRef(null);
   // The phone's open storage location: its own name, or until it has one the
   // Dropbox folder it syncs with, or "Phone".
   const vaultName =
@@ -1101,52 +1112,237 @@ const Sidebar = memo(function Sidebar({
     row?.scrollIntoView({ block: "nearest" });
   }, [newNotes, sidebarScrollRef]);
 
+  // Pinned: a second route to a note, never a move, so the note keeps its row
+  // in the tree, and both are lit while it is open. A plain row: it opens the
+  // note, and its ··· or a right-click is the note's own menu, where Unpin is.
+  const livePinned = pinned.filter((id) => noteData[id] && !noteData[id]._draft);
+  // Two pins of one name are told apart by their folders, and only then.
+  const pinnedHints = pinHints(
+    livePinned.map((id) => ({ id, title: noteData[id].title, folder: noteData[id].folder })),
+  );
+  const renderPinned = (nId) => {
+    const n = noteData[nId];
+    const menuOpen = ctxMenuNoteId === nId;
+    const openMenu = (anchor, x, y) => {
+      if (clearSelection) clearSelection();
+      setCtxMenu({ x, y, anchor, type: "note", id: nId });
+    };
+    return (
+      <button
+        key={nId}
+        type="button"
+        data-pinned-id={nId}
+        onClick={() => handleNoteClick(nId, {})}
+        className={[
+          "sidebar-note sidebar-row",
+          menuOpen ? "is-held" : "",
+          activeNote === nId ? "is-open" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openMenu(undefined, e.clientX, e.clientY);
+        }}
+        style={{
+          ...treeRowStyle(0, activeNote === nId ? undefined : TEXT.secondary),
+          gap: 5,
+          appearance: "none",
+          WebkitAppearance: "none",
+        }}
+      >
+        <span
+          style={{
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            flex: 1,
+            color: n.title ? undefined : TEXT.muted,
+          }}
+        >
+          {n.title || "Untitled"}
+          {pinnedHints.has(nId) && (
+            <span data-pin-hint="" style={{ marginLeft: 6, color: TEXT.muted }}>
+              {pinnedHints.get(nId)}
+            </span>
+          )}
+        </span>
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label="Note actions"
+          className="sidebar-note-more"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const btn = e.currentTarget.getBoundingClientRect();
+            const rowRect = e.currentTarget.closest("[data-pinned-id]").getBoundingClientRect();
+            const anchor = rowMenuAnchor(btn, rowRect);
+            openMenu(anchor, anchor.left, anchor.bottom);
+          }}
+          style={{
+            opacity: menuOpen ? 1 : undefined,
+            width: menuOpen ? 20 : undefined,
+            height: 24,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 6,
+            cursor: "pointer",
+          }}
+        >
+          <MoreHorizontalIcon size={16} />
+        </span>
+      </button>
+    );
+  };
+  // Present only while something is pinned: it comes with the first pin and
+  // goes with the last.
+  const pinnedSection = !isPhone && livePinned.length > 0 && (
+    <fieldset
+      aria-label="Pinned"
+      data-testid="pinned-section"
+      style={{
+        margin: 0,
+        // The section stands clear of the location's row by more than a
+        // row's gap, so the two lists read as two. Closed, the air goes with
+        // the rows, at their pace.
+        marginBottom: pinnedCollapsed ? 0 : PINNED_GAP,
+        transition: prefersReducedMotion() ? undefined : `margin-bottom ${FOLDER_ANIM_MS}ms ease`,
+        padding: 0,
+        border: "none",
+        minWidth: 0,
+        flexShrink: 0,
+      }}
+    >
+      {/* The name and its chevron are one control: ink lifts on hover, no
+          box (the location's name below has the pill, and opens a menu). The
+          chevron shows on hover or focus, and stays while the section is
+          closed: what is hidden is explained. CSS in GlobalStyles. */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          height: SECTION_HEADER_H,
+          boxSizing: "border-box",
+          paddingLeft: SECTION_HEADER_LEFT,
+          marginTop: NOTES_ROW_GAP,
+          marginBottom: SECTION_CONTENT_GAP,
+        }}
+      >
+        <button
+          type="button"
+          className={
+            pinnedCollapsed ? "sidebar-pinned-toggle is-collapsed" : "sidebar-pinned-toggle"
+          }
+          aria-expanded={!pinnedCollapsed}
+          data-testid="pinned-toggle"
+          ref={pinnedToggleRef}
+          {...pinnedTip.handlers}
+          onClick={() => setPinnedCollapsed(!pinnedCollapsed)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            height: 26,
+            margin: 0,
+            padding: 0,
+            border: "none",
+            fontFamily: "inherit",
+            fontSize: 14,
+            fontWeight: 500,
+            cursor: "pointer",
+          }}
+        >
+          Pinned
+          {/* One glyph; closed, it turns to point at the name. */}
+          <span
+            className="sidebar-pinned-chevron"
+            style={{
+              display: "flex",
+              transform: `rotate(${pinnedCollapsed ? -90 : 0}deg)`,
+            }}
+          >
+            <FoldChevronIcon size={12} />
+          </span>
+          {pinnedTip.shown && (
+            <Tooltip
+              label={pinnedCollapsed ? "Show pinned" : "Hide pinned"}
+              anchor={pinnedToggleRef.current}
+              placement="below"
+              testId="chrome-tooltip"
+            />
+          )}
+        </button>
+      </div>
+      {/* The folders' own slide, so every fold in the column moves alike. */}
+      <Collapsible open={!pinnedCollapsed}>{livePinned.map(renderPinned)}</Collapsible>
+    </fieldset>
+  );
+
   // The list's head, above the scroller, so the scrollbar spans the list
   // alone: New note and the list's name with its controls. The phone has none:
   // New note is the teal button at the foot, and the name, New folder and Sort
   // are in Home's menu (HomeMenu), so the cards stand right under the top row.
+  // Pinned, then the location's row: both scroll with the list, so the
+  // scrollbar starts under New note, but the location's row stays at the
+  // scroller's top: the root drop target and its controls never leave.
+  const headRows = !isPhone && (
+    <>
+      {pinnedSection}
+      <div
+        inert={hiddenControls}
+        style={{
+          flexShrink: 0,
+          background: theme.BG.standard,
+          position: "sticky",
+          top: 0,
+          zIndex: 1,
+        }}
+      >
+        <SectionHeader
+          label={
+            vaults.length > 0 ? (
+              <VaultLabel
+                name={vaultName}
+                open={vaultMenu !== null}
+                onOpen={(anchor) => setVaultMenu({ anchor, fromKeyboard: false })}
+              />
+            ) : (
+              vaultName
+            )
+          }
+          TEXT={TEXT}
+          dropRoot
+          menuOpen={sortMenuAnchor !== null || vaultMenu !== null}
+        >
+          <SectionAction
+            onClick={() => createFolder(null)}
+            label="New folder"
+            shortcut={SHORTCUTS.newFolder}
+          >
+            <NewFolderIcon size={SECTION_GLYPH} />
+          </SectionAction>
+          <SectionAction
+            onClick={(e) => setSortMenuAnchor(e.currentTarget.getBoundingClientRect())}
+            label="Sort"
+            aria-haspopup="menu"
+            aria-expanded={sortMenuAnchor !== null}
+            active={sortMenuAnchor !== null}
+          >
+            <SortIcon size={SECTION_GLYPH} />
+          </SectionAction>
+        </SectionHeader>
+      </div>
+    </>
+  );
+
   const listHead = (
     <div inert={hiddenControls} style={{ background: theme.BG.standard, flexShrink: 0 }}>
       {/* On the phone the cards stand a little clear of the top row's field. */}
       <div style={{ height: isPhone ? 12 : COLUMN_HEAD_GAP }} />
-      {!isPhone && (
-        <>
-          <SidebarNewNote onClick={() => createNote(null)} TEXT={TEXT} />
-          <SectionHeader
-            label={
-              vaults.length > 0 ? (
-                <VaultLabel
-                  name={vaultName}
-                  open={vaultMenu !== null}
-                  onOpen={(anchor) => setVaultMenu({ anchor, fromKeyboard: false })}
-                />
-              ) : (
-                vaultName
-              )
-            }
-            TEXT={TEXT}
-            dropRoot
-            menuOpen={sortMenuAnchor !== null || vaultMenu !== null}
-          >
-            <SectionAction
-              onClick={() => createFolder(null)}
-              label="New folder"
-              shortcut={SHORTCUTS.newFolder}
-            >
-              <NewFolderIcon size={SECTION_GLYPH} />
-            </SectionAction>
-            <SectionAction
-              onClick={(e) => setSortMenuAnchor(e.currentTarget.getBoundingClientRect())}
-              label="Sort"
-              aria-haspopup="menu"
-              aria-expanded={sortMenuAnchor !== null}
-              active={sortMenuAnchor !== null}
-            >
-              <SortIcon size={SECTION_GLYPH} />
-            </SectionAction>
-          </SectionHeader>
-        </>
-      )}
+      {!isPhone && <SidebarNewNote onClick={() => createNote(null)} TEXT={TEXT} />}
     </div>
   );
 
@@ -1337,6 +1533,7 @@ const Sidebar = memo(function Sidebar({
           }}
         >
           {/* The phone: the notes edited last, under the top row and over the list. */}
+          {headRows}
           {isPhone && (
             <RecentCards
               noteData={noteData}

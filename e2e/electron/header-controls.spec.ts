@@ -177,6 +177,7 @@ test("Settings is in the header menu, with a note open and with none", async () 
   // words. One muted line, never an item.
   await expect(menu.getByTestId("note-words")).toHaveText("3 words");
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
+    expect.stringMatching(/^Pin/),
     "Rename",
     expect.stringMatching(/^Copy/),
     expect.stringMatching(/^Duplicate/),

@@ -149,9 +149,11 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## Sidebar
 
-- Three rows then the tree: the window row (wordmark, Search, toggle), the `New note` pill (the
-  one labelled action), the vault row (New folder, Sort,
-  on hover; never more than three glyphs). **Only the tree scrolls**; the rows above share its `data-drop-zone`.
+- Above the scroller: the window row (wordmark, Search, toggle), the `New note` pill (the
+  one labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover;
+  never more than three glyphs), the tree; one `data-drop-zone`.
+- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name
+  folds it; the open note is lit in both; namesakes show their folder. `pinned.spec.ts`.
 - **The row shows the storage location's name** (its folder's, or a label; code: vault). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.

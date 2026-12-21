@@ -82,6 +82,8 @@ export function useAppKeyboard({
   updateBlockIndent,
   indentBlockRange,
   copyNoteText,
+  // ⇧⌘P, File → Pin or Unpin.
+  togglePin,
   updateTableRows,
   openFind,
   detectActiveFormats,
@@ -136,6 +138,7 @@ export function useAppKeyboard({
     updateBlockIndent,
     indentBlockRange,
     copyNoteText,
+    togglePin,
     updateTableRows,
     openFind,
     detectActiveFormats,
@@ -239,10 +242,16 @@ export function useAppKeyboard({
       // Shift+Cmd+D duplicates the open note and Shift+Cmd+C copies it, the
       // ··· menu's Duplicate and Copy; without Shift the two are the line's
       // and the selection's (the editor's own).
-      if (mod && e.shiftKey && !e.altKey && (e.code === "KeyD" || e.code === "KeyC")) {
+      if (
+        mod &&
+        e.shiftKey &&
+        !e.altKey &&
+        (e.code === "KeyD" || e.code === "KeyC" || (e.code === "KeyP" && L.togglePin))
+      ) {
         if (!L.activeNote) return;
         e.preventDefault();
-        if (e.code === "KeyD") L.duplicateNote?.(L.activeNote);
+        if (e.code === "KeyP") L.togglePin(L.activeNote);
+        else if (e.code === "KeyD") L.duplicateNote?.(L.activeNote);
         else L.copyNoteText?.(L.activeNote);
         return;
       }
@@ -574,6 +583,8 @@ function runMenuCommand(id, L, titleRef) {
       return L.duplicateBlocks?.();
     case "copyText":
       return L.copyNoteText?.(note);
+    case "pin":
+      return L.togglePin?.(note);
     case "moveTo": {
       // The picker opens under the note's name in the top row, the place the
       // path of the note already stands.

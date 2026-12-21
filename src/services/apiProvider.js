@@ -37,7 +37,29 @@ const MIME_MAP = {
   bmp: "image/bmp",
 };
 
+// The web build has no vault to keep pins in: this browser keeps them, by id.
+const WEB_PINS = "boojy-pinned";
+const webPins = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(WEB_PINS) ?? "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
 const webAPI = {
+  readPins: async () => webPins(),
+  togglePin: async (id) => {
+    const list = webPins();
+    const next = list.includes(id) ? list.filter((p) => p !== id) : [...list, id];
+    try {
+      localStorage.setItem(WEB_PINS, JSON.stringify(next));
+    } catch {
+      /* storage full or blocked */
+    }
+    return next;
+  },
   pickImageFile: () => pickFileWeb("image/*"),
   pickFile: () => pickFileWeb(),
   saveImage: ({ fileName, dataBase64 }) => {

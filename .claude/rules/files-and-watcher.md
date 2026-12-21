@@ -3,8 +3,8 @@
 ## Delete follows the platform
 
 - Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: text
-  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
-  once just OS cruft is left; other files are never touched.
+  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes
+  once only OS cruft is left.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
@@ -64,8 +64,8 @@ identity. `external-rename.spec.ts`.
 
 ## A dirty mark is cleared only by a write of the version the note holds now
 
-`flush` clears a mark only if the object written is still what state or the ref holds, or an
-edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
+`flush` checks the object written is still what state or the ref holds, or an edit landing
+mid-write is lost. `write-in-flight.spec.ts`.
 
 ## Folders are directories
 
@@ -84,6 +84,8 @@ edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
 - **Files that are not notes** (`read-other-files`) are listed, never watched: re-read with the
   folders and on window focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
+- **Pinned notes: `.boojy/pinned.json`, paths in order**; a change is applied to the file as
+  it is (`electron/pinned.ts`). `pinned.spec.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
   user; else the default folder waits for `complete-setup`. `vault-root.spec.ts`,
   `first-run.spec.ts`.

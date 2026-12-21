@@ -79,6 +79,7 @@ import { FOOTNOTE_REF_CLASS } from "./utils/footnotes";
 import { linkTargetIn } from "./utils/embedTarget";
 import { useEditorFocusUX } from "./hooks/useEditorFocusUX";
 import { hasWindowStrip, isElectron, isPhone, isWeb, keyBarInWeb } from "./utils/platform";
+import { usePinned } from "./hooks/usePinned";
 import { NAV_BAR_H, STATUS_BAR_H, drawnScale } from "./utils/uiScale";
 import { usePhoneScreens } from "./phone/usePhoneScreens";
 import { useDeletedReturn } from "./phone/useDeletedReturn";
@@ -987,6 +988,9 @@ export default function BoojyNotes() {
   // per vault as the active note changes, read when the palette opens. A
   // separate list, never a timestamp on the note (the sort's rule).
   const recentKey = notesDir || "web";
+  // This location's pinned notes, and the one toggle for the menus, ⇧⌘P and
+  // File → Pin or Unpin (hooks/usePinned.ts). Not on the phone.
+  const { pinned, togglePin: toggleNotePin } = usePinned(notesDir || "web");
   useEffect(() => {
     if (activeNote) recordRecent(recentKey, activeNote);
   }, [activeNote, recentKey]);
@@ -1570,6 +1574,7 @@ export default function BoojyNotes() {
     setBlockKind,
     duplicateBlocks: () => blockActionsRef.current?.duplicate(),
     copyNoteText,
+    togglePin: isPhone ? undefined : toggleNotePin,
     blockSelectionIds,
     updateBlockIndent: blockOps.updateBlockIndent,
     indentBlockRange,
@@ -1802,6 +1807,7 @@ export default function BoojyNotes() {
         >
           <Sidebar
             activeNote={activeNote}
+            pinned={pinned}
             toggle={toggle}
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
@@ -1983,6 +1989,8 @@ export default function BoojyNotes() {
         trashFile={trashOtherFile}
         viewedFile={viewedFileMenu}
         onVersionHistory={window.electronAPI?.history ? versionHistory.open : undefined}
+        pinned={pinned}
+        onTogglePin={isPhone ? undefined : toggleNotePin}
       />
       {binOpen && (
         <RecentlyDeletedMenu

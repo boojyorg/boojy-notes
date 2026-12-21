@@ -5,6 +5,14 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { recoverLeftoverTemps } from "./leftoverTemps.js";
+import {
+  changePinFile,
+  onPinsChanged,
+  pinPath,
+  pinsChanged,
+  pinsFollowIndex,
+  readPins,
+} from "./pinned.js";
 import * as history from "./history.js";
 import { attachmentRef } from "../src/utils/attachmentPath.js";
 import { attachmentAdded, locateAttachment, nameTaken } from "./attachmentIndex.js";
@@ -265,7 +273,10 @@ function saveIndex(notesDir) {
     console.error("The note index could not be saved; the next change saves it again", error);
     return false;
   }
+  const before = _savedIndexJson;
   _savedIndexJson = json;
+  // Every rename and move ends here, whatever made it: the pins follow.
+  pinsFollowIndex(notesDir, before, _idIndex);
   return true;
 }
 
@@ -683,7 +694,34 @@ function readAllNotes(notesDir) {
 function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
   ipcMain.handle("get-notes-dir", () => getNotesDir());
 
-  ipcMain.handle("read-all-notes", () => readAllNotes(getNotesDir()));
+  ipcMain.handle("read-all-notes", () => {
+    const notes = readAllNotes(getNotesDir());
+    // The index now knows every note: pins read before it did are read again.
+    pinsChanged();
+    return notes;
+  });
+
+  // Pinned notes (pinned.ts). The file holds paths; the window deals in ids,
+  // and only in those the index can name: a pin whose note is not here (yet)
+  // stays in the file, unseen.
+  onPinsChanged(() => {
+    const win = getMainWindow();
+    if (win && !win.isDestroyed()) win.webContents.send("pins-changed");
+  });
+  const pinnedIds = () => {
+    const ids = new Map(Object.entries(_idIndex).map(([id, rel]) => [pinPath(rel), id]));
+    return readPins(getNotesDir()).flatMap((rel) => ids.get(rel) ?? []);
+  };
+  ipcMain.handle("read-pins", () => pinnedIds());
+  ipcMain.handle("toggle-pin", (_event, id) => {
+    const rel = typeof id === "string" ? _idIndex[id] : undefined;
+    if (rel) {
+      const notesDir = getNotesDir();
+      assertVaultPresent(notesDir);
+      changePinFile(notesDir, { toggle: pinPath(rel) });
+    }
+    return pinnedIds();
+  });
   // A note opened from outside the app (openRequests.ts), by its path in the
   // open storage location: its id, and the note itself when the index has
   // not met the file yet (made a moment ago, the watcher still settling). It

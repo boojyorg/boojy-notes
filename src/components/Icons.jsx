@@ -15,6 +15,8 @@
  * colour of the parent. Brand marks (the Notes wordmark) are image assets, not icons.
  */
 import {
+  Pin as LuPin,
+  PinOff as LuPinOff,
   ChevronsDownUp as LuChevronsDownUp,
   ChevronsUpDown as LuChevronsUpDown,
   ALargeSmall as LuALargeSmall,
@@ -302,6 +304,9 @@ export const LinkIcon = navIcon(LuLink);
 export const EmbedOpenIcon = navIcon(LuArrowUpRight);
 /** Move to…: a folder with an arrow going in, beside the menu's Pencil and Copy. */
 export const MoveToIcon = navIcon(LuFolderInput);
+/** Pin and Unpin, in a note's menu. */
+export const PinIcon = navIcon(LuPin);
+export const PinOffIcon = navIcon(LuPinOff);
 // ── Settings and setup ────────────────────────────────────────────────────
 /** The three appearance pills: content stroke at 16px, beside 14px labels. */
 export const SunIcon = contentIcon(LuSun);

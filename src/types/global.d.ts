@@ -165,6 +165,11 @@ declare global {
       /** A deleted note's last text, to look at; null once it is gone for good. */
       readDeletedNote: (noteId: string) => Promise<string | null>;
       onDeletedNotesChanged: (callback: () => void) => () => void;
+      /** Pinned notes by id, in order; the vault keeps their paths (electron/pinned.ts). */
+      readPins: () => Promise<string[]>;
+      /** Pins the note, last, or unpins it; answers the list as it now is. */
+      togglePin: (noteId: string) => Promise<string[]>;
+      onPinsChanged: (callback: () => void) => () => void;
       /** Version history (electron/history.ts): a note's past, kept outside the vault. */
       history: {
         savePoint: (
