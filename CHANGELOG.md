@@ -12,6 +12,7 @@
 - **Smoother scrolling while dragging** — The list scrolls gently when the pointer nears its top or bottom edge, at the same speed on every display, and what is lit keeps up with the list as it moves.
 - **Android: recent notes in one row** — Home shows the six notes you edited last as a row of cards you swipe sideways, two in view with the edge of the next, in place of the grid of four. The list under them starts higher.
 - **Android: Home's list runs to the bottom of the screen** — The Recently Deleted row at the foot is gone; it is now in Home's ··· menu, above Settings, and opens the same list. New note stays where it was, and the last row scrolls clear of it. Rows are a touch closer together.
+- **Android: a notice no longer covers New note** — On Home, notices such as "Dropbox sign-in has expired" now appear above the New note button instead of over it.
 
 ### Fixes
 

@@ -197,6 +197,14 @@ const NEW_NOTE_CLEAR = 12;
 export const HOME_LIST_END = NEW_NOTE_LIFT + NEW_NOTE_SIZE + NEW_NOTE_CLEAR;
 
 /**
+ * Where the phone's toasts stand: over the gesture bar, and on Home over the
+ * New note button too, by the air the list's last row keeps. A toast that
+ * waits for its × would otherwise cover the one button Home has.
+ */
+export const toastFoot = (onHome: boolean) =>
+  `calc(${onHome ? HOME_LIST_END : NEW_NOTE_LIFT}px + ${NAV_BAR_H})`;
+
+/**
  * Home's foot on the phone is New note alone, standing over the list's
  * corner: the one teal surface in the app, so the thing done most is the
  * easiest to find and reach. The list runs to the bottom of the screen
