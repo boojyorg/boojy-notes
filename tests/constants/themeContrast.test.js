@@ -61,12 +61,6 @@ for (const theme of [NIGHT, DAY]) {
       }
     }
 
-    // A drag's destination forces its row's ink to primary (GlobalStyles),
-    // so that is the one ink its ground has to carry.
-    it("TEXT.primary reads on BG.drop", () => {
-      expect(contrast(theme.TEXT.primary, theme.BG.drop)).toBeGreaterThanOrEqual(4.5);
-    });
-
     // The Markdown view's inks, on the sheet and, in a `markdown` code block,
     // on the code block's ground.
     for (const [name, ink] of Object.entries({

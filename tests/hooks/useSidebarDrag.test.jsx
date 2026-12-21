@@ -191,12 +191,29 @@ describe("useSidebarDrag in the sidebar", () => {
 
   // The implicit root is gone: a release that lit nothing moved the note to
   // the root from anywhere in the list.
-  it("only a lit row is a destination: a note row, empty space and outside all cancel", () => {
+  it("the empty space under the last row lights the location row, and a drop there is the root", () => {
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    moveTo(300);
+    expect(lit()).toBe(rootRow);
+    release();
+    expect(moveNotes).toHaveBeenCalledWith(["n2"], null, { reveal: false });
+  });
+
+  it("the empty space lights nothing for a note the root already holds", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(300);
+    expect(lit()).toBeNull();
+    release();
+    expect(moveNotes).not.toHaveBeenCalled();
+  });
+
+  it("only a lit row is a destination: a note row and outside both cancel", () => {
     const { result } = mountWith(scroller);
     lift(result, inWork, 80);
     for (const [x, y] of [
       [20, 170], // another note's row
-      [20, 300], // the empty space under the tree
       [600, 50], // outside the sidebar, level with a folder
       [20, 900], // below the window
     ]) {

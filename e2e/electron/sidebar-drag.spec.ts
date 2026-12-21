@@ -2,13 +2,14 @@
  * Dragging a row in the sidebar: only what is lit is a destination.
  *
  * A folder row means "into this folder" and the location row means the root;
- * a release anywhere else (another note, the space under the tree, the
- * editor) moves nothing, as does Escape. A row is lit only if the drop would
+ * the empty space under the tree lights the location row and means the root
+ * too. A release anywhere else (another note, the editor) moves nothing, as
+ * does Escape. A row is lit only if the drop would
  * move something. A rest on a closed folder opens it, and a cancel closes it
  * again. Every outcome is read from the files.
  *
- * Reproduces the implicit root: a release that lit nothing (on a note row, or
- * under the tree) moved the note to the root.
+ * Reproduces the implicit root: a release that lit nothing (on a note row)
+ * moved the note to the root.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expandAllFolders, launchApp, sleep, waitForFile } from "./harness";
@@ -56,18 +57,39 @@ test("a drop on a lit folder or on the location row moves the file; the destinat
   const h = await launchApp(FILES);
   try {
     await expandAllFolders(h.page);
+    // The open note gives up its pill while anything is dragged (its ink
+    // kept), so the one grey in the sidebar is the destination.
+    await h.openNote("Brief");
+    const openRow = note(h.page, "Brief");
+    const look = () =>
+      openRow.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return [s.backgroundColor, s.color];
+      });
+    const atRest = await look();
+    expect(atRest[0]).toBe("rgb(236, 236, 236)");
+    await carryOnto(h.page, note(h.page, "Plan"), folder(h.page, "Home"));
+    expect(await look()).toEqual(["rgba(0, 0, 0, 0)", atRest[1]]);
+    await h.page.keyboard.press("Escape");
+    await h.page.mouse.up();
+    await sleep(300);
+    expect(await look()).toEqual(atRest);
+    // Escape ended a pointer gesture: the row pressed gains no focus ring.
+    expect(await note(h.page, "Plan").evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "none",
+    );
 
     // A note into a folder.
     await carryOnto(h.page, note(h.page, "Plan"), folder(h.page, "Home"));
     expect(await lit(h.page)).toEqual(["Home"]);
     await expect(label(h.page)).toHaveText("Plan");
-    // Neutral, stronger than hover, no ring; the row lifted stays, dimmed,
+    // The rows' own grey, no ring; the row lifted stays, dimmed,
     // and no row offers its actions.
     const paint = await folder(h.page, "Home").evaluate((el) => {
       const s = getComputedStyle(el);
       return { bg: s.backgroundColor, ring: s.boxShadow, ink: s.color };
     });
-    expect(["rgb(224, 224, 224)", "rgb(55, 55, 55)"]).toContain(paint.bg);
+    expect(["rgb(236, 236, 236)", "rgb(45, 45, 45)"]).toContain(paint.bg);
     expect(paint.ring).toBe("none");
     expect(await note(h.page, "Plan").evaluate((el) => getComputedStyle(el).opacity)).toBe("0.4");
     expect(
@@ -102,7 +124,7 @@ test("a drop on a lit folder or on the location row moves the file; the destinat
   }
 });
 
-test("a release that lit nothing moves nothing: a note row, the space under the tree, the editor, Escape", async () => {
+test("a release that lit nothing moves nothing: a note row, the editor, Escape", async () => {
   const h = await launchApp(FILES);
   try {
     await expandAllFolders(h.page);
@@ -113,7 +135,6 @@ test("a release that lit nothing moves nothing: a note row, the space under the 
 
     for (const to of [
       await centre(note(h.page, "Ideas")), // a root note: once the implicit root
-      { x: box.x + 60, y: box.y + box.height - 12 }, // under the tree: the same
       { x: editor.x + 200, y: editor.y + 200 },
     ]) {
       await carry(h.page, brief, to);
@@ -122,6 +143,18 @@ test("a release that lit nothing moves nothing: a note row, the space under the 
       await h.page.mouse.up();
       await expect(label(h.page)).toHaveCount(0);
     }
+
+    // Under the tree a root note lights nothing; a note from a folder lights
+    // the location row, and Escape there still moves nothing.
+    const space = { x: box.x + 60, y: box.y + box.height - 12 };
+    await carry(h.page, note(h.page, "Ideas"), space);
+    expect(await lit(h.page)).toEqual([]);
+    await h.page.mouse.up();
+    await carry(h.page, brief, space);
+    expect(await lit(h.page)).toEqual(["/"]);
+    await h.page.keyboard.press("Escape");
+    expect(await lit(h.page)).toEqual([]);
+    await h.page.mouse.up();
 
     // Escape on a lit destination.
     await carryOnto(h.page, brief, folder(h.page, "Home"));
@@ -137,6 +170,13 @@ test("a release that lit nothing moves nothing: a note row, the space under the 
     // The drag never opened a note, and an ordinary click still does.
     await brief.click();
     await expect(h.page.locator("[data-title]").first()).toHaveText("Brief");
+
+    // Released in the space under the tree, a note from a folder goes to the root.
+    await carry(h.page, brief, space);
+    expect(await lit(h.page)).toEqual(["/"]);
+    await h.page.mouse.up();
+    await expect.poll(() => h.vault.exists("Brief.md"), { timeout: 5000 }).toBe(true);
+    expect(h.vault.exists("Work/Brief.md")).toBe(false);
   } finally {
     await h.close();
   }

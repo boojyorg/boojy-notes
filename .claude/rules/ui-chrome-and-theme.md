@@ -8,8 +8,7 @@
   system's own surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
 - Neutral palettes; teal is the identity.
 - **Use surfaces by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
-  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.drop` a drag's
-  destination, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
+  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
 - **The accent is two tokens.** `ACCENT.primary` is the mark (fills, bars, markers);
   `ACCENT.text` is accent as readable ink; `onAccent` is for shapes only. The tag
   pill alone has its own ink (`tagText`).
@@ -184,8 +183,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **The divider is 1px; hovered or held, 2px centred**, the layout unmoved; mid-drag nothing
   else takes the pointer. `chrome-row.spec.ts`.
 - **Drag means location, not order; only a lit row is a destination** (`useSidebarDrag`; the
-  popup too): a folder, or the location row (the popup's head row), and only if the drop
-  would move something; read under the pointer each frame. A rest opens a closed folder, a
+  popup too): a folder, or the location row (the popup's head row; empty space under the
+  rows lights it), only if the drop would move something. A rest opens a closed folder, a
   cancel shuts it. `sidebar-drag.spec.ts`.
 
 ## Search is a palette, not a panel

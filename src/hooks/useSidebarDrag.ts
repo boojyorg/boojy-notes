@@ -9,6 +9,7 @@ import { TREE_ROW_GAP } from "../constants/layout";
 import type { NoteData } from "../types/notes";
 import { cssZoom, suppressNextClick } from "../utils/domHelpers";
 import { edgeScrollSpeed } from "../utils/edgeScroll";
+import { POINTER_FOCUS } from "../utils/focusRing";
 import { isPhone } from "../utils/platform";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
@@ -70,7 +71,7 @@ type RowPress = {
 
 const TARGETS = "[data-folder-path], [data-drop-root], [data-drop-scope]";
 /** Anything that is a row of its own, a destination or not. */
-const ROWS = `${TARGETS}, button, [role='treeitem']`;
+const ROWS = `${TARGETS}, [data-note-id], button, [role='treeitem']`;
 
 /**
  * Drag of a note or folder row (by the mouse, once it has moved
@@ -80,9 +81,9 @@ const ROWS = `${TARGETS}, button, [role='treeitem']`;
  * **Only what is lit is a destination.** A folder row means "into this
  * folder"; the row carrying `data-drop-root` (the sidebar's location row) or
  * `data-drop-scope` (the path popup's head row, whose value is the folder
- * shown, `""` for the root) means that folder. Everything else, a note row,
- * the space under the tree, anywhere outside, is no destination, and a
- * release there sends the label home. A row is lit only if the drop would
+ * shown, `""` for the root) means that folder, and the empty space under the
+ * last row lights that row too. Everything else, a note row, anywhere
+ * outside, is no destination, and a release there sends the label home. A row is lit only if the drop would
  * move something: never the folder being dragged or one inside it, never the
  * folder the thing is already in.
  *
@@ -207,11 +208,16 @@ export function useSidebarDrag({
 
     // Escape cancels a live drag: the label goes home and nothing moves. On
     // the document in the capture phase, so the surface the drag started in
-    // (the popup closes itself on Escape) never sees the key.
+    // (the popup closes itself on Escape) never sees the key. The key ends a
+    // pointer gesture, so the row pressed does not gain a focus ring from it.
+    const pressed = document.activeElement?.hasAttribute(POINTER_FOCUS)
+      ? document.activeElement
+      : null;
     sd.keyHandler = (ev) => {
       if (ev.key !== "Escape") return;
       ev.preventDefault();
       ev.stopPropagation();
+      pressed?.setAttribute(POINTER_FOCUS, "");
       cancelSidebarDrag();
     };
     document.addEventListener("keydown", sd.keyHandler, true);
@@ -242,6 +248,15 @@ export function useSidebarDrag({
     sd.frame = requestAnimationFrame(tick);
   };
 
+  /** Whether the pointer, over `at`, is in the list's empty space under its last row. */
+  const underRows = (at: Element | null) => {
+    const sd = sidebarDrag.current;
+    if (!at || !sd.scrollEl?.contains(at) || at.closest(ROWS)) return false;
+    const rows = sd.scrollEl.querySelectorAll(ROWS);
+    const last = rows[rows.length - 1];
+    return !!last && sd.y > last.getBoundingClientRect().bottom;
+  };
+
   /** What a release at the pointer would move into, or null. */
   const targetAtPointer = (): DropTarget | null => {
     const sd = sidebarDrag.current;
@@ -253,7 +268,13 @@ export function useSidebarDrag({
     const at = under(sd.y);
     // The gap under a row is that row's: a pointer crossing from one folder
     // to the next must not pass through "nowhere" on the way.
-    const el = (at?.closest(ROWS) ? at : under(sd.y - TREE_ROW_GAP))?.closest<HTMLElement>(TARGETS);
+    const row = at?.closest(ROWS) ? at : under(sd.y - TREE_ROW_GAP);
+    const el =
+      row?.closest<HTMLElement>(TARGETS) ??
+      // The space under the last row is the folder shown, and lights its row.
+      (underRows(row)
+        ? zone.querySelector<HTMLElement>("[data-drop-root], [data-drop-scope]")
+        : null);
     if (!el || !zone.contains(el)) return null;
     const folder = el.dataset.folderPath ?? el.dataset.dropScope ?? "";
     const dest = folder || null;

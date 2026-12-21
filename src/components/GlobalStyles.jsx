@@ -337,15 +337,18 @@ export default function GlobalStyles() {
         :where(html:not(.is-phone)) [role="tree"] .sidebar-row.is-new {
           animation: row-new-out ${NEW_ROW_MS}ms linear forwards;
         }
-        /* A drag of a row (useSidebarDrag). Only the destination is lit:
-           a step stronger than hover and selection, neutral, in primary ink,
-           with no ring and no fade in or out while the pointer travels. Rows
-           the pointer merely crosses show no hover, and no row offers its
-           actions, so a lit row always means "it would go here". */
+        /* A drag of a row (useSidebarDrag). Only the destination is lit, in
+           the rows' own grey and primary ink, with no ring and no fade in or
+           out while the pointer travels. Nothing else is filled meanwhile:
+           rows the pointer crosses show no hover, the open note and a
+           selection give up their pill (keeping their ink), and no row
+           offers its actions, so a filled row always means "it would go
+           here". */
         [data-drop-target], [data-drop-target] * { color: ${theme.TEXT.primary} !important; }
-        [data-drop-target]:not(.sidebar-section-header) { background-color: ${theme.BG.drop} !important; }
-        body.row-dragging .sidebar-row:hover:not(.is-open, .is-held, [data-drop-target]) {
-          background-color: transparent;
+        [data-drop-target]:not(.sidebar-section-header) { background-color: ${theme.BG.hover} !important; }
+        body.row-dragging .sidebar-row:not([data-drop-target]),
+        body.row-dragging [data-drag-scroller] [role="treeitem"]:not([data-drop-target]) {
+          background-color: transparent !important;
         }
         body.row-dragging .sidebar-row.lift-ink:hover:not([data-drop-target]) {
           color: ${theme.TEXT.secondary};
@@ -364,11 +367,11 @@ export default function GlobalStyles() {
           inset: 0 2px 0 ${ROW_INSET}px;
           z-index: -1;
           border-radius: ${ACTION_RADIUS}px;
-          background-color: ${theme.BG.drop};
+          background-color: ${theme.BG.hover};
         }
         /* Dropped: the destination lets its fill go, to whatever it wears
            next (the hover the pointer is still giving it, or nothing). */
-        @keyframes drop-settle { from { background-color: ${theme.BG.drop}; } }
+        @keyframes drop-settle { from { background-color: ${theme.BG.hover}; } }
         @keyframes drop-settle-out { to { background-color: transparent; } }
         [data-drop-settle]:not(.sidebar-section-header) { animation: drop-settle ${DROP_SETTLE_MS}ms ease-out !important; }
         .sidebar-section-header[data-drop-settle]::before { animation: drop-settle-out ${DROP_SETTLE_MS}ms ease-out forwards; }
@@ -424,7 +427,7 @@ export default function GlobalStyles() {
           display: flex;
           align-items: center;
           justify-content: center;
-          background: ${theme.BG.drop};
+          background: ${theme.BG.hover};
           font-size: 11px;
           font-weight: 600;
         }
