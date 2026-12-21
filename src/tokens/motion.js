@@ -61,6 +61,14 @@ export const MOTION_EXIT_MS = 95;
  */
 export const MOTION_SETTLE_MS = 190;
 
+/**
+ * How long a drop's destination takes to let its fill go, once the thing is
+ * in: the one beat that says where it went, in place of a message. Longer
+ * than the small clock's arrivals because it is a colour settling, not a
+ * thing travelling.
+ */
+export const DROP_SETTLE_MS = 320;
+
 /** Arriving decelerates into place; it is the panel's own curve. */
 export const EASE_ENTER = PANEL_EASE;
 /** Leaving accelerates away. */

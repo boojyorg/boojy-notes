@@ -1,338 +1,461 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { DAY, NIGHT } from "../../src/constants/themes";
-
-// The theme the hook sees, switchable between renders.
-let theme = DAY;
-vi.mock("../../src/hooks/useTheme", () => ({ useTheme: () => ({ theme }) }));
-vi.mock("../../src/utils/domHelpers", async (importOriginal) => ({
-  ...(await importOriginal()),
-  runAutoScroll: () => {},
-}));
 
 import { useSidebarDrag } from "../../src/hooks/useSidebarDrag";
 
-const rgb = (hex) => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+// jsdom lays nothing out, so the tests say where each element is, and
+// `elementFromPoint` (which the drag reads its destination from) answers from
+// that: the element placed last that holds the point, as if drawn on top.
+let placed = [];
+const place = (el, top, height = 28, left = 0, width = 240) => {
+  const rect = { top, bottom: top + height, height, left, right: left + width, width };
+  el.getBoundingClientRect = () => rect;
+  placed = placed.filter(([p]) => p !== el);
+  placed.push([el, rect]);
+  return el;
+};
+const under = (x, y) =>
+  placed.findLast(
+    ([el, r]) => el.isConnected && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+  )?.[0] ?? null;
+
+const row = (attrs, top, parent) => {
+  const el = document.createElement("div");
+  Object.assign(el.dataset, attrs);
+  parent.append(el);
+  return place(el, top);
 };
 
-const rectAt = (top, height = 28) => ({
-  top,
-  bottom: top + height,
-  height,
-  left: 0,
-  right: 240,
-  width: 240,
+let moveNotes;
+let moveFolder;
+let setFolderOpen;
+let notes;
+
+const mountWith = (scroller, extra = {}) =>
+  renderHook(() =>
+    useSidebarDrag({
+      noteDataRef: { current: notes },
+      moveNotes,
+      moveFolder,
+      setFolderOpen,
+      sidebarScrollRef: { current: scroller },
+      selectedNotesRef: { current: new Set() },
+      clearSelectionRef: { current: null },
+      ...extra,
+    }),
+  );
+
+const pressOn = (result, target, y, pointerType = "mouse") =>
+  act(() =>
+    result.current.handleSidebarPointerDown({
+      button: 0,
+      target,
+      clientX: 20,
+      clientY: y,
+      pointerType,
+      preventDefault: () => {},
+    }),
+  );
+const moveTo = (y, x = 20) =>
+  act(() => {
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
+  });
+const release = () =>
+  act(() => {
+    window.dispatchEvent(new MouseEvent("pointerup"));
+  });
+const lit = () => document.querySelector("[data-drop-target]");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  placed = [];
+  document.elementFromPoint = under;
+  moveNotes = vi.fn();
+  moveFolder = vi.fn();
+  setFolderOpen = vi.fn();
 });
 
-let moveNotes;
+afterEach(() => {
+  vi.useRealTimers();
+  delete document.elementFromPoint;
+  document.body.innerHTML = "";
+  document.body.className = "";
+});
 
-describe("useSidebarDrag: drop feedback reads the live theme", () => {
+describe("useSidebarDrag in the sidebar", () => {
+  let zone;
+  let rootRow;
   let scroller;
-  let folderRow;
-  let noteRow;
+  let work;
+  let archive;
+  let plan;
+  let inWork;
 
   beforeEach(() => {
-    vi.useFakeTimers();
-    theme = DAY;
-    moveNotes = vi.fn();
+    notes = {
+      n1: { id: "n1", title: "Plan", folder: null },
+      n2: { id: "n2", title: "Brief", folder: "Work" },
+      n3: { id: "n3", title: "Ideas", folder: null },
+    };
+    zone = document.createElement("div");
+    zone.dataset.dropZone = "";
+    document.body.append(zone);
+    place(zone, 0, 430);
+    rootRow = row({ dropRoot: "true" }, 0, zone);
     scroller = document.createElement("div");
     scroller.setAttribute("role", "tree");
-    scroller.getBoundingClientRect = () => rectAt(0, 400);
-    folderRow = document.createElement("div");
-    folderRow.dataset.folderPath = "Work";
-    folderRow.getBoundingClientRect = () => rectAt(10);
-    noteRow = document.createElement("div");
-    noteRow.dataset.noteId = "n1";
-    noteRow.getBoundingClientRect = () => rectAt(50);
-    scroller.append(folderRow, noteRow);
-    document.body.appendChild(scroller);
+    zone.append(scroller);
+    place(scroller, 30, 400);
+    work = row({ folderPath: "Work" }, 40, scroller);
+    work.setAttribute("aria-expanded", "true");
+    inWork = row({ noteId: "n2" }, 70, scroller);
+    archive = row({ folderPath: "Work/Archive" }, 100, scroller);
+    archive.setAttribute("aria-expanded", "false");
+    plan = row({ noteId: "n1" }, 130, scroller);
+    row({ noteId: "n3" }, 160, scroller);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    document.body.innerHTML = "";
-  });
+  const lift = (result, el = plan, y = 140) => {
+    pressOn(result, el, y);
+    moveTo(y + 10);
+  };
 
-  function mount() {
-    return renderHook(() =>
-      useSidebarDrag({
-        noteDataRef: { current: { n1: { id: "n1", title: "Plan", folder: "" } } },
-        moveNotes,
-        sidebarScrollRef: { current: scroller },
-        selectedNotesRef: { current: new Set() },
-        clearSelectionRef: { current: null },
-        moveFolder: vi.fn(),
-      }),
-    );
-  }
-
-  it("paints the folder target in the theme on screen, not the one the handler was made under", () => {
-    const { result, rerender } = mount();
-    // The handler a row holds can come from an earlier render (a memoised row,
-    // a listener registered once); the paint must not inherit that render's theme.
-    const pointerDown = result.current.handleSidebarPointerDown;
-
-    theme = NIGHT;
-    rerender();
-
-    act(() => {
-      pointerDown({ button: 0, target: noteRow, clientX: 20, clientY: 60, pointerType: "mouse" });
-    });
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 20 }));
-    });
-
-    expect(result.current.sidebarDrag.current.active).toBe(true);
-    expect(folderRow.style.background).toBe(rgb(NIGHT.BG.hover));
-    expect(folderRow.style.boxShadow.toLowerCase()).toContain(NIGHT.TEXT.muted.toLowerCase());
-    expect(folderRow.style.background).not.toBe(rgb(DAY.BG.hover));
-
-    act(() => result.current.cancelSidebarDrag());
-  });
-
-  // Finder's, Notion's and Obsidian's rule (2026-09-24): a mouse press lifts
-  // the row once it has moved, with no hold; before, moving first cancelled it.
+  // Finder's, Notion's and Obsidian's rule: a mouse press lifts the row once
+  // it has moved, with no hold.
   it("a mouse press lifts the row as soon as it has moved 5px, with no hold", () => {
-    const { result } = mount();
-    const down = { button: 0, target: noteRow, clientX: 20, clientY: 60, pointerType: "mouse" };
-    act(() => result.current.handleSidebarPointerDown(down));
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 23, clientY: 63 }));
-    });
-    // Within the threshold: still a click.
+    const { result } = mountWith(scroller);
+    pressOn(result, plan, 140);
+    moveTo(143);
     expect(result.current.sidebarDrag.current.active).toBe(false);
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 20 }));
-    });
+    moveTo(50);
     expect(result.current.sidebarDrag.current.active).toBe(true);
-    // The pill follows at once, on the move that lifted it.
-    expect(folderRow.style.background).toBe(rgb(DAY.BG.hover));
+    // The destination is read on the move that lifted it.
+    expect(lit()).toBe(work);
     act(() => result.current.cancelSidebarDrag());
   });
 
   it("a mouse press held still never lifts, and its release is an ordinary click", () => {
-    const { result } = mount();
-    act(() =>
-      result.current.handleSidebarPointerDown({
-        button: 0,
-        target: noteRow,
-        clientX: 20,
-        clientY: 60,
-        pointerType: "mouse",
-      }),
-    );
+    const { result } = mountWith(scroller);
+    pressOn(result, plan, 140);
     act(() => vi.advanceTimersByTime(2000));
     expect(result.current.sidebarDrag.current.active).toBe(false);
-    act(() => window.dispatchEvent(new MouseEvent("pointerup")));
+    release();
     expect(moveNotes).not.toHaveBeenCalled();
   });
 
   it("touch keeps the hold: moving first is a scroll, holding then moving drags", () => {
-    const { result } = mount();
-    const down = {
-      button: 0,
-      target: noteRow,
-      clientX: 20,
-      clientY: 60,
-      pointerType: "touch",
-      preventDefault: () => {},
-    };
-    act(() => result.current.handleSidebarPointerDown(down));
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 90 }));
-    });
+    const { result } = mountWith(scroller);
+    pressOn(result, plan, 140, "touch");
+    moveTo(170);
     act(() => vi.advanceTimersByTime(400));
     expect(result.current.sidebarDrag.current.active).toBe(false);
 
-    act(() => result.current.handleSidebarPointerDown(down));
+    pressOn(result, plan, 140, "touch");
     act(() => vi.advanceTimersByTime(400));
     expect(result.current.sidebarDrag.current.active).toBe(true);
     act(() => result.current.cancelSidebarDrag());
   });
 
-  it("puts back what the row held once the pointer leaves it, never an empty background", () => {
-    // A folder row is a <button> whose rest background is set inline; clearing
-    // it to "" dropped it onto the UA's buttonface (#EFEFEF), so after the first
-    // drag every folder lit up white in Dark.
-    folderRow.style.background = "none";
-    theme = NIGHT;
-    const { result } = mount();
-
-    act(() => {
-      result.current.handleSidebarPointerDown({
-        button: 0,
-        target: noteRow,
-        clientX: 20,
-        clientY: 60,
-        pointerType: "mouse",
-      });
-    });
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 20 }));
-    });
-    expect(folderRow.style.background).toBe(rgb(NIGHT.BG.hover));
-
-    // Off the folder onto the empty space below the rows: the row is put back.
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 300 }));
-    });
-    expect(folderRow.style.background).toBe("none");
-    expect(folderRow.style.boxShadow).toBe("");
-
-    // And after the drag ends, the same.
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 20 }));
-    });
+  it("the label travels below and to the right of the pointer, measured inside the UI scale", () => {
+    document.body.currentCSSZoom = 1.25;
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(200, 100);
+    const label = document.querySelector(".sidebar-drag-label");
+    expect(label.textContent).toBe("Plan");
+    // (100 + 14) / 1.25, (200 + 12) / 1.25
+    expect(label.style.transform).toBe("translate(91.2px, 169.6px)");
     act(() => result.current.cancelSidebarDrag());
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(folderRow.style.background).toBe("none");
-  });
-});
-
-describe("useSidebarDrag: a row inside a `data-drag-scroller` drags within it (the path's popup)", () => {
-  let sidebar;
-  let popup;
-  let popupFolder;
-  let popupNote;
-  let moveFolder;
-
-  const press = (result, target) => {
-    act(() => {
-      result.current.handleSidebarPointerDown({
-        button: 0,
-        target,
-        clientX: 20,
-        clientY: 60,
-        pointerType: "mouse",
-      });
-    });
-    // A mouse press lifts once it has travelled (DRAG_THRESHOLD), no hold.
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 70 }));
-    });
-  };
-  const moveTo = (y) => {
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: y }));
-    });
-  };
-  const release = () => {
-    act(() => {
-      window.dispatchEvent(new MouseEvent("pointerup"));
-    });
-  };
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    theme = DAY;
-    moveNotes = vi.fn();
-    moveFolder = vi.fn();
-    sidebar = document.createElement("div");
-    sidebar.getBoundingClientRect = () => rectAt(0, 400);
-    const sidebarFolder = document.createElement("div");
-    sidebarFolder.dataset.folderPath = "Elsewhere";
-    sidebarFolder.getBoundingClientRect = () => rectAt(10);
-    const root = document.createElement("div");
-    root.dataset.dropRoot = "true";
-    root.getBoundingClientRect = () => rectAt(0, 10);
-    sidebar.append(root, sidebarFolder);
-    popup = document.createElement("div");
-    popup.dataset.dragScroller = "folders";
-    popup.setAttribute("role", "tree");
-    popup.getBoundingClientRect = () => rectAt(500, 200);
-    const head = document.createElement("div");
-    head.dataset.dropScope = "";
-    head.getBoundingClientRect = () => rectAt(500);
-    popup.append(head);
-    popupFolder = document.createElement("div");
-    popupFolder.dataset.folderPath = "Work";
-    popupFolder.getBoundingClientRect = () => rectAt(510);
-    popupNote = document.createElement("div");
-    popupNote.dataset.noteId = "n1";
-    popupNote.getBoundingClientRect = () => rectAt(550);
-    popup.append(popupFolder, popupNote);
-    document.body.append(sidebar, popup);
+    delete document.body.currentCSSZoom;
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    document.body.innerHTML = "";
-  });
-
-  function mount() {
-    return renderHook(() =>
-      useSidebarDrag({
-        noteDataRef: { current: { n1: { id: "n1", title: "Plan", folder: null } } },
-        moveNotes,
-        sidebarScrollRef: { current: sidebar },
-        selectedNotesRef: { current: new Set() },
-        clearSelectionRef: { current: null },
-        moveFolder,
-      }),
-    );
-  }
-
-  it("targets the popup's folder rows, and asks the move to reveal where it landed", () => {
-    const { result } = mount();
-    press(result, popupNote);
-    expect(result.current.sidebarDrag.current.active).toBe(true);
-    moveTo(520);
-    expect(popupFolder.style.background).toBe(rgb(DAY.BG.hover));
+  it("a drop on a folder row moves the note into it, with no reveal: the eye is already there", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(50);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: true });
+    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: false });
     expect(result.current.sidebarDrag.current.active).toBe(false);
+    expect(document.body.classList.contains("row-dragging")).toBe(false);
   });
 
-  it("the head row is the scope: a drop on it moves up into that folder, the root here", () => {
-    const { result } = mount();
-    press(result, popupNote);
-    moveTo(505);
-    expect(result.current.sidebarDrag.current.dropTarget?.type).toBe("root");
+  it("a drop on the location row moves it to the root", () => {
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    moveTo(10);
+    expect(lit()).toBe(rootRow);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], null, { reveal: true });
+    expect(moveNotes).toHaveBeenCalledWith(["n2"], null, { reveal: false });
   });
 
-  it("has no implicit root there: a release between rows, or on a note row, moves nothing", () => {
-    const { result } = mount();
-    press(result, popupNote);
-    // The sidebar's own root row is under y=5, but the drag lives in the popup.
-    moveTo(5);
-    expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
-    moveTo(560); // the note row
-    expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
-    moveTo(690); // the empty space at the popup's foot
-    expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
+  // The implicit root is gone: a release that lit nothing moved the note to
+  // the root from anywhere in the list.
+  it("the empty space under the last row lights the location row, and a drop there is the root", () => {
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    moveTo(300);
+    expect(lit()).toBe(rootRow);
+    release();
+    expect(moveNotes).toHaveBeenCalledWith(["n2"], null, { reveal: false });
+  });
+
+  it("the empty space lights nothing for a note the root already holds", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(300);
+    expect(lit()).toBeNull();
     release();
     expect(moveNotes).not.toHaveBeenCalled();
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(document.body.classList.contains("block-dragging")).toBe(false);
   });
 
-  it("a folder dragged there goes into the folder row it is dropped on, never itself", () => {
-    const { result } = mount();
-    const own = document.createElement("div");
-    own.dataset.folderPath = "Work/Archive";
-    own.getBoundingClientRect = () => rectAt(600);
-    popup.append(own);
-    press(result, own);
-    moveTo(610); // its own row: no target
-    expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
-    moveTo(520);
+  it("only a lit row is a destination: a note row and outside both cancel", () => {
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    for (const [x, y] of [
+      [20, 170], // another note's row
+      [600, 50], // outside the sidebar, level with a folder
+      [20, 900], // below the window
+    ]) {
+      moveTo(y, x);
+      expect(lit()).toBeNull();
+      expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
+    }
     release();
-    expect(moveFolder).toHaveBeenCalledWith("Work/Archive", "Work", { reveal: true });
+    expect(moveNotes).not.toHaveBeenCalled();
+    act(() => vi.runAllTimers());
+    expect(document.body.classList.contains("block-dragging")).toBe(false);
+    expect(document.querySelector(".sidebar-drag-label")).toBeNull();
+  });
+
+  it("a row is lit only if the drop would move something: never the folder the note is in", () => {
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    moveTo(50); // Work, where it lives
+    expect(lit()).toBeNull();
+    moveTo(110);
+    expect(lit()).toBe(archive);
+    act(() => result.current.cancelSidebarDrag());
+
+    lift(result); // a root note over the location row
+    moveTo(10);
+    expect(lit()).toBeNull();
+    release();
+    expect(moveNotes).not.toHaveBeenCalled();
+  });
+
+  it("a folder never goes into itself, its own subtree or the folder it is already in", () => {
+    const deep = row({ folderPath: "Work/Archive/2024" }, 190, scroller);
+    const { result } = mountWith(scroller);
+    lift(result, archive, 110);
+    moveTo(112); // itself
+    expect(lit()).toBeNull();
+    moveTo(200); // inside itself
+    expect(lit()).toBeNull();
+    moveTo(50); // its parent
+    expect(lit()).toBeNull();
+    release();
+    expect(moveFolder).not.toHaveBeenCalled();
+
+    lift(result, deep, 200);
+    moveTo(50);
+    expect(lit()).toBe(work);
+    release();
+    expect(moveFolder).toHaveBeenCalledWith("Work/Archive/2024", "Work", { reveal: false });
+
+    lift(result, archive, 110);
+    moveTo(10);
+    release();
+    expect(moveFolder).toHaveBeenLastCalledWith("Work/Archive", null, { reveal: false });
+  });
+
+  it("the gap under a folder row is that row's, but a note row's first pixels are its own", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(129); // between Work/Archive (100–128) and the note under it
+    expect(lit()).toBe(archive);
+    inWork.setAttribute("role", "treeitem");
+    moveTo(70); // the top edge of the note row under Work
+    expect(lit()).toBeNull();
+    act(() => result.current.cancelSidebarDrag());
+  });
+
+  it("a row hidden behind another is no destination", () => {
+    // A folder row scrolled under the location row: the pointer is on the
+    // location row, whatever lies beneath.
+    place(work, 0);
+    place(rootRow, 0);
+    const { result } = mountWith(scroller);
+    lift(result, inWork, 80);
+    moveTo(10);
+    expect(lit()).toBe(rootRow);
+    act(() => result.current.cancelSidebarDrag());
+  });
+
+  it("what was lifted stays in place, marked, until the label is home again", () => {
+    // The suite runs with reduced motion on (tests/setup.js); this is the flight.
+    const reduced = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query });
+    const { result } = mountWith(scroller);
+    lift(result);
+    expect(plan.hasAttribute("data-drag-origin")).toBe(true);
+    expect(inWork.hasAttribute("data-drag-origin")).toBe(false);
+    act(() => result.current.cancelSidebarDrag());
+    window.matchMedia = reduced;
+    // In flight: the label heads for the row it came from.
+    const label = document.querySelector(".sidebar-drag-label");
+    expect(label.classList.contains("is-home")).toBe(true);
+    expect(label.style.transform).toBe("translate(0px, 130px)");
+    expect(plan.hasAttribute("data-drag-origin")).toBe(true);
+    act(() => vi.runAllTimers());
+    expect(plan.hasAttribute("data-drag-origin")).toBe(false);
+    expect(document.querySelector(".sidebar-drag-label")).toBeNull();
+  });
+
+  it("with reduced motion a cancel lands at once", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    act(() => result.current.cancelSidebarDrag());
+    expect(document.querySelector(".sidebar-drag-label")).toBeNull();
+    expect(plan.hasAttribute("data-drag-origin")).toBe(false);
+  });
+
+  it("a selection drags as one, with its count, when the row pressed is part of it", () => {
+    const clear = vi.fn();
+    const { result } = mountWith(scroller, {
+      selectedNotesRef: { current: new Set(["n1", "n3"]) },
+      clearSelectionRef: { current: clear },
+    });
+    lift(result);
+    expect(document.querySelector(".sidebar-drag-count").textContent).toBe("2");
+    expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
+    moveTo(50);
+    release();
+    expect(moveNotes).toHaveBeenCalledWith(["n1", "n3"], "Work", { reveal: false });
+    expect(clear).not.toHaveBeenCalled();
+    act(() => vi.runAllTimers());
+
+    // A row outside the selection drags alone and drops the selection.
+    lift(result, inWork, 80);
+    expect(document.querySelector(".sidebar-drag-count")).toBeNull();
+    expect(clear).toHaveBeenCalled();
+    act(() => result.current.cancelSidebarDrag());
+  });
+
+  it("the destination settles after a drop, then is left as it was", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(50);
+    release();
+    expect(work.hasAttribute("data-drop-target")).toBe(false);
+    expect(work.hasAttribute("data-drop-settle")).toBe(true);
+    act(() => vi.runAllTimers());
+    expect(work.hasAttribute("data-drop-settle")).toBe(false);
+    expect(document.querySelector(".sidebar-drag-label")).toBeNull();
+  });
+
+  describe("a rest on a closed folder", () => {
+    it("opens it after a beat; folders passed over stay shut", () => {
+      const { result } = mountWith(scroller);
+      lift(result);
+      moveTo(110);
+      act(() => vi.advanceTimersByTime(400));
+      moveTo(170); // away before the beat
+      act(() => vi.advanceTimersByTime(400));
+      expect(setFolderOpen).not.toHaveBeenCalled();
+      moveTo(110);
+      act(() => vi.advanceTimersByTime(549));
+      expect(setFolderOpen).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(setFolderOpen).toHaveBeenCalledWith("Work/Archive", true);
+      act(() => result.current.cancelSidebarDrag());
+    });
+
+    it("an immediate drop leaves it closed", () => {
+      const { result } = mountWith(scroller);
+      lift(result);
+      moveTo(110);
+      release();
+      act(() => vi.runAllTimers());
+      expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work/Archive", { reveal: false });
+      expect(setFolderOpen).not.toHaveBeenCalled();
+    });
+
+    it("a cancel closes what the drag opened", () => {
+      const { result } = mountWith(scroller);
+      lift(result);
+      moveTo(110);
+      act(() => vi.advanceTimersByTime(550));
+      moveTo(300);
+      release();
+      expect(setFolderOpen.mock.calls).toEqual([
+        ["Work/Archive", true],
+        ["Work/Archive", false],
+      ]);
+      expect(moveNotes).not.toHaveBeenCalled();
+    });
+
+    it("a drop inside it leaves it open; a drop elsewhere closes it", () => {
+      const { result } = mountWith(scroller);
+      lift(result);
+      moveTo(110);
+      act(() => vi.advanceTimersByTime(550));
+      archive.setAttribute("aria-expanded", "true");
+      const deep = row({ folderPath: "Work/Archive/2024" }, 190, scroller);
+      moveTo(200);
+      release();
+      expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work/Archive/2024", { reveal: false });
+      expect(setFolderOpen.mock.calls).toEqual([["Work/Archive", true]]);
+      deep.remove();
+
+      archive.setAttribute("aria-expanded", "false");
+      setFolderOpen.mockClear();
+      lift(result, row({ noteId: "n3" }, 160, scroller), 170);
+      moveTo(110);
+      act(() => vi.advanceTimersByTime(550));
+      moveTo(50);
+      release();
+      expect(moveNotes).toHaveBeenLastCalledWith(["n3"], "Work", { reveal: false });
+      expect(setFolderOpen.mock.calls).toEqual([
+        ["Work/Archive", true],
+        ["Work/Archive", false],
+      ]);
+    });
+
+    it("an open folder is left alone", () => {
+      const { result } = mountWith(scroller);
+      lift(result);
+      moveTo(50);
+      act(() => vi.advanceTimersByTime(2000));
+      expect(setFolderOpen).not.toHaveBeenCalled();
+      act(() => result.current.cancelSidebarDrag());
+    });
+  });
+
+  it("near the list's edge it scrolls, and reads the destination again under a still pointer", () => {
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(425); // 5px inside the bottom edge, over nothing
+    expect(lit()).toBeNull();
+    scroller.scrollTop = 0;
+    // The list scrolls a folder row under the pointer.
+    place(archive, 415);
+    act(() => vi.advanceTimersToNextFrame());
+    act(() => vi.advanceTimersToNextFrame());
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    expect(lit()).toBe(archive);
+    // Off to the side, level with the edge: the list holds still.
+    moveTo(425, 600);
+    const at = scroller.scrollTop;
+    act(() => vi.advanceTimersToNextFrame());
+    expect(scroller.scrollTop).toBe(at);
+    act(() => result.current.cancelSidebarDrag());
   });
 
   it("Escape cancels a live drag before the surface it started in sees the key", () => {
-    const { result } = mount();
-    press(result, popupNote);
-    moveTo(520);
+    const { result } = mountWith(scroller);
+    lift(result);
+    moveTo(50);
     const seen = vi.fn();
     document.addEventListener("keydown", seen);
     act(() => {
@@ -342,21 +465,77 @@ describe("useSidebarDrag: a row inside a `data-drag-scroller` drags within it (t
     });
     expect(seen).not.toHaveBeenCalled();
     expect(result.current.sidebarDrag.current.active).toBe(false);
-    expect(popupFolder.style.background).toBe("");
+    expect(lit()).toBeNull();
     release();
     expect(moveNotes).not.toHaveBeenCalled();
     document.removeEventListener("keydown", seen);
   });
+});
 
-  it("a drop in the sidebar itself does not ask for a reveal", () => {
-    const sidebarNote = document.createElement("div");
-    sidebarNote.dataset.noteId = "n1";
-    sidebarNote.getBoundingClientRect = () => rectAt(50);
-    sidebar.append(sidebarNote);
-    const { result } = mount();
-    press(result, sidebarNote);
-    moveTo(15);
+describe("useSidebarDrag: a row inside a `data-drag-scroller` drags within it (the path's popup)", () => {
+  let sidebar;
+  let popup;
+  let head;
+  let popupFolder;
+  let popupNote;
+
+  beforeEach(() => {
+    notes = { n1: { id: "n1", title: "Plan", folder: "Work/Archive" } };
+    sidebar = document.createElement("div");
+    document.body.append(sidebar);
+    place(sidebar, 0, 400);
+    row({ dropRoot: "true" }, 0, sidebar);
+    row({ folderPath: "Elsewhere" }, 30, sidebar);
+    popup = document.createElement("div");
+    popup.dataset.dragScroller = "";
+    popup.setAttribute("role", "tree");
+    document.body.append(popup);
+    place(popup, 500, 200);
+    head = row({ dropScope: "" }, 500, popup);
+    popupFolder = row({ folderPath: "Work" }, 530, popup);
+    popupFolder.setAttribute("aria-expanded", "false");
+    popupNote = row({ noteId: "n1" }, 560, popup);
+  });
+
+  const lift = (result, el = popupNote, y = 570) => {
+    pressOn(result, el, y);
+    moveTo(y + 10);
+  };
+
+  it("targets the popup's folder rows, and asks the move to reveal where it landed", () => {
+    const { result } = mountWith(sidebar);
+    lift(result);
+    moveTo(540);
+    expect(lit()).toBe(popupFolder);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Elsewhere", { reveal: false });
+    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: true });
+  });
+
+  it("the head row is the scope: a drop on it moves up into that folder, the root here", () => {
+    const { result } = mountWith(sidebar);
+    lift(result);
+    moveTo(510);
+    expect(lit()).toBe(head);
+    release();
+    expect(moveNotes).toHaveBeenCalledWith(["n1"], null, { reveal: true });
+
+    head.dataset.dropScope = "Work";
+    lift(result);
+    moveTo(510);
+    release();
+    expect(moveNotes).toHaveBeenLastCalledWith(["n1"], "Work", { reveal: true });
+  });
+
+  it("looks for destinations in the popup alone, and opens no folder by resting", () => {
+    const { result } = mountWith(sidebar);
+    lift(result);
+    moveTo(40); // the sidebar's folder row
+    expect(lit()).toBeNull();
+    moveTo(10); // the sidebar's location row
+    expect(lit()).toBeNull();
+    moveTo(540);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(setFolderOpen).not.toHaveBeenCalled();
+    act(() => result.current.cancelSidebarDrag());
   });
 });

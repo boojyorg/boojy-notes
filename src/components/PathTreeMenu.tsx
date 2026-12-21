@@ -325,6 +325,8 @@ export default function PathTreeMenu({
   const dialogName = pick ? pick.label : `Contents of ${scopeName}`;
 
   const highlightRow = (key: string) => {
+    // A drag lights only where it would land (useSidebarDrag).
+    if (document.body.classList.contains("row-dragging")) return;
     setKeyed(false);
     if (active?.key !== key) setActiveIndex(rows.findIndex((r) => r.key === key));
   };
@@ -572,10 +574,10 @@ export default function PathTreeMenu({
           aria-activedescendant={active ? rowId(active) : undefined}
           tabIndex={-1}
           // The browser's rows drag with the sidebar's own drag; the
-          // tree is the scroller the drag auto-scrolls, and "folders" says its
-          // folder rows are the only targets (no root here).
+          // tree is the scroller the drag auto-scrolls and looks for its
+          // destinations in.
           {...(!pick && onRowPointerDown
-            ? { onPointerDown: onRowPointerDown, "data-drag-scroller": "folders" }
+            ? { onPointerDown: onRowPointerDown, "data-drag-scroller": "" }
             : {})}
           style={{
             outline: "none",

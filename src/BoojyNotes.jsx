@@ -934,6 +934,8 @@ export default function BoojyNotes() {
     selectedNotesRef: multiSelectRef,
     clearSelectionRef: clearSelectionRef,
     moveFolder: (path, parent, opts) => moveRef.current?.moveFolderTo(path, parent, opts),
+    setFolderOpen: (path, open) =>
+      setExpanded((prev) => (!!prev[path] === open ? prev : { ...prev, [path]: open })),
   });
   const editorHandlers = useEditorHandlers({
     noteDataRef,

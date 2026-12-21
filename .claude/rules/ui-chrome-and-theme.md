@@ -8,8 +8,7 @@
   system's own surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
 - Neutral palettes; teal is the identity.
 - **Use surfaces by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
-  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider`
-  borders. Text is `primary` / `secondary` / `muted`.
+  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
 - **The accent is two tokens.** `ACCENT.primary` is the mark (fills, bars, markers);
   `ACCENT.text` is accent as readable ink; `onAccent` is for shapes only. The tag
   pill alone has its own ink (`tagText`).
@@ -141,8 +140,6 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   (`crumbScope`); `…` shows the root. A root note's path carries a folder glyph to
   click, never hover.
 - Tree keys on a document listener; **a press outside closes and is not swallowed** (no backdrop).
-- **Rows drag with the sidebar's drag** (`useSidebarDrag`); the head row (`data-drop-scope`) is
-  the drop "up into this folder". Only folder rows and the head row are targets.
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
   folder ticked. Choosing (row body) and expanding (chevron) are separate. A folder being moved
   and its subtree are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
@@ -154,8 +151,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 - Three rows then the tree: the window row (wordmark, Search, toggle), the `New note` pill (the
   one labelled action), the vault row (New folder, Sort,
-  on hover; never more than three glyphs). **Only the tree scrolls**; the rows above it share its
-  drop zone (`data-drop-zone`).
+  on hover; never more than three glyphs). **Only the tree scrolls**; the rows above share its `data-drop-zone`.
 - **The row shows the storage location's name** (its folder's, or a label; code: vault). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
@@ -186,8 +182,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   never opened.
 - **The divider is 1px; hovered or held, 2px centred**, the layout unmoved; mid-drag nothing
   else takes the pointer. `chrome-row.spec.ts`.
-- **Drag means location, not order**: the file or directory moves. A drag starts past
-  `DRAG_THRESHOLD`, no hold. A drop on the editor opens nothing.
+- **Drag means location, not order; only a lit row is a destination** (`useSidebarDrag`; the
+  popup too): a folder, or the location row (the popup's head row; empty space under the
+  rows lights it), only if the drop would move something. A rest opens a closed folder, a
+  cancel shuts it. `sidebar-drag.spec.ts`.
 
 ## Search is a palette, not a panel
 
