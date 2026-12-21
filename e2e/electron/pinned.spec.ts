@@ -59,7 +59,8 @@ test("a pin is kept in the vault by path, follows its note through a rename, a m
     );
     // The menu says which it would do, and nothing else in the vault changed.
     await row(h.page, "Brief").click({ button: "right" });
-    await expect(h.page.getByRole("menuitem").first()).toHaveText("Unpin");
+    // (Within the menu: on Windows and Linux the window strip has menu items too.)
+    await expect(h.page.getByRole("menu").getByRole("menuitem").first()).toHaveText("Unpin");
     await h.page.keyboard.press("Escape");
     expect(mdFiles(h.vault)).toEqual(notes);
 
