@@ -13,6 +13,8 @@ import { loadFromStorage } from "../utils/storage";
  *   2. the top-level `activeNote` field (what current builds write);
  *   3. the legacy full-storage blob's activeNote (web), if the note exists.
  * Hidden tabs are deliberately dropped — they have no home in this model.
+ * Leave this read path in place: storage written by those versions is still
+ * out there.
  * The ghost-note guard in BoojyNotes still nulls an id that turns out not to
  * exist once notes finish loading.
  */

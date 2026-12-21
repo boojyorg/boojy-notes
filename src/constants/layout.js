@@ -211,6 +211,8 @@ export const PHONE_COLUMN_HEAD_GAP = 23;
  * that takes, so the list moves less than New note does.
  */
 export const NOTES_ROW_GAP = 5;
+/** The air between the last pinned note and the storage location's row. */
+export const PINNED_GAP = 20;
 /**
  * The New note row's label. Its line height is stated rather than left to the
  * browser's `normal`; the label is centred in the row, and the note's first

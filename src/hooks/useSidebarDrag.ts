@@ -232,8 +232,12 @@ export function useSidebarDrag({
       const dt = Math.min(now - last, 50) / 1000;
       last = now;
       const rect = scrollEl.getBoundingClientRect();
+      // The sidebar's location row sticks to its scroller's top: the rows
+      // begin under it.
+      const head = scrollEl.querySelector("[data-drop-root]");
+      const top = head ? Math.max(rect.top, head.getBoundingClientRect().bottom) : rect.top;
       const speed =
-        sd.x >= rect.left && sd.x <= rect.right ? edgeScrollSpeed(sd.y, rect.top, rect.bottom) : 0;
+        sd.x >= rect.left && sd.x <= rect.right ? edgeScrollSpeed(sd.y, top, rect.bottom) : 0;
       // Whole pixels only, the rest carried: a slow scroll must not stall on
       // a fraction that rounds to nothing every frame.
       carry = speed ? carry + speed * dt : 0;

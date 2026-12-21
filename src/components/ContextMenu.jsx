@@ -8,6 +8,8 @@ import {
   NewFolderIcon,
   NewNoteIcon,
   OpenLinkIcon,
+  PinIcon,
+  PinOffIcon,
   PencilIcon,
   RevealIcon,
   SettingsIcon,
@@ -101,6 +103,9 @@ const ContextMenu = memo(function ContextMenu({
   // The Markdown view: whether it is on, and the one switch (EditorArea's).
   sourceView,
   onToggleSourceView,
+  // The location's pinned note ids, and the one toggle.
+  pinned = [],
+  onTogglePin,
 }) {
   const { theme } = useTheme();
   const { TEXT } = theme;
@@ -163,6 +168,16 @@ const ContextMenu = memo(function ContextMenu({
   // shown only in the header's menu, the open note's, which is what they act
   // on; a sidebar row's menu may be another note's.
   const noteItems = (id, keys = false) => [
+    ...(onTogglePin
+      ? [
+          {
+            label: pinned.includes(id) ? "Unpin" : "Pin",
+            icon: pinned.includes(id) ? <PinOffIcon /> : <PinIcon />,
+            hint: keys ? shortcutLabel({ key: "P", shift: true }) : undefined,
+            action: run(() => onTogglePin(id)),
+          },
+        ]
+      : []),
     {
       label: "Rename",
       icon: <PencilIcon />,

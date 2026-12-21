@@ -449,6 +449,21 @@ export default function GlobalStyles() {
           opacity: 0;
           transition: background var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
         }
+        /* Pinned's name is its own fold. Ink only, never a box; the chevron
+           shows on hover, focus, or while closed. */
+        .sidebar-pinned-toggle {
+          background: transparent;
+          color: ${theme.TEXT.muted};
+          transition: color var(--motion-fast);
+        }
+        .sidebar-pinned-toggle:focus-visible { color: ${theme.TEXT.primary}; }
+        @media (hover: hover) {
+          .sidebar-pinned-toggle:hover { color: ${theme.TEXT.primary}; }
+          .sidebar-pinned-toggle:hover .sidebar-pinned-chevron { opacity: 1; }
+        }
+        .sidebar-pinned-chevron { opacity: 0; transition: opacity var(--motion-fast), transform var(--motion-fast); }
+        .sidebar-pinned-toggle:focus-visible .sidebar-pinned-chevron,
+        .sidebar-pinned-toggle.is-collapsed .sidebar-pinned-chevron { opacity: 1; }
         .sidebar-section-header:hover .sidebar-section-action,
         .sidebar-section-header:has(:focus-visible) .sidebar-section-action,
         .sidebar-section-header.menu-open .sidebar-section-action {

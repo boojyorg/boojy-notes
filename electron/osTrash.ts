@@ -3,6 +3,7 @@ import { ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { getIdIndex, insideVault, saveIndex } from "./noteFileManager.js";
+import { forgetPin } from "./pinned.js";
 
 type TrashItem = (filePath: string) => Promise<void>;
 
@@ -59,6 +60,7 @@ export async function trashManagedNote(
   watcherGuard.unlinkDone(filePath);
 
   noteDeleted(noteId, relativePath.split(path.sep).join("/"));
+  forgetPin(notesDir, relativePath);
   delete idIndex[noteId];
   try {
     saveIndex(notesDir);

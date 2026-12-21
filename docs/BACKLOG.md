@@ -143,13 +143,13 @@ the test its rule names when it is built.
 
 **Organisation**
 
-- **Favourites, the same on every device**: from the note's ··· menu; a section that comes with
-  the first and goes with the last; a second route, never a move. Kept in one small file in the
-  vault (under `.boojy/`, by vault-relative path), written with the first favourite, remapped
-  by the app's moves; a missing path is ignored and losing the file damages nothing. Sync and
-  the phone's listing skip dot paths (`isIgnored` in `src/sync/engine.ts`, `hidden` in
-  `phoneVault.ts`): that one file is let through. **Tried first** on a branch with local
-  storage, which never merges. Open: ordering, folders.
+- **Pinned notes, the same on every device**: Pin / Unpin in the note's ··· menu; a section
+  that comes with the first and goes with the last; a second route, never a move. Kept in the
+  vault as `.boojy/pinned.json`, by vault-relative path. **On the desktop now.** Still to
+  come: ordering by hand (drag, keys); sync and the phone, where sync and the phone's listing
+  skip dot paths (`isIgnored` in `src/sync/engine.ts`, `hidden` in `phoneVault.ts`) and that
+  one file is let through, merged three ways, never counted as a note. Not planned: pinned
+  folders.
 
 **Phone (Android)**
 
@@ -197,9 +197,9 @@ the test its rule names when it is built.
 - The privacy page names Dropbox; Dropbox production approval (500 users in development; the
   50th starts a two-week deadline).
 
-**Build order**: the boundaries (platforms, storage, recovery); Fix now; the favourites trial;
+**Build order**: the boundaries (platforms, storage, recovery); Fix now; pinned notes;
 Android storage and a moved vault's identity; one resolution for attachments and links;
-renames, heading jumps, backlinks; favourites; PDF export and onboarding; device, access and
+renames, heading jumps, backlinks; PDF export and onboarding; device, access and
 performance acceptance. Signing and stores alongside. **Start early**, since they wait on
 others: SignPath; the Microsoft Store account; Play's closed test (12 testers opted in for 14
 days in a row before production can be applied for); the Dropbox application.
@@ -577,7 +577,7 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
 - **Folder colours and icons** (2026-09-30: about 25 icons and 8 colours). Colour the folder
   glyph, keep the label and row neutral; Light and Dark variants; selection never colour-only;
   a reset to the default. Catalogue undecided (a first set from Lucide is one option). Kept in
-  the vault file favourites use; never renames a directory or adds emoji to its name. Not
+  the vault in a file of its own under `.boojy/` (one file per concern, never the pins'); never renames a directory or adds emoji to its name. Not
   approved: per-note icons, and text or background colour inside notes (no portable Markdown).
 - **Not before 1.0** (Tyr, 2026-11-13: not used, so not built yet): citations from a `.bib`
   file; a view of every unticked to-do; scheduled backups of the whole folder; restoring a

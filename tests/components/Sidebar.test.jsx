@@ -132,6 +132,7 @@ function renderSidebar(overrides = {}) {
 
   const props = {
     activeNote: overrides.activeNote ?? null,
+    pinned: overrides.pinned,
     toggle: overrides.toggle ?? vi.fn(),
     renameNote: overrides.renameNote ?? vi.fn(),
     setCtxMenu: overrides.setCtxMenu ?? vi.fn(),
@@ -546,14 +547,79 @@ describe("Sidebar", () => {
     expect(createNote).toHaveBeenCalledWith(null);
   });
 
-  // Both stay reachable however far the tree is scrolled.
-  it("keeps New note and the Notes row in one block above the list's scroller, never in it", () => {
+  // Both stay reachable however far the tree is scrolled: New note above
+  // the scroller, the location's row stuck to its top (Pinned scrolls away
+  // above it, so the scrollbar starts under New note).
+  it("keeps New note above the list's scroller and the Notes row stuck to its top", () => {
     const { getByRole, getByText, container } = renderSidebar();
-    const block = getByRole("button", { name: "New note" }).parentElement;
-    expect(getByText("Notes").closest("div").parentElement).toBe(block);
     const scroller = container.querySelector(".sidebar-scroll");
+    const block = getByRole("button", { name: "New note" }).parentElement;
     expect(scroller.contains(block)).toBe(false);
     expect(block.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stuck = getByText("Notes").closest("[data-drop-root]").parentElement;
+    expect(stuck.parentElement).toBe(scroller);
+    expect(stuck.style.position).toBe("sticky");
+    expect(stuck.style.top).toBe("0px");
+  });
+
+  describe("Pinned", () => {
+    const noteData = {
+      n1: { title: "Plan", blocks: [] },
+      n2: { title: "Plan", folder: "Work", blocks: [] },
+      n3: { title: "Brief", folder: "Work", blocks: [] },
+    };
+    const pins = (c) => [...c.querySelectorAll("[data-pinned-id]")];
+
+    it("is absent until something is pinned", () => {
+      const { queryByTestId } = renderSidebar({ noteData });
+      expect(queryByTestId("pinned-section")).toBeNull();
+    });
+
+    it("lists the pinned notes in their order, above the location's row, leaving out ones not here", () => {
+      const { container, getByTestId } = renderSidebar({ noteData, pinned: ["n3", "gone", "n1"] });
+      expect(pins(container).map((el) => el.dataset.pinnedId)).toEqual(["n3", "n1"]);
+      const section = getByTestId("pinned-section");
+      const root = container.querySelector("[data-drop-root]");
+      expect(section.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(container.querySelector(".sidebar-scroll").contains(section)).toBe(true);
+    });
+
+    it("opens the note on a click, and is lit with the note's own row while it is open", () => {
+      const handleNoteClick = vi.fn();
+      const { container } = renderSidebar({
+        noteData,
+        pinned: ["n1"],
+        activeNote: "n1",
+        handleNoteClick,
+        folderTree: [{ name: "Work", _path: "Work", children: [], notes: ["n1"] }],
+        expanded: { Work: true },
+      });
+      const [pin] = pins(container);
+      fireEvent.click(pin);
+      expect(handleNoteClick).toHaveBeenCalledWith("n1", {});
+      expect(pin.classList.contains("is-open")).toBe(true);
+      expect(container.querySelector("[data-note-id='n1']").classList.contains("is-open")).toBe(
+        true,
+      );
+    });
+
+    it("names the folder of two pins that share a name, and of no other", () => {
+      const { container } = renderSidebar({ noteData, pinned: ["n1", "n2", "n3"] });
+      expect(pins(container).map((el) => el.querySelector("[data-pin-hint]")?.textContent)).toEqual(
+        [undefined, "Work", undefined],
+      );
+    });
+
+    it("folds from its name, on this device", () => {
+      const { getByTestId } = renderSidebar({ noteData, pinned: ["n1"] });
+      const toggle = getByTestId("pinned-toggle");
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(localStorage.getItem("boojy-pinned-collapsed")).toBe("1");
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    });
   });
 
   it("makes a root folder from the header's New folder control", () => {

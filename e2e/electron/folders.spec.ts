@@ -158,7 +158,7 @@ test("a row's ··· menu near the bottom of the window opens above the row, wit
     // component stays mounted between opens, and until 2026-09-16 the last
     // hovered index carried over to every later menu.
     await h.page.getByRole("menuitem", { name: "Rename" }).hover();
-    expect((await menuState()).active).toBe("ctx-item-0");
+    expect((await menuState()).active).toBe("ctx-item-1");
     await h.page.keyboard.press("Escape");
     await expect(h.page.getByRole("menu")).toHaveCount(0);
     await last.hover();

@@ -117,6 +117,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
   purgeDeletedNote: (noteId) => ipcRenderer.invoke("purge-deleted-note", noteId),
   readDeletedNote: (noteId) => ipcRenderer.invoke("read-deleted-note", noteId),
   onDeletedNotesChanged: subscribe("deleted-notes-changed"),
+  // Pinned notes, by id, in order (`.boojy/pinned.json` holds their paths).
+  readPins: () => ipcRenderer.invoke("read-pins"),
+  togglePin: (noteId) => ipcRenderer.invoke("toggle-pin", noteId),
+  placePin: (noteId, beforeId) => ipcRenderer.invoke("place-pin", noteId, beforeId),
+  onPinsChanged: subscribe("pins-changed"),
   history: {
     savePoint: (noteId) => ipcRenderer.invoke("history-save-point", noteId),
     name: (noteId, versionId, name) => ipcRenderer.invoke("history-name", noteId, versionId, name),

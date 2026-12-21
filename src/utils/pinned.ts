@@ -1,0 +1,86 @@
+/**
+ * Pinned notes, as the vault keeps them: `.boojy/pinned.json`, an ordered
+ * list of vault-relative paths (`/`-separated). Paths, never note ids: an id
+ * is this device's own, and the list is every device's.
+ *
+ * Pure, so the desktop's main process and the phone read and change the file
+ * by the same rules.
+ */
+export const PINS_FILE = ".boojy/pinned.json";
+
+/** One change to the list, always applied to the file as it is now. */
+export type PinChange =
+  /** Pin the note, last; or unpin it if it is pinned. */
+  | { toggle: string }
+  /** Notes the app moved or renamed: each pin follows its file. */
+  | { moved: [from: string, to: string][] }
+  /** Notes the app deleted. */
+  | { removed: string[] }
+  /** Pin the note before another pin, or last (`null`, or a pin no longer there). */
+  | { placed: string; before: string | null };
+
+/**
+ * The list a file's text holds. A missing file, or one that is not this
+ * format, holds none: it is never repaired on read, only replaced by the
+ * next change the user makes.
+ */
+export function parsePins(text: string | null): string[] {
+  if (!text) return [];
+  try {
+    const list = (JSON.parse(text) as { pinned?: unknown } | null)?.pinned;
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.filter((path): path is string => typeof path === "string" && !!path))];
+  } catch {
+    return [];
+  }
+}
+
+export const serializePins = (pinned: readonly string[]) =>
+  `${JSON.stringify({ version: 1, pinned }, null, 2)}\n`;
+
+/** A path that names no note here stays where it is: its note may be on its way. */
+export function changePins(list: readonly string[], change: PinChange): string[] {
+  if ("toggle" in change) {
+    return list.includes(change.toggle)
+      ? list.filter((path) => path !== change.toggle)
+      : [...list, change.toggle];
+  }
+  if ("removed" in change) return list.filter((path) => !change.removed.includes(path));
+  if ("placed" in change) {
+    const rest = list.filter((path) => path !== change.placed);
+    const at = change.before === null ? -1 : rest.indexOf(change.before);
+    return at < 0
+      ? [...rest, change.placed]
+      : [...rest.slice(0, at), change.placed, ...rest.slice(at)];
+  }
+  const to = new Map(change.moved);
+  return [...new Set(list.map((path) => to.get(path) ?? path))];
+}
+
+/**
+ * What tells apart pinned notes that share a name: for each, the fewest
+ * closing folders of its path that no namesake shares (`Work`, then
+ * `Clients/Work`), nothing for a note alone in its name or at the root.
+ */
+export function pinHints(
+  notes: readonly { id: string; title?: string; folder?: string | null }[],
+): Map<string, string> {
+  const hints = new Map<string, string>();
+  const byTitle = new Map<string, (typeof notes)[number][]>();
+  for (const note of notes) {
+    const key = note.title ?? "";
+    byTitle.set(key, [...(byTitle.get(key) ?? []), note]);
+  }
+  for (const same of byTitle.values()) {
+    if (same.length < 2) continue;
+    const parts = same.map((note) => (note.folder ? note.folder.split("/") : []));
+    const deepest = Math.max(...parts.map((p) => p.length));
+    for (let depth = 1; depth <= Math.max(deepest, 1); depth++) {
+      const tails = parts.map((p) => p.slice(-depth).join("/"));
+      if (new Set(tails).size < tails.length && depth < deepest) continue;
+      same.forEach((note, i) => tails[i] && hints.set(note.id, tails[i]));
+      break;
+    }
+  }
+  return hints;
+}

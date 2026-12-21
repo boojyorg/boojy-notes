@@ -79,6 +79,7 @@ import { FOOTNOTE_REF_CLASS } from "./utils/footnotes";
 import { linkTargetIn } from "./utils/embedTarget";
 import { useEditorFocusUX } from "./hooks/useEditorFocusUX";
 import { hasWindowStrip, isElectron, isPhone, isWeb, keyBarInWeb } from "./utils/platform";
+import { usePinned } from "./hooks/usePinned";
 import { NAV_BAR_H, STATUS_BAR_H, drawnScale } from "./utils/uiScale";
 import { usePhoneScreens } from "./phone/usePhoneScreens";
 import { useDeletedReturn } from "./phone/useDeletedReturn";
@@ -987,6 +988,9 @@ export default function BoojyNotes() {
   // per vault as the active note changes, read when the palette opens. A
   // separate list, never a timestamp on the note (the sort's rule).
   const recentKey = notesDir || "web";
+  // This location's pinned notes, and the one toggle for the menus, ⇧⌘P and
+  // File → Pin or Unpin (hooks/usePinned.ts). Not on the phone.
+  const { pinned, togglePin: toggleNotePin, placePin } = usePinned(notesDir || "web");
   useEffect(() => {
     if (activeNote) recordRecent(recentKey, activeNote);
   }, [activeNote, recentKey]);
@@ -1348,6 +1352,10 @@ export default function BoojyNotes() {
     async (id) => {
       const note = noteDataRef.current?.[id];
       if (!(await askBeforeDeleting("note", { count: 1, name: note?.title }))) return false;
+      // A deleted note is unpinned; Undo puts its pin back where it stood (a
+      // later restore from Recently Deleted does not).
+      const at = pinned.indexOf(id);
+      const pinBefore = at < 0 ? undefined : (pinned[at + 1] ?? null);
       deleteNote(id);
       if (recentlyDeleted.available)
         showToast(binnedToast(note?.title), "done", {
@@ -1358,7 +1366,8 @@ export default function BoojyNotes() {
             label: "Undo",
             run: async () => {
               await flushAll();
-              await recentlyDeleted.restore(id);
+              const back = await recentlyDeleted.restore(id);
+              if (back && pinBefore !== undefined) placePin(id, pinBefore);
             },
           },
         });
@@ -1373,6 +1382,8 @@ export default function BoojyNotes() {
       recentlyDeleted.available,
       recentlyDeleted.restore,
       flushAll,
+      pinned,
+      placePin,
     ],
   );
 
@@ -1570,6 +1581,7 @@ export default function BoojyNotes() {
     setBlockKind,
     duplicateBlocks: () => blockActionsRef.current?.duplicate(),
     copyNoteText,
+    togglePin: isPhone ? undefined : toggleNotePin,
     blockSelectionIds,
     updateBlockIndent: blockOps.updateBlockIndent,
     indentBlockRange,
@@ -1802,6 +1814,7 @@ export default function BoojyNotes() {
         >
           <Sidebar
             activeNote={activeNote}
+            pinned={pinned}
             toggle={toggle}
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
@@ -1983,6 +1996,8 @@ export default function BoojyNotes() {
         trashFile={trashOtherFile}
         viewedFile={viewedFileMenu}
         onVersionHistory={window.electronAPI?.history ? versionHistory.open : undefined}
+        pinned={pinned}
+        onTogglePin={isPhone ? undefined : toggleNotePin}
       />
       {binOpen && (
         <RecentlyDeletedMenu

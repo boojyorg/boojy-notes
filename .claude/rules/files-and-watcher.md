@@ -2,9 +2,9 @@
 
 ## Delete follows the platform
 
-- Electron sends notes to the OS Trash; **Recently Deleted is the recovery surface**: text
-  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes only
-  once just OS cruft is left; other files are never touched.
+- Notes go to the OS Trash; **Recently Deleted is the recovery surface**: text
+  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes
+  once only OS cruft is left.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
@@ -24,12 +24,11 @@
 
 ## The watcher drops only an event it can trace to the app's own operation
 
-**One watch for the vault** (`treeWatcher.ts`), never a file open per note.
+**One watch for the vault** (`treeWatcher.ts`), no file open per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` claims the bytes it wrote**: a later event whose file holds exactly those bytes
-  is the echo, however late; the claim ends at other bytes or no file.
-- **An unlink the app causes** (Trash, a rename's old path) is claimed once and consumed. A
+- **`write-note` claims the bytes it wrote**: a later event whose file holds those bytes is the echo, however late; the claim ends at other bytes or no file.
+- **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
   Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
@@ -56,7 +55,7 @@ identity. `external-rename.spec.ts`.
   caret is painted back (a removed block's to the one in its place); a formula's source in a
   changed block closes. `outside-edit-view.spec.ts`.
 - **Pending edits: keep both.** The local version is written first as `Title (conflicted copy
-  YYYY-MM-DD)`; the disk version is adopted only once that succeeds.
+  YYYY-MM-DD)`; the disk version adopted only once that succeeds.
 - **`write-note` refuses a stale save** (bytes not the last seen);
   refusal and watcher both land in `takeOutsideVersion`.
 - **Once conflicted, the local version never goes over the outside path**: every flush writes
@@ -64,16 +63,16 @@ identity. `external-rename.spec.ts`.
 
 ## A dirty mark is cleared only by a write of the version the note holds now
 
-`flush` clears a mark only if the object written is still what state or the ref holds, or an
-edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
+`flush` checks the object written is still what state or the ref holds, or an edit landing
+mid-write is lost. `write-in-flight.spec.ts`.
 
 ## Folders are directories
 
 - Every subdirectory shows, empty or not, but dot-directories and `attachments`.
 - **The main process alone names folders** (`electron/folders.ts`): sanitises and de-duplicates
   a new last segment, keeps a moved folder's disk name, never escapes the vault
-  (`resolveVaultDir`), answers with the final path. No input sanitises a folder name.
-- Rename and move are one `renameSync`, after flushing edits under it; not undoable. Delete waits for the Trash flush.
+  (`resolveVaultDir`), answers with the final path.
+- Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the Trash flush.
 - **A missing chosen vault is never recreated**; writes refuse.
 - **Storage locations** (`electron/vaults.ts`): `open-vault` takes only a listed, present path.
   Remove never touches the folder; **Rename is a label (`vaultLabels`), never the folder's
@@ -81,9 +80,10 @@ edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
-- **Files that are not notes** (`read-other-files`) are listed, never watched: re-read with the
-  folders and on window focus. `trash-file` refuses a note.
+- **Files that are not notes** (`read-other-files`) are listed, not watched: re-read with the folders and on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
+- **Pinned notes: `.boojy/pinned.json`, paths in order**, each change applied to the file as
+  it is (`electron/pinned.ts`). `pinned.spec.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
   user; else the default folder waits for `complete-setup`. `vault-root.spec.ts`,
   `first-run.spec.ts`.
@@ -94,8 +94,7 @@ edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
   and answers every write; `useResolvedTitle` adopts it. **Don't add a sanitiser to an input.**
 - A name the app makes is sanitised, link syntax (`# ^ [ ]`) too; a name the disk holds is kept (`Why?.md` stays).
   `disk-names.spec.ts`.
-- A note's own file is never its own collision (`ensureUniqueFilePath`).
-- **The name field is the user's while focused**: answers are adopted on blur (`settleTitle`).
+- A note's own file is never its own collision (`ensureUniqueFilePath`). **The name field is the user's while focused**: answers are adopted on blur (`settleTitle`).
   `title-is-filename.spec.ts`.
 - A save keeps the mode, on macOS xattrs and birthtime; a symlink is written
   through. `file-mode.spec.ts`.
@@ -107,13 +106,13 @@ edit landing mid-write is lost from disk. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest path first, ties A–Z. Every action takes the path the block found; a paste takes a name no file has.
+the note's folder, then by name, shortest path first, ties A–Z. Every action takes the path the block found; a paste, a name no file has.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
 never the host** (Chromium refuses spaces there). `attachment-names.spec.ts`.
 
 ## Version history keeps what the file held
 
-- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's state. Kept outside the vault.
+- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's state; kept outside the vault.
 - **What makes one**: a session's end, a note's text before its first edit, and before a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point. Nothing
   unchanged is kept twice.

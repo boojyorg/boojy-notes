@@ -89,6 +89,7 @@ test("Move to… from a note's menu: the picker ticks where it is, Right expands
 
     await noteRow(h.page, "Todd's Note").click({ button: "right" });
     await expect(menu(h.page).getByRole("menuitem")).toHaveText([
+      "Pin",
       "Rename",
       "Copy",
       "Duplicate",
@@ -159,6 +160,7 @@ test("Move to… from the editor's ··· with the sidebar hidden: the root is a
 
     await h.page.locator("button[aria-label='Note actions']").click();
     await expect(menu(h.page).getByRole("menuitem")).toHaveText([
+      /^Pin/,
       /^Rename/,
       /^Copy/,
       /^Duplicate/,
