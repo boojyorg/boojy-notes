@@ -80,7 +80,8 @@
       "xcode>uuid": "^11.1.1",
       "cross-spawn": "^7.1.1",
       "dompurify": "^3.5.0",
-      "tar": "^8.0.2"
+      "tar": "^8.0.2",
+      "plist": "^5.0.1"
     }
   },
   "lint-staged": {
