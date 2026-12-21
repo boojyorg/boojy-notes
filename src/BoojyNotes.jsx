@@ -80,8 +80,9 @@ import { linkTargetIn } from "./utils/embedTarget";
 import { useEditorFocusUX } from "./hooks/useEditorFocusUX";
 import { hasWindowStrip, isElectron, isPhone, isWeb, keyBarInWeb } from "./utils/platform";
 import { usePinned } from "./hooks/usePinned";
-import { NAV_BAR_H, STATUS_BAR_H, drawnScale } from "./utils/uiScale";
+import { STATUS_BAR_H, drawnScale } from "./utils/uiScale";
 import { usePhoneScreens } from "./phone/usePhoneScreens";
+import { toastFoot } from "./phone/HomeChrome";
 import { useDeletedReturn } from "./phone/useDeletedReturn";
 import PhoneKeyBar from "./components/PhoneKeyBar";
 import { SLASH_COMMANDS } from "./constants/data";
@@ -2140,7 +2141,7 @@ export default function BoojyNotes() {
           className="panel-motion"
           style={{
             position: "fixed",
-            bottom: isPhone ? `calc(24px + ${NAV_BAR_H})` : 24,
+            bottom: isPhone ? toastFoot(sidebarVisible) : 24,
             // At the foot of the editor, centred on it as the path and the note
             // are, never on the window: the sidebar is the one surface whose
             // rows a toast could hide, and the row a deletion just took away
@@ -2148,10 +2149,10 @@ export default function BoojyNotes() {
             // panel's own clock. The band spans the pane; only the toasts
             // take the pointer, and none is wider than the pane. The phone
             // shows one screen at a time: the band spans it, above the
-            // gesture bar.
+            // gesture bar, and on Home above New note (`toastFoot`).
             left: 24 + besideSidebar,
             right: 24,
-            transition: panelTransition("left"),
+            transition: panelTransition(isPhone ? "bottom" : "left"),
             display: "flex",
             flexDirection: "column",
             alignItems: "center",

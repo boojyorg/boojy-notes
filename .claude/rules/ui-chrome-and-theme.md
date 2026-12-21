@@ -53,7 +53,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - The window is shown on `ready-to-show` (else an empty canvas). `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
-  through undocumented AppKit: check it after each macOS update).
+  undocumented AppKit: check after each macOS update).
 - **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Window and Help are the Mac's; the system's buttons the overlay. Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
@@ -195,8 +195,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
   a held slide following (`keyBar.ts`). A block hold is felt once. **The top clears `STATUS_BAR_H`**.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
-  (`phone-press.spec.ts`), no foot but **New note, the one teal surface**.
-  **Cards: the six notes edited last, one swiped row at rest on a card** (`RecentCards.tsx`), at any sort. **Settings: locations, ticked at the press** (`PhoneSettings`).
-  **The launch screen stays till a first screen is drawn** (`startShown.test.ts`).
+  (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
+  **Cards: the six notes edited last, one swiped row resting on a card** (`RecentCards.tsx`), any sort. **Settings: locations, ticked at the press** (`PhoneSettings`).
+  **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
   most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.
