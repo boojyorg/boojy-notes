@@ -20,6 +20,7 @@
 ### Fixes
 
 - **Code is never cut off** — A code block showed only part of its code after the window was made narrower, or, on Android, when the app started on a note with a long line of code. It now always shows all of it. Your files were never affected.
+- **Code with text over several lines is drawn on the right lines** — In a code block, a JavaScript template string (between backticks) that ran over several lines was drawn with extra line breaks, so the code below it moved down, away from the cursor, and its last lines could be hidden. Your files were never affected.
 - **The drag label sits under the pointer at any interface size** — Above 100% it drifted away from the pointer.
 
 ## v0.24.0 — 2026-12-21

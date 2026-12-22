@@ -1082,12 +1082,6 @@ ${tagPillCss(theme)}
           padding: 0;
           border-radius: 0;
         }
-        .code-line {
-          position: relative;
-          display: block;
-          /* Empty overlay lines must occupy the same line box as the textarea. */
-          min-height: 1lh;
-        }
         /* The Markdown view (SourceView): a transparent field over a painted
            layer, one font, one size, the two boxes laid out alike so every
            line of the layer sits under the same line of the field. */

@@ -126,10 +126,7 @@ describe("CodeBlock", () => {
       const overlay = container.querySelector(".code-overlay");
       expect(overlay.querySelector(".md-list")?.textContent, lang).toBe("- ");
       expect(overlay.querySelector(".md-callout")?.textContent, lang).toBe("[!note]");
-      expect([...overlay.querySelectorAll(".code-line")].map((l) => l.textContent)).toEqual([
-        "- item",
-        "> [!note] Hi",
-      ]);
+      expect(overlay.textContent).toBe("- item\n> [!note] Hi");
       unmount();
     }
     const { container } = render(
@@ -419,7 +416,7 @@ describe("CodeBlock", () => {
       const { container } = render(<CodeBlock {...withText("a")} />);
       const ta = container.querySelector("textarea");
       fireEvent.change(ta, { target: { value: "a\nb" } });
-      expect(container.querySelectorAll(".code-overlay .code-line")).toHaveLength(2);
+      expect(container.querySelector(".code-overlay").textContent).toBe("a\nb");
     });
   });
 });

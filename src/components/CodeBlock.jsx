@@ -44,8 +44,6 @@ const LANGUAGES = [
   { value: "typescript", label: "TypeScript" },
 ];
 
-// The highlight overlay: each line wrapped in a span. Markdown is painted as
-// the Markdown view paints it, so it reads the same in both.
 /**
  * Where a selection's lines end. A selection that stops at the start of a
  * line (a triple-click, Shift+↓) does not hold that line, as in any editor.
@@ -54,13 +52,16 @@ function selectedLinesEnd(val, start, end) {
   return end > start && val[end - 1] === "\n" ? end - 1 : end;
 }
 
+/**
+ * The highlight overlay: the code's own text, newlines and all, never cut into
+ * lines, as a token can run over several (a template string, with others inside
+ * it). The `<br>` gives a blank last line its row. Markdown is painted as the
+ * Markdown view paints it, so it reads the same in both.
+ */
 function overlayHtml(text, langKey) {
   const html =
     canonicalLang(langKey) === "markdown" ? paintMarkdownCode(text) : highlightCode(text, langKey);
-  return html
-    .split("\n")
-    .map((lineHtml) => `<span class="code-line">${lineHtml}</span>`)
-    .join("");
+  return `${html}<br>`;
 }
 
 export default memo(function CodeBlock({

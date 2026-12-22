@@ -333,7 +333,7 @@ test("an outside edit to a code block, a table and a callout shows in their fiel
       h.page.locator("[data-block-id]").evaluateAll((els) => els.map((e) => e.dataset.blockId));
     const idsBefore = await ids();
     h.vault.write("Mixed.md", after);
-    await expect(h.page.locator(".code-line").first()).toHaveText("let a = 2;", { timeout: 5_000 });
+    await expect(h.page.locator(".code-overlay")).toHaveText("let a = 2;", { timeout: 5_000 });
     await expect(h.page.getByRole("cell", { name: "3", exact: true })).toBeVisible();
     await expect(h.page.getByText("Body two.")).toBeVisible();
     // The blocks kept their ids: repainted in place, not remounted.

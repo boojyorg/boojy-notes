@@ -255,20 +255,19 @@ test("a markdown block's semibold heading stays over the typed text, wrapped or 
     const m = await block.evaluate((el) => {
       const ta = el.querySelector("textarea")!;
       const code = el.querySelector(".code-overlay code")!;
-      const line = el.querySelector(".code-line")!;
       const width = (node: Node) => {
         const r = document.createRange();
         r.selectNodeContents(node);
         return r.getBoundingClientRect().width;
       };
       // The same characters at the field's weight, in the same place.
+      const painted = document.createElement("span");
+      painted.innerHTML = code.innerHTML.split("\n")[0];
       const plain = document.createElement("span");
-      plain.className = "code-line";
-      plain.textContent = line.textContent;
+      plain.textContent = painted.textContent;
       plain.style.cssText =
         "position:absolute;visibility:hidden;font-weight:normal;white-space:pre";
       code.appendChild(plain);
-      const painted = line.cloneNode(true) as HTMLElement;
       painted.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
       code.appendChild(painted);
       const out = {
@@ -305,10 +304,8 @@ test("a code block has as much space below its last line as above its first", as
     for (let i = 0; i < 2; i++) {
       const { above, below } = await blocks.nth(i).evaluate((el) => {
         const box = el.getBoundingClientRect();
-        const lines = el.querySelectorAll(".code-line");
-        const first = lines[0].getBoundingClientRect();
-        const last = lines[lines.length - 1].getBoundingClientRect();
-        return { above: first.top - box.top, below: box.bottom - last.bottom };
+        const code = el.querySelector(".code-overlay code")!.getBoundingClientRect();
+        return { above: code.top - box.top, below: box.bottom - code.bottom };
       });
       expect(Math.abs(above - below)).toBeLessThan(1);
     }
@@ -329,11 +326,11 @@ test("the toolbar stands on the first line, at 125% too", async () => {
     .locator(".code-block")
     .first()
     .evaluate((el) => {
-      const mid = (s: string) => {
-        const r = el.querySelector(s)!.getBoundingClientRect();
-        return r.top + r.height / 2;
-      };
-      return mid(".code-tools") - mid(".code-line");
+      const mid = (r: DOMRect) => r.top + r.height / 2;
+      const text = document.createRange();
+      text.selectNodeContents(el.querySelector(".code-overlay code")!);
+      const tools = el.querySelector(".code-tools")!.getBoundingClientRect();
+      return mid(tools) - mid(text.getClientRects()[0]);
     });
   expect(Math.abs(off)).toBeLessThan(1);
   expect(h.pageErrors).toEqual([]);
@@ -480,6 +477,62 @@ test("a code block shows all its code when it narrows, and when it was painted u
     await g.page.evaluate(() => document.getElementById("unseen")!.remove());
     await expect(field).toBeVisible();
     expect(await box()).toEqual(wide);
+    expect(g.pageErrors).toEqual([]);
+  } finally {
+    await g.close();
+  }
+});
+
+// A template string is one token over several lines with others inside it. Cut
+// at its line ends, `${id}` took a row of its own and pushed the rest down.
+test("a template string over several lines is painted a row for each line, typed in too", async () => {
+  const codes = [
+    "const q = `\n  SELECT *\n  FROM notes\n  WHERE id = ${id}\n`;\nrun(q);",
+    "el.innerHTML = `<li>\n  ${name}\n  <b>${count}</b>\n</li>`;\ndone();",
+    "const s = `one\ntwo\nthree`;\ndone();",
+  ];
+  const g = await launchApp({
+    "Tpl.md": `Intro.\n\n${codes.map((c) => `\`\`\`js\n${c}\n\`\`\``).join("\n\n")}\n`,
+  });
+  try {
+    await g.openNote("Tpl");
+    const blocks = g.page.locator(".code-block");
+    await expect(blocks).toHaveCount(3);
+    const rows = (i: number) =>
+      blocks.nth(i).evaluate((el) => {
+        const field = el.querySelector("textarea")!;
+        const code = el.querySelector(".code-overlay code")!;
+        const box = code.getBoundingClientRect();
+        const lines = field.value.split("\n").length;
+        const row = box.height / lines;
+        const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+        let last = walker.nextNode() as Text;
+        while (walker.nextNode()) last = walker.currentNode as Text;
+        const end = document.createRange();
+        end.setStart(last, last.length - 1);
+        end.setEnd(last, last.length);
+        return {
+          same: code.textContent === field.value,
+          tall:
+            Math.round((row / Number.parseFloat(getComputedStyle(code).lineHeight)) * 100) / 100,
+          lastRow: Math.floor((end.getBoundingClientRect().top - box.top) / row) + 1 === lines,
+          field: field.scrollHeight <= field.clientHeight,
+        };
+      });
+    const right = { same: true, tall: 1, lastRow: true, field: true };
+    for (let i = 0; i < codes.length; i++) expect(await rows(i), codes[i]).toEqual(right);
+
+    // Typed inside the string: a line more, and another `${}`.
+    const field = blocks.first().locator("textarea");
+    await field.evaluate((el: HTMLTextAreaElement) => {
+      el.focus();
+      const at = el.value.indexOf("${id}") + "${id}".length;
+      el.setSelectionRange(at, at);
+    });
+    await g.page.keyboard.press("Enter");
+    await g.page.keyboard.type("AND ${more}");
+    await expect(field).toHaveValue(/WHERE id = \$\{id\}\n\s*AND \$\{more\}\n`;/);
+    expect(await rows(0)).toEqual(right);
     expect(g.pageErrors).toEqual([]);
   } finally {
     await g.close();
