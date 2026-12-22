@@ -55,7 +55,7 @@ export const NIGHT = {
     hover: "#414141",
     active: "#525252",
   },
-  codeBlockBg: "#121212",
+  codeBlockBg: "#222222", // above the sheet, as inline code is
   codeBlockBorder: "rgba(255,255,255,0.10)",
   codeBlockBorderFocus: "rgba(255,255,255,0.18)",
   transitionMs: 400,
@@ -116,7 +116,7 @@ export const NIGHT = {
   /** The Markdown view's list and task markers: plum, apart from the accent's teal. */
   sourceView: { list: "#C7A8DA" },
   syntax: {
-    comment: "#838383", // 4.5:1 on the sheet, where the Markdown view shows code
+    comment: "#8C8C8C", // 4.7:1 on the code block, its lighter ground
     punctuation: "#ACABAA",
     property: "#FF9E64",
     string: "#9ECE6A",

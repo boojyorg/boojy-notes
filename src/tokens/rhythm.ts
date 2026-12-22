@@ -23,14 +23,14 @@ export interface Rhythm {
   /** Space above and below a code block, table or callout. */
   blockGap: number;
   /**
-   * Space inside a code block above its first line and below its last. The top
-   * holds the hover toolbar's row (language, copy), so a first line never runs
-   * under it. The bottom matches: the toolbar shows only on hover, and at rest an
-   * uneven box reads as a stray blank line. Not tighter with the toolbar over the
-   * code: it hides a long first line's end while you type there.
+   * Space inside a code block above its first line and below its last. The hover
+   * toolbar (language, copy) has no row of its own: it stands on the first line,
+   * at its right, and leaves while you type there.
    */
   codePadTop: number;
   codePadBottom: number;
+  /** The same for a diagram, whose top keeps the toolbar a row above the drawing. */
+  diagramPad: number;
   /**
    * The longest a line of text gets, in ems of the body size, so it holds the
    * same number of characters at any body size and any interface size (the
@@ -50,8 +50,9 @@ export const DEFAULT_RHYTHM: Rhythm = {
   headingAbove: 28,
   headingBelow: 8,
   blockGap: 16,
-  codePadTop: 26,
-  codePadBottom: 26,
+  codePadTop: 14,
+  codePadBottom: 14,
+  diagramPad: 26,
   measure: 43,
 };
 

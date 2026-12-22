@@ -53,6 +53,9 @@ vi.mock("../../src/hooks/useTheme", () => ({
   }),
 }));
 
+// The drawing has its own suite (DiagramView.test.tsx).
+vi.mock("../../src/components/DiagramView", () => ({ default: () => null }));
+
 import CodeBlock from "../../src/components/CodeBlock";
 
 describe("CodeBlock", () => {
@@ -222,6 +225,31 @@ describe("CodeBlock", () => {
     const tools = container.querySelector(".code-tools");
     // No inline opacity: one would outrank the :hover and :focus-within rules.
     expect(tools.style.opacity).toBe("");
+  });
+
+  it("marks itself while you type, until the pointer, a press or the caret's leaving", () => {
+    const { container } = render(<CodeBlock {...defaultProps} />);
+    const box = container.querySelector(".code-block");
+    const field = container.querySelector("textarea.code-textarea");
+    for (const back of [
+      () => fireEvent.pointerMove(box),
+      () => fireEvent.pointerDown(box),
+      () => fireEvent.blur(field),
+    ]) {
+      fireEvent.change(field, { target: { value: `${field.value}a` } });
+      expect(box).toHaveAttribute("data-typing");
+      back();
+      expect(box).not.toHaveAttribute("data-typing");
+    }
+  });
+
+  it("keeps a diagram's toolbar while you type: it has a row of its own", () => {
+    const { container } = render(
+      <CodeBlock {...defaultProps} block={{ ...defaultProps.block, lang: "mermaid" }} />,
+    );
+    const field = container.querySelector("textarea.code-textarea");
+    fireEvent.change(field, { target: { value: "pie" } });
+    expect(container.querySelector(".code-block")).not.toHaveAttribute("data-typing");
   });
 
   it("orders the toolbar language then copy, copy last", () => {

@@ -15,6 +15,7 @@ import {
   sleep,
   waitForFile,
 } from "./harness";
+import { DEFAULT_RHYTHM } from "../../src/tokens/rhythm";
 
 const NOTE = "Diagram.md";
 const FLOW = "flowchart TD\n  A[Draft] --> B[Review]\n  B --> C[Publish]";
@@ -141,7 +142,10 @@ test("a code block switched to Mermaid keeps its code where it was and draws und
   await expect(drawing(h.page)).toBeVisible();
   await expect(codeOpen(h.page)).toHaveCount(1);
   const after = await field.boundingBox();
-  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
+  // Lower only by the row a diagram's toolbar takes above its code.
+  const { codePadTop, diagramPad } = DEFAULT_RHYTHM;
+  const row = diagramPad - codePadTop;
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0) - row)).toBeLessThan(2);
   const below = await drawing(h.page).boundingBox();
   expect(below?.y ?? 0).toBeGreaterThan(after?.y ?? 0);
   // The toolbar: the language, then </> and View full size, copy last.
