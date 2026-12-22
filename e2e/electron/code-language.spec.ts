@@ -435,3 +435,53 @@ test("hovering a half-hidden row never scrolls the menu; a key still does", asyn
   await expect.poll(scrollTop).toBeLessThan(before);
   expect(h.pageErrors).toEqual([]);
 });
+
+// A block is as tall as its code at any width, however it came by it. Its height
+// was measured when the text was painted, so a window made narrower hid the rows
+// that wrapped, and a note not yet on screen (the phone's start) showed one row.
+test("a code block shows all its code when it narrows, and when it was painted unseen", async () => {
+  const long = `const readings = ${"await loadReadings(path) + ".repeat(5)}0;`;
+  const g = await launchApp({ "Long.md": `Intro.\n\n\`\`\`js\n${long}\n\nlast\n\`\`\`\n` });
+  const width = (w: number) =>
+    g.app.evaluate(({ BrowserWindow }, w) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(w, 700);
+    }, w);
+  const field = g.page.locator("textarea.code-textarea");
+  /** How much of the code its field has no room for, and its box's height. */
+  const box = () =>
+    field.evaluate((ta) => ({
+      hidden: ta.scrollHeight - ta.clientHeight,
+      height: ta.clientHeight,
+    }));
+  try {
+    await width(1200);
+    await g.openNote("Long");
+    await expect(field).toBeVisible();
+    const wide = await box();
+    expect(wide.hidden).toBeLessThanOrEqual(1);
+    await width(660);
+    await expect.poll(async () => (await box()).height).toBeGreaterThan(wide.height);
+    expect((await box()).hidden).toBeLessThanOrEqual(1);
+    // Wide again, it gives the room back.
+    await width(1200);
+    await expect.poll(async () => (await box()).height).toBe(wide.height);
+
+    await g.page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.id = "unseen";
+        style.textContent = "[data-editor] { display: none !important; }";
+        document.head.append(style);
+      });
+    });
+    await g.page.reload();
+    await g.openNote("Long");
+    await expect(field).toHaveValue(/last$/);
+    await g.page.evaluate(() => document.getElementById("unseen")!.remove());
+    await expect(field).toBeVisible();
+    expect(await box()).toEqual(wide);
+    expect(g.pageErrors).toEqual([]);
+  } finally {
+    await g.close();
+  }
+});

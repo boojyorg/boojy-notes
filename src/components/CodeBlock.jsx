@@ -119,14 +119,6 @@ export default memo(function CodeBlock({
     }
   }, []);
 
-  // Auto-resize textarea
-  const autoResize = useCallback(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    ta.style.height = "auto";
-    ta.style.height = ta.scrollHeight + "px";
-  }, []);
-
   const paintOverlay = useCallback(
     (text) => {
       if (overlayCodeRef.current) overlayCodeRef.current.innerHTML = overlayHtml(text, lang);
@@ -149,7 +141,6 @@ export default memo(function CodeBlock({
       el.value = text;
       if (focused) el.selectionStart = el.selectionEnd = at;
       paintOverlay(text);
-      autoResize();
       syncScroll();
     },
   });
@@ -165,12 +156,11 @@ export default memo(function CodeBlock({
     (value) => {
       onUpdateCode(noteId, blockIndex, value);
       paintOverlay(value);
-      autoResize();
       syncScroll();
       if (diagram) setDraft(value);
       else setTyping(true);
     },
-    [noteId, blockIndex, onUpdateCode, paintOverlay, autoResize, syncScroll, diagram],
+    [noteId, blockIndex, onUpdateCode, paintOverlay, syncScroll, diagram],
   );
 
   const handleInput = useCallback((e) => commit(e.target.value), [commit]);
@@ -402,8 +392,8 @@ export default memo(function CodeBlock({
       <textarea
         ref={textareaRef}
         className="code-textarea"
-        // A textarea is two rows unless told, and autoResize's scrollHeight
-        // never goes below that: a one-line block carried an empty line.
+        // A textarea is two rows unless told: a one-line block carried an
+        // empty line. Past one, the painted layer gives the height (.code-body).
         rows={1}
         onChange={handleInput}
         onKeyDown={handleKeyDown}
