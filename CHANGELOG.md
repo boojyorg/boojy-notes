@@ -17,6 +17,7 @@
 
 ### Fixes
 
+- **Code is never cut off** — A code block showed only part of its code after the window was made narrower, or, on Android, when the app started on a note with a long line of code. It now always shows all of it. Your files were never affected.
 - **The drag label sits under the pointer at any interface size** — Above 100% it drifted away from the pointer.
 
 ## v0.24.0 — 2026-12-21

@@ -1017,11 +1017,20 @@ ${tagPillCss(theme)}
         }
         .code-body {
           position: relative;
+          /* The field and its painted layer share one cell, so the layer, which
+             wraps the same text the same way, makes the block as tall as its
+             code: never measured, so right at any width and while unseen. */
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
           overflow: hidden;
         }
+        .code-textarea, .code-overlay { grid-area: 1 / 1; }
+        /* An empty diagram's hint is two lines, and in the field alone. */
+        .diagram-block .code-textarea:placeholder-shown { min-height: 2lh; }
         .code-textarea {
           display: block;
           width: 100%;
+          height: 100%;
           min-height: 1lh;
           padding: 0;
           margin: 0;
@@ -1052,11 +1061,6 @@ ${tagPillCss(theme)}
           -webkit-text-fill-color: transparent;
         }
         .code-overlay {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
           margin: 0;
           padding: 0;
           background: transparent;
