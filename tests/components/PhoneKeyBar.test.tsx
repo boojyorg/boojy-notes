@@ -9,7 +9,7 @@ vi.mock("../../src/hooks/useTheme", () => ({
       BG: { standard: "#F9F9F9", divider: "#E9E9E9" },
       ACCENT: { text: "#2A737D", primary: "#8FC1C6" },
       mark: { bg: "rgba(143, 193, 198, 0.35)" },
-      inlineCode: { bg: "rgba(0,0,0,0.06)", border: "rgba(0,0,0,0.1)" },
+      inlineCode: { bg: "rgba(0,0,0,0.06)" },
       link: { color: "#2A737D" },
     },
   }),

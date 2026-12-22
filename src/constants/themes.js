@@ -80,7 +80,7 @@ export const NIGHT = {
   calloutGround: 0.12,
   overlay: (a) => `rgba(255,255,255,${a})`,
   // Inline formatting colors
-  inlineCode: { bg: "rgba(255,255,255,0.06)", border: "rgba(255,255,255,0.1)" },
+  inlineCode: { bg: "rgba(255,255,255,0.06)" },
   // One link ink for the web and for notes: the ↗ tells them apart.
   link: { color: "#9CC9CE", underline: "rgba(156,201,206,0.3)", hoverBg: "rgba(156,201,206,0.06)" },
   wikilinkBroken: {
@@ -194,7 +194,7 @@ export const DAY = {
   },
   calloutGround: 0.2,
   overlay: (a) => `rgba(0,0,0,${a})`,
-  inlineCode: { bg: "rgba(0,0,0,0.06)", border: "rgba(0,0,0,0.1)" },
+  inlineCode: { bg: "rgba(0,0,0,0.06)" },
   // One link ink for the web and for notes: the ↗ tells them apart.
   link: { color: "#2A737D", underline: "rgba(42,115,125,0.3)", hoverBg: "rgba(42,115,125,0.06)" },
   wikilinkBroken: {
