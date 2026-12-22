@@ -6,7 +6,7 @@
 
 - Product terms Light / Dark / System; stored keys stay `day` / `night` / `auto`. System surfaces take it (`nativeTheme`). `settings-dialog.spec.ts`.
 - **Neutral surfaces, by role**: `BG.editor` sheet, `BG.elevated` menus/modals, `BG.standard`
-  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders. Text is `primary` / `secondary` / `muted`.
+  sidebar, `BG.surface` content hover, `BG.hover` row, menu and icon-button hover *and* selected, `BG.divider` borders; code takes a ground, no border. Text is `primary` / `secondary` / `muted`.
 - **The accent is two tokens.** `ACCENT.primary` is the mark (fills, bars, markers);
   `ACCENT.text` is readable ink; `onAccent` is for shapes only. The tag
   pill alone has its own ink (`tagText`).
@@ -44,7 +44,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
 ## Icons: Lucide only
 
 `Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
-(but `FindBar`, `CodeBlock`, the task tick). Two sizes (list, navigation) and two
+(but `FindBar`, the task tick). Two sizes (list, navigation) and two
 strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
 
@@ -97,7 +97,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
   `phone-press.spec.ts`. **A desktop tree row never fades** (it would trail the
-  pointer). `motion.spec.ts`.
+  pointer).
 - Reduced motion plays no keyframe, makes no copy; the suites run with it, `motion.spec.ts`
   without.
 - The sidebar is its full `sidebarWidth`, never `flex: 1`, sliding under the window edge;
@@ -108,7 +108,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - `NotePath`: folders (secondary, clickable) / name (primary, editable); a root note, its name alone.
 - **The empty name's placeholder is CSS on the DOM**, never debounced state; its width holds
   while editing, on `BG.hover` under the caret.
-- **Where it sits is CSS; what it shows is JavaScript.** Sticky band with `chromePathInset()`
+- Sticky band with `chromePathInset()`
   and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it on the pane when it fits, never
   over a control. What fits is measured by an invisible twin (`pathCrumbs.ts`).
 - **The note's first line shares the New note row's middle, for every block type**, so its

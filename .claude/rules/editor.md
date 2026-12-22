@@ -3,7 +3,7 @@
 ## One owner for note state
 
 Note state has two copies: React state and `useHistory`'s keystroke ref, which runs ahead.
-**Every change goes through a `useHistory` action; the raw setter is not exposed.** Six actions; a seventh is a smell.
+**Every change goes through a `useHistory` action; the raw setter is not exposed.**
 
 | Action | For | Undo |
 | --- | --- | --- |
@@ -228,7 +228,6 @@ keeps its own view, saved** (`useSourceView`).
   Enter makes a paragraph; Shift+Enter a soft break. **Enter in a quote is a soft break**; on an
   empty last line it leaves the quote (adjacent quote blocks are one quote on disk).
 - **One blank line between any two blocks is structure; each further blank is an empty row.**
-  Spacing comes from the block's kind, never from blank lines.
 - **On screen a newline is a `<br>`** (plus a trailing one both walkers ignore). Never clamp a
   caret to `textContent.length`.
 - **A soft-break line that would open a block is written escaped** (`readsBackAsText`), so
@@ -268,8 +267,9 @@ never holds a byte sequence the syntax cannot.**
 
 ## Code blocks
 
-**One hover toolbar per code block.** `code-language.spec.ts`. **A `mermaid` fence is drawn** (`DiagramView`), its code
-open until `</>` closes it. `diagram.spec.ts`. **A `markdown` one is painted as the Markdown
+**One hover toolbar per code block**, on its first line, gone while you type (it
+covers a long line); a diagram's has a row. `code-language.spec.ts`. **A `mermaid` fence is drawn** (`DiagramView`), its code
+open till `</>` closes it. `diagram.spec.ts`. **A `markdown` one is painted as the Markdown
 view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens one.
 
 ## Images
@@ -283,9 +283,8 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
 
 - **Ragged on disk, ragged forever**: a row holds exactly its line's cells; only an explicit
   column operation pads (`tableShape.ts`).
-- **A table keeps its spelling** (`tableSource`, `tableAlign.ts`): lined up stays lined up
- ; otherwise unchanged rows keep their lines, and an edited
-  one fitting a lined-up header takes its columns. `table-preservation.spec.ts`.
+- **A table keeps its spelling** (`tableSource`, `tableAlign.ts`): lined up stays lined up;
+  otherwise unchanged rows keep their lines, an edited one fitting a lined-up header takes its columns. `table-preservation.spec.ts`.
 - **Rows and columns move by grips on the edges** (`TableHandles`) or a cell's keys. `table-handles.spec.ts`.
 
 ## Whole-block selection
@@ -307,8 +306,8 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
 
 ## Embeds: read-only copies
 
-- **An embed is drawn by `ReadOnlyBlocks`**, found as its
-  link's click finds it (`embedTarget`); a link inside reads as in its source.
+- **An embed is drawn by `ReadOnlyBlocks`**, found as its link is (`embedTarget`); a link
+  inside reads as in its source.
 - **The copy is fenced by the selection, never the target**:
   `useEmbedFence` cancels an edit in it and its chip says where to edit.
 - **A click opens its `![[…]]` underneath**, saved once; closing leaves it picked. `embeds.spec.ts`.

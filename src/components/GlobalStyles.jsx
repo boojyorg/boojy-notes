@@ -695,9 +695,8 @@ export default function GlobalStyles() {
         .sidebar-section-action:active svg { scale: var(--press-icon-scale); }
         [data-block-id] code {
           background: ${theme.inlineCode.bg};
-          border: 1px solid ${theme.inlineCode.border};
           border-radius: 3px;
-          padding: 1px 4px;
+          padding: 2px 5px;
           font-family: 'SF Mono', 'Fira Code', monospace;
           font-size: 0.9em;
           /* Every space in a code span is the file's (GitHub's rule): a
@@ -1005,16 +1004,13 @@ ${tagPillCss(theme)}
         .code-block {
           position: relative;
           background: ${theme.codeBlockBg};
-          border: 1px solid ${theme.codeBlockBorder};
+          /* Never seen but in the system's high-contrast mode, which draws it. */
+          border: 1px solid transparent;
           border-radius: 8px;
           margin: ${rhythm.blockGap}px 0;
-          /* The top keeps the toolbar's row, so the first line never sits under it. */
           padding: ${rhythm.codePadTop}px 16px ${rhythm.codePadBottom}px;
-          transition: border-color var(--motion-fast);
         }
-        .code-block:focus-within {
-          border-color: ${theme.codeBlockBorderFocus};
-        }
+        .diagram-block { padding-block: ${rhythm.diagramPad}px; }
         .code-body {
           position: relative;
           overflow: hidden;
@@ -1079,7 +1075,6 @@ ${tagPillCss(theme)}
           font-size: inherit;
           line-height: inherit;
           background: transparent;
-          border: none;
           padding: 0;
           border-radius: 0;
         }
@@ -1225,16 +1220,18 @@ ${tagPillCss(theme)}
         }
         /* One toolbar on every code block (CodeBlock), top right: shown on
            the pointer or while the block has focus, held while its language
-           menu is open. The language, then icons, copy always last; a diagram's
+           menu is open, gone while you type: it stands on the first line and
+           would cover a long one. The language, then icons, copy always last; a diagram's
            \`</>\` sits between them, lit while its code is open, as the
            header's is for the Markdown view. */
         .code-tools {
           position: absolute;
-          top: 2px;
-          right: 2px;
+          /* 26px tall about the middle of a 13px/1.6 first line. */
+          top: ${rhythm.codePadTop - 3}px;
+          right: 8px;
           z-index: 2;
-          /* The block's own ground: invisible over the padding, and over a first line
-             that runs under it the toolbar stays legible. */
+          /* The block's own ground: over a first line that runs under it the
+             toolbar stays legible. */
           background: ${theme.codeBlockBg};
           border-radius: 6px;
           display: flex;
@@ -1250,6 +1247,12 @@ ${tagPillCss(theme)}
           opacity: 1;
           pointer-events: auto;
         }
+        .code-block[data-typing] .code-tools:not(.code-tools-held) {
+          opacity: 0;
+          pointer-events: none;
+        }
+        /* A diagram's stands in the row above its code and drawing. */
+        .diagram-block > .code-tools { top: 2px; right: 2px; }
         .code-tool {
           display: inline-flex;
           align-items: center;
@@ -1293,8 +1296,8 @@ ${tagPillCss(theme)}
         .diagram-view {
           overflow-x: auto;
           cursor: text;
-          margin: 0 -16px -${rhythm.codePadBottom}px;
-          padding-bottom: ${rhythm.codePadBottom}px;
+          margin: 0 -16px -${rhythm.diagramPad}px;
+          padding-bottom: ${rhythm.diagramPad}px;
           border-radius: 0 0 7px 7px;
         }
         .diagram-render { display: flex; }
@@ -1309,8 +1312,8 @@ ${tagPillCss(theme)}
         .diagram-code-inner { position: relative; min-height: 0; overflow: hidden; }
         .diagram-code[data-open] .diagram-code-inner {
           border-bottom: 1px solid ${theme.codeBlockBorder};
-          margin: -${rhythm.codePadTop}px -16px 14px;
-          padding: ${rhythm.codePadTop}px 16px 12px;
+          margin: -${rhythm.diagramPad}px -16px 14px;
+          padding: ${rhythm.diagramPad}px 16px 12px;
         }
         @media (prefers-reduced-motion: reduce) { .diagram-code { transition: none; } }
         /* Prism.js token colors */

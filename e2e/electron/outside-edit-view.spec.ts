@@ -18,8 +18,8 @@ import {
   sleep,
   waitForFile,
 } from "./harness";
+import { localDay } from "../../src/utils/localDay";
 
-const TODAY = new Date().toISOString().slice(0, 10);
 const title = (page: Page) => page.getByRole("textbox", { name: "Note title" });
 
 /** The caret at the end of the open note's `index`th block, with everything saved. */
@@ -214,7 +214,7 @@ test("an outside write while the app's save is in flight, typing on, keeps both"
     await sleep(600);
     h.vault.write("Alpha.md", "Alpha body.\nTheirs, from outside.\n");
     await h.page.keyboard.type(" more", { delay: 120 });
-    const copyName = `Alpha (conflicted copy ${TODAY})`;
+    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await waitForFile(h.vault.file(`${copyName}.md`), (t) => t.includes("more"));
     await sleep(SETTLE_MS);
@@ -233,7 +233,7 @@ test("the conflict notice names the file being edited and where the outside vers
     await h.page.keyboard.press(END_OF_LINE);
     await h.page.keyboard.type(" mine", { delay: 60 });
     h.vault.write("Alpha.md", "Alpha body.\nTheirs.\n");
-    const copyName = `Alpha (conflicted copy ${TODAY})`;
+    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await expect(h.page.locator("[data-toast-kind]")).toHaveText(
       `"Alpha" changed outside Boojy Notes. You're editing your version in "${copyName}"; the outside version is in "Alpha".`,
@@ -302,7 +302,7 @@ test("after a conflict, Version History keeps the original's earlier text, and t
     await sleep(SETTLE_MS);
     await h.page.keyboard.type(" mine", { delay: 60 });
     h.vault.write("Alpha.md", "Theirs.\n");
-    const copyName = `Alpha (conflicted copy ${TODAY})`;
+    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await sleep(SETTLE_MS);
     expect(h.vault.read(`${copyName}.md`)).toBe("Alpha body. saved mine\n");

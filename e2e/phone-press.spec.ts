@@ -104,6 +104,13 @@ test("a tap on a code block still brings up its toolbar", async ({ page }) => {
   // a hover a finger never makes (Playwright's mouse leaves after the tap).
   await page.touchscreen.tap(block.x + 40, block.y + block.height / 2);
   await expect(copy).toHaveCSS("opacity", "1");
+  // Typing sends it off the first line; a tap brings it back. Not at once: two
+  // taps together are a double-tap, which opens the block's menu here.
+  await page.keyboard.type("b");
+  await expect(copy).toHaveCSS("opacity", "0");
+  await page.waitForTimeout(600);
+  await page.touchscreen.tap(block.x + 40, block.y + block.height / 2);
+  await expect(copy).toHaveCSS("opacity", "1");
 });
 
 // Android's long-press selected a row's words as well as opening its menu.

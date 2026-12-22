@@ -14,6 +14,8 @@
 - **Android: recent notes in one row** — Home shows the six notes you edited last as a row of cards you swipe sideways, two in view with the edge of the next, in place of the grid of four. The list under them starts higher.
 - **Android: Home's list runs to the bottom of the screen** — The Recently Deleted row at the foot is gone; it is now in Home's ··· menu, above Settings, and opens the same list. New note stays where it was, and the last row scrolls clear of it. Rows are a touch closer together.
 - **Android: a notice no longer covers New note** — On Home, notices such as "Dropbox sign-in has expired" now appear above the New note button instead of over it.
+- **Calmer code** — `Inline code` and code blocks no longer have an outline. In Dark a code block is now a step lighter than the page, as inline code is, instead of darker, and comments in code are a little brighter to match.
+- **Shorter code blocks** — A one-line block is about a third shorter. The language and copy buttons now sit on the first line, at its right, and get out of the way while you type; move the pointer, or tap, to bring them back.
 
 ### Fixes
 

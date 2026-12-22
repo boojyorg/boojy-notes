@@ -76,6 +76,10 @@ export default memo(function CodeBlock({
   readOnly = false,
 }) {
   const [copied, setCopied] = useState(false);
+  // While you type the toolbar leaves the first line, whose end it covers; the
+  // pointer, a press or the caret's leaving brings it back.
+  const [typing, setTyping] = useState(false);
+  const stopTyping = useCallback(() => setTyping(false), []);
   // A ```mermaid block is a diagram: drawn, its code joined above while open.
   const diagram = canonicalLang(block.lang) === "mermaid";
   // Open until `</> Code` (or Shift+Enter) closes it; a new, empty one starts open.
@@ -164,6 +168,7 @@ export default memo(function CodeBlock({
       autoResize();
       syncScroll();
       if (diagram) setDraft(value);
+      else setTyping(true);
     },
     [noteId, blockIndex, onUpdateCode, paintOverlay, autoResize, syncScroll, diagram],
   );
@@ -419,7 +424,8 @@ export default memo(function CodeBlock({
   );
 
   // One toolbar on every code block, top right, on hover or while the block
-  // has focus (the way a tap or the keyboard reaches it): what it is (the
+  // has focus (the way a tap or the keyboard reaches it), but not while you
+  // type (`typing`): what it is (the
   // language), then what it does (icons), copy always last. A diagram adds
   // `</>` between them, lit while its code is open as the header's is for
   // the Markdown view, and, while it has a drawing, View full size (an
@@ -523,6 +529,10 @@ export default memo(function CodeBlock({
     <div
       ref={blockRef}
       className={`code-block${diagram ? " diagram-block" : ""}`}
+      data-typing={typing || undefined}
+      onPointerMove={stopTyping}
+      onPointerDown={stopTyping}
+      onBlur={stopTyping}
       onContextMenu={handleContextMenu}
       onInput={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}

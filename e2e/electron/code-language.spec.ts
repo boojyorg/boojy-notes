@@ -205,9 +205,8 @@ test("an imported ```md block reads Markdown, coloured, and re-picking it leaves
   }
 });
 
-// A code block's first row is its frame's toolbar, not its first line of code
-// (a toolbar's height lower): the grip stands level with the language and copy
-// buttons, for code, an empty block and a diagram alike.
+// The grip stands level with the language and copy buttons, for code, an empty
+// block and a diagram alike.
 test("the grip stands level with a code block's toolbar", async () => {
   const long = "word ".repeat(80).trim();
   const g = await launchApp({
@@ -317,6 +316,60 @@ test("a code block has as much space below its last line as above its first", as
   } finally {
     await g.close();
   }
+});
+
+// The toolbar has no row of its own: it stands on the first line, level with
+// it, and leaves while you type there, or a long line's end would be hidden
+// under it. A pointer at rest on the block must not hold it.
+test("the toolbar stands on the first line, at 125% too", async () => {
+  await h.page.evaluate(() => localStorage.setItem("boojy-ui-scale", "125"));
+  await h.page.reload();
+  await h.openNote("Code");
+  const off = await h.page
+    .locator(".code-block")
+    .first()
+    .evaluate((el) => {
+      const mid = (s: string) => {
+        const r = el.querySelector(s)!.getBoundingClientRect();
+        return r.top + r.height / 2;
+      };
+      return mid(".code-tools") - mid(".code-line");
+    });
+  expect(Math.abs(off)).toBeLessThan(1);
+  expect(h.pageErrors).toEqual([]);
+});
+
+test("the toolbar leaves while you type, and the pointer or the caret's return brings it back", async () => {
+  const block = h.page.locator(".code-block").first();
+  const tools = block.locator(".code-tools");
+  const field = block.locator("textarea");
+  await field.click();
+  await expect(tools).toHaveCSS("opacity", "1");
+
+  // The pointer is still over the block, and Enter moves the page under it.
+  await h.page.keyboard.type("x");
+  await expect(tools).toHaveCSS("opacity", "0");
+  await h.page.keyboard.press("Enter");
+  await h.page.keyboard.type("y");
+  await sleep(400);
+  await expect(tools).toHaveCSS("opacity", "0");
+
+  const box = (await block.boundingBox())!;
+  await h.page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 3 });
+  await expect(tools).toHaveCSS("opacity", "1");
+
+  // By keyboard alone: typed again, the caret out and back brings it.
+  await h.page.keyboard.type("z");
+  await expect(tools).toHaveCSS("opacity", "0");
+  await h.page.mouse.move(5, 5);
+  await expect(tools).toHaveCSS("opacity", "0");
+  await field.evaluate((ta: HTMLTextAreaElement) => ta.setSelectionRange(0, 0));
+  await h.page.keyboard.press("ArrowUp");
+  await expect(field).not.toBeFocused();
+  await h.page.keyboard.press("ArrowDown");
+  await expect(field).toBeFocused();
+  await expect(tools).toHaveCSS("opacity", "1");
+  expect(h.pageErrors).toEqual([]);
 });
 
 // Sixteen rows would cover half the note: the menu shows about ten and

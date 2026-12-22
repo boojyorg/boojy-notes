@@ -19,8 +19,8 @@ import {
   sleep,
   waitForFile,
 } from "./harness";
+import { localDay } from "../../src/utils/localDay";
 
-const TODAY = new Date().toISOString().slice(0, 10);
 const title = (page: Page) => page.getByRole("textbox", { name: "Note title" });
 const toast = (h: AppHandle) => h.page.locator("[data-toast-kind]");
 
@@ -152,7 +152,7 @@ test("an outside edit is taken while idle, kept both ways while typing, and a re
     await h.page.keyboard.press(END_OF_LINE);
     await h.page.keyboard.type(" mine");
     fs.writeFileSync(out.file("Draft.md"), "Theirs.\n");
-    const copy = `Draft (conflicted copy ${TODAY})`;
+    const copy = `Draft (conflicted copy ${localDay(new Date())})`;
     await expect(title(h.page)).toHaveText(copy, { timeout: 5_000 });
     await waitForFile(out.file(`${copy}.md`), (t) => t.includes("mine"));
     await sleep(SETTLE_MS);
@@ -228,7 +228,7 @@ test("a conflict copy that cannot be written keeps the edits here and says so, t
     await expect.poll(() => noteText(h.page)).toContain("mine");
 
     fs.chmodSync(out.dir, 0o755);
-    const copy = `Locked (conflicted copy ${TODAY})`;
+    const copy = `Locked (conflicted copy ${localDay(new Date())})`;
     await waitForFile(out.file(`${copy}.md`), (t) => t.includes("mine"), { timeout: 12_000 });
     expect(fs.readFileSync(out.file("Locked.md"), "utf8")).toBe("Theirs.\n");
     expect(h.pageErrors.filter((e) => !e.includes("conflict copy write failed"))).toEqual([]);

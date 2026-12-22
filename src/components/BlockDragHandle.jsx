@@ -55,9 +55,9 @@ export const HANDLE_GAP = 8;
  */
 const OWN_FIRST_ROW = "hr";
 /**
- * A code block's or diagram's first row is its frame's toolbar (language, copy),
- * not its first line of code, which stands a toolbar's height lower: the grip
- * meets the toolbar, the block's own top row. Measured hidden or shown.
+ * A code block's toolbar (language, copy) stands on its first line, a diagram's
+ * in the row above its code and drawing: the grip meets the toolbar, the block's
+ * top row either way. Measured hidden or shown.
  */
 const TOOLBAR_ROW = ":scope > .code-tools, :scope > .code-block > .code-tools";
 

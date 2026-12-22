@@ -282,9 +282,8 @@ export default function PhoneKeyBar({
     code: {
       fontFamily: mono,
       background: theme.inlineCode.bg,
-      border: `1px solid ${theme.inlineCode.border}`,
       borderRadius: 3,
-      padding: "0 4px",
+      padding: "1px 5px",
     },
     link: { color: theme.link.color, textDecoration: "underline" },
   };
