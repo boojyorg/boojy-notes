@@ -279,6 +279,8 @@ export function Tooltip({
             width: TAIL,
             height: TAIL,
             rotate: "45deg",
+            // Only the point below the edge: the half inside would cover the label.
+            clipPath: "polygon(100% 0, 100% 100%, 0 100%)",
             background: BG.elevated,
             // The hairline continues round the point; its inner sides stay open.
             borderRight: `1px solid ${BG.divider}`,
