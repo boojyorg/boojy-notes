@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-12-21 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2026-12-25 (what
 is wanted before 1.0 was revised on 2026-11-13); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
 *review §n* come from the whole-app review of 2026-09-07.
@@ -32,12 +32,12 @@ avoid. Bring existing notes in, create and edit without ceremony, find them agai
 files. Migration quality, editing comfort and access across devices are expected to matter
 more than any feature nobody else has. That is a product hypothesis, not validated demand.
 
-- **Next: Public Beta** (decided 2026-10-24). Phone sync, the previous goal, works in Tyr's
-  daily use (Mac and Pixel through Dropbox, offline writing included); the Android app is not
-  yet distributed. There is no date: a stage ships when it meets the bar, and its requirements
-  are the plan. Personal tools only; collaboration is excluded. **The order:** Public Beta;
-  1.0 (iOS, the web app, a second sync route); Boojy Cloud is weighed once third-party sync's
-  limits are known.
+- **Through v0.27, focus on daily use by Tyr and his mum.** Tyr already uses Dropbox on
+  Mac and Pixel, including offline writing. The next test is whether Mum can rely on her
+  Windows laptop and Pixel without routine help. The Android app is still in testing.
+  Public Beta remains the next stage. Defer wider rollout work until after this trial.
+  Personal tools only. Collaboration is excluded. Weigh Boojy Cloud once the limits of
+  third-party sync are known.
 - **Sync is provider-neutral.** Dropbox is the first provider built and tested, not a
   permanent requirement: **local use on every supported platform works with no Dropbox and no
   account**. Two kinds of sync are kept apart: the app editing a folder another app syncs
@@ -103,7 +103,42 @@ Product calls for Tyr.
 
 Problems Beta users can hit today. Each is small and comes before anything else.
 
-None open.
+- [ ] **Prevent an empty phone folder from wiping Dropbox.** If someone empties the notes
+  folder or recreates it under the same name while the app is closed, sync treats every
+  missing file as a deletion. Stop and ask before deleting every synced note. Test both
+  cases and prove that declining leaves Dropbox intact. Ship in v0.25.0 if ready, otherwise
+  prioritise v0.25.1. Tyr already uses this sync daily.
+
+## Beta priorities for v0.25–v0.27
+
+**v0.25 — Finish the release and protect existing notes**
+
+- Finish the release checks, publish v0.25.0 and update Tyr's Pixel.
+- Complete the Windows overwrite investigation. Record what the forced file ID clash
+  proves and whether it explains the original failure. Ship the safeguard in Fix now.
+
+**v0.26 — Test Mum's setup with disposable notes**
+
+- Resolve outstanding Windows risks around outside edits, renames and deletes. Explain
+  the intermittent failures or fix them and repeat the affected tests on Windows.
+- Test installation and an update on Mum's laptop and Pixel. Use a separate test folder
+  in her own Dropbox account. Keep it available offline on Windows through the Dropbox
+  desktop app and connect the Pixel directly to the same Dropbox folder.
+- Check both directions for creating, editing, renaming, moving and deleting notes.
+  Restart both devices and check again. Edit the same note offline on both devices and
+  verify both versions survive reconnection.
+- Make it clear when changes are pending, sync has finished or Dropbox needs attention.
+  Check that writing still works offline. Restore a note from an independent backup and
+  check that Mum can recover a deleted note herself.
+
+**v0.27 — Let daily use decide what to fix**
+
+- Spend two weeks using both setups daily, with disposable notes on Mum's devices.
+  Prioritise lost edits, confusing steps, recurring requests for help and sync delays
+  that interrupt either person's writing. Defer unrelated features.
+- Move Mum to real notes only once the deletion safeguard has shipped, the Windows and
+  recovery checks above pass, and the trial shows no unexplained loss or overwrites.
+  The goal is for her to switch devices and keep writing without routine help.
 
 ## Public Beta: requirements
 
@@ -321,12 +356,6 @@ none blocks a stage.
 
 ## Known issues
 
-- [ ] **A phone's notes folder emptied where it stands empties Dropbox** (2026-11-15 audit):
-  removed and made again under its old name, or every file deleted in the Files app, while the
-  app is closed. No "can't reach your notes folder" screen shows, so sync reads every note as
-  deleted on the phone and deletes it from Dropbox (kept there 30 days; the desktop keeps
-  Recently Deleted). A folder chosen again from that screen is safe: sync merges. The guard
-  is a pass that would delete every synced note stopping to ask.
 - [ ] **The editor renders once on every keystroke** (measured 2026-11-16): 36 keys, 36
   renders of `EditorArea`, though its memo comparator skips each one. The cause is inside the
   component and not yet found; ruled out: the comparator, the theme, layout, settings and
