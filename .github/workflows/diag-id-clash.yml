@@ -15,9 +15,9 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: october-pairs, part: pairs, build: october, arms: "clash,ordinary", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
-          - { name: today-pairs, part: pairs, build: today, arms: "clash", ref: d701c07d44385612fa9d691c6ba53040977541d0 }
-          - { name: october-shard3, part: shard, build: october, arms: "", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
+          - { name: october-shard3-a, part: shard, build: october, arms: "", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
+          - { name: october-shard3-b, part: shard, build: october, arms: "", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
+          - { name: october-shard3-c, part: shard, build: october, arms: "", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
     env:
       DIAG_OUT: ${{ github.workspace }}\out
       DIAG_BUILD: ${{ matrix.build }}

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 
 const file = process.argv[2];
-let text = fs.readFileSync(file, "utf8");
+let text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const swap = (from, to) => {
   if (text.split(from).length !== 2) throw new Error(`not found once: ${from}`);
   text = text.replace(from, () => to);
