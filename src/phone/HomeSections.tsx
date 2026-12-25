@@ -4,6 +4,7 @@ import { FoldChevronIcon } from "../components/Icons";
 import { setPinnedCollapsed, usePinnedCollapsed } from "../hooks/usePinned";
 import { useTheme } from "../hooks/useTheme";
 import { PHONE_ROW_H } from "../constants/layout";
+import { Z } from "../constants/zIndex";
 
 // The air under Pinned, before the list's name: 20 on screen, open or folded.
 const PINNED_END = 18;
@@ -59,7 +60,13 @@ export default function HomeSections({
 
   return (
     <>
-      <section aria-label="Pinned" data-testid="home-pinned" style={{ flexShrink: 0 }}>
+      <section
+        aria-label="Pinned"
+        data-testid="home-pinned"
+        // Where a drag pins or reorders (hooks/pinDrop.ts).
+        data-pin-zone=""
+        style={{ flexShrink: 0 }}
+      >
         <button
           type="button"
           data-testid="home-pinned-toggle"
@@ -82,11 +89,55 @@ export default function HomeSections({
         <Collapsible open={!folded}>{pinned.map(renderPinned)}</Collapsible>
         <div aria-hidden="true" data-testid="home-pinned-gap" style={{ height: PINNED_END }} />
       </section>
-      <div data-testid="home-location-name" style={heading}>
+      <div
+        data-testid="home-location-name"
+        className="sidebar-section-header"
+        data-drop-root="name"
+        style={heading}
+      >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {name}
         </span>
       </div>
     </>
+  );
+}
+
+/**
+ * The way out of a folder while a finger carries something from inside one:
+ * a bar over the top of the list that means the location itself. The
+ * desktop's location row stays at its list's top for this; Home's name
+ * scrolls away, or is not there at all without a pin. It is drawn over the
+ * list, so nothing moves under the finger, and shown by GlobalStyles alone.
+ */
+export function RootDropBar({ name, inset }: { name: string; inset: number }) {
+  const { theme } = useTheme();
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="root-drop-bar"
+      className="root-drop-bar sidebar-section-header"
+      data-drop-root="bar"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: Z.BASE,
+        alignItems: "center",
+        height: PHONE_ROW_H,
+        boxSizing: "border-box",
+        padding: `0 ${inset}px`,
+        background: theme.BG.standard,
+        borderBottom: `1px solid ${theme.BG.divider}`,
+        fontSize: 14,
+        fontWeight: 500,
+        color: theme.TEXT.secondary,
+      }}
+    >
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        Move to {name}
+      </span>
+    </div>
   );
 }

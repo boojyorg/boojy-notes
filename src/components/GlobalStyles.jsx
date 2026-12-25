@@ -11,6 +11,8 @@ import {
   CHROME_BTN,
   LABEL_PAD_X,
   MENU_PAD,
+  PHONE_LABEL_SIZE,
+  PHONE_ROW_H,
   ROW_INSET,
   SCROLLBAR_W,
   TOUCH,
@@ -404,6 +406,24 @@ export default function GlobalStyles() {
           will-change: transform;
           animation: drag-label-in var(--motion-enter) var(--ease-enter);
         }
+        /* Under a finger it is the row itself, at a row's size, glyph and all. */
+        .sidebar-drag-label.is-lifted {
+          gap: 6px;
+          max-width: 280px;
+          height: ${PHONE_ROW_H}px;
+          padding: 0 14px;
+          border-radius: 12px;
+          font-size: ${PHONE_LABEL_SIZE}px;
+        }
+        .sidebar-drag-label > svg { flex-shrink: 0; }
+        /* The finger that lifted a row is still down on it: its press grey
+           would read as a destination. */
+        html.is-phone body.row-dragging .sidebar-row[data-drag-origin]:not([data-drop-target]) {
+          background-color: transparent !important;
+        }
+        /* Home's way out of a folder, while something from inside one is carried. */
+        .root-drop-bar { display: none; }
+        body[data-drag-from-folder] .root-drop-bar { display: flex; }
         .sidebar-drag-label > span { overflow: hidden; text-overflow: ellipsis; }
         @keyframes drag-label-in { from { opacity: 0; scale: 0.96; } }
         .sidebar-drag-label.is-home {

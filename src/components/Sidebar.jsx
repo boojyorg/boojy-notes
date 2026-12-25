@@ -17,7 +17,8 @@ import {
 import { attachmentLabel, groupOtherFiles, nameAndType } from "../utils/otherFiles";
 import { useVaultView } from "../hooks/useVaultView";
 import { pinTops, settlePins } from "../hooks/pinDrop";
-import HomeSections from "../phone/HomeSections";
+import HomeSections, { RootDropBar } from "../phone/HomeSections";
+import { useRowHold } from "../phone/useRowHold";
 import { setPinnedCollapsed, usePinnedCollapsed } from "../hooks/usePinned";
 import { pinHints } from "../utils/pinned";
 import { focusNote } from "../utils/domHelpers";
@@ -474,6 +475,8 @@ const Sidebar = memo(function Sidebar({
   createFolder,
   createNote,
   handleSidebarPointerDown,
+  // The same drag for the phone's finger (phone/useRowHold.ts).
+  rowTouch,
   // The location's pinned note ids, in their order (hooks/usePinned.ts).
   pinned = NO_PINS,
   // Move a pin before another, or last (null).
@@ -544,6 +547,8 @@ const Sidebar = memo(function Sidebar({
     setSortMode,
     editedAt,
   } = useSidebar();
+
+  useRowHold(sidebarScrollRef, isPhone, rowTouch);
 
   // Anchor rect of the Sort button, or null when the Sort menu is closed.
   const [sortMenuAnchor, setSortMenuAnchor] = useState(null);
@@ -1562,8 +1567,15 @@ const Sidebar = memo(function Sidebar({
           a target as much as the rows in it. */}
       <div
         data-drop-zone=""
-        style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          position: isPhone ? "relative" : undefined,
+        }}
       >
+        {isPhone && <RootDropBar name={vaultName} inset={TREE_SPINE} />}
         {listHead}
 
         {/* The list's scroller: the tree alone on the desktop, results and the
@@ -1592,8 +1604,8 @@ const Sidebar = memo(function Sidebar({
               inset={TREE_SPINE}
             />
           )}
-          {/* The phone: the same pins in the vault's order (ordered on the
-              desktop), then the location's name over the tree. */}
+          {/* The phone: the same pins in the vault's order, then the
+              location's name over the tree. */}
           {isPhone && (
             <HomeSections
               pinned={livePinned}

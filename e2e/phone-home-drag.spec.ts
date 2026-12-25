@@ -1,0 +1,364 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { finger, holdsFelt, notesOnPhone, openPhone, PHONE, pinsOnPhone } from "./phoneApp";
+
+// Dragging Home's rows with a finger (useRowHold, useSidebarDrag): the real
+// Android app over a stand-in disk, so every outcome is read from its files.
+
+test.use(PHONE);
+
+/** Past HOLD_MS. */
+const HOLD = 500;
+/** Past SPRING_OPEN_MS. */
+const REST = 700;
+
+const FILES = {
+  "Plan.md": "Plan.\n",
+  "Ideas.md": "Ideas.\n",
+  "Home/List.md": "List.\n",
+  "Work/Brief.md": "Brief.\n",
+  "Work/Archive/Old.md": "Old.\n",
+};
+
+const list = (page: Page) => page.locator(".sidebar-scroll");
+const note = (page: Page, title: string) =>
+  list(page).locator("[data-note-id]").filter({ hasText: title });
+const folder = (page: Page, path: string) => list(page).locator(`[data-folder-path="${path}"]`);
+const pins = (page: Page) => page.locator("[data-pinned-id]");
+const pin = (page: Page, title: string) => pins(page).filter({ hasText: title });
+const lifted = (page: Page) => page.locator(".sidebar-drag-label");
+const bar = (page: Page) => page.getByTestId("root-drop-bar");
+const lit = (page: Page) => page.locator("[data-drop-target]");
+const menu = (page: Page) => page.getByRole("menu");
+const scrollTop = (page: Page) => list(page).evaluate((el) => el.scrollTop);
+
+const middle = async (row: Locator) => {
+  const b = (await row.boundingBox())!;
+  return { x: b.x + 90, y: b.y + b.height / 2 };
+};
+const touch = async (page: Page) => finger(await page.context().newCDPSession(page));
+type Finger = Awaited<ReturnType<typeof touch>>;
+
+/** Hold `row` till it lifts; the finger stays down. */
+async function hold(page: Page, f: Finger, row: Locator) {
+  const at = await middle(row);
+  await f.down(at.x, at.y);
+  await page.waitForTimeout(HOLD);
+  await expect(lifted(page)).toBeVisible();
+  return at;
+}
+async function carry(f: Finger, from: { x: number; y: number }, to: { x: number; y: number }) {
+  for (let i = 1; i <= 8; i++)
+    await f.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+}
+async function dragOnto(page: Page, f: Finger, row: Locator, to: Locator) {
+  const from = await hold(page, f, row);
+  await carry(f, from, await middle(to));
+}
+
+test("a tap opens the note, and a swipe that begins on a row scrolls and lifts nothing", async ({
+  page,
+}) => {
+  const many = Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => [`Note ${String(i).padStart(2, "0")}.md`, "x\n"]),
+  );
+  await openPhone(page, many);
+  const f = await touch(page);
+  const at = { x: 120, y: 600 };
+  await f.down(at.x, at.y);
+  await carry(f, at, { x: at.x, y: 250 });
+  // Held still at the end of the swipe: it stays a scroll, however long.
+  await page.waitForTimeout(HOLD);
+  await expect(lifted(page)).toHaveCount(0);
+  await f.up();
+  expect(await scrollTop(page)).toBeGreaterThan(200);
+  expect(await holdsFelt(page)).toBe(0);
+  await expect(menu(page)).toHaveCount(0);
+
+  await page.waitForTimeout(400); // the fling
+  const row = note(page, "Note 30");
+  await row.scrollIntoViewIfNeeded();
+  await row.tap();
+  await expect(page.locator("[data-title]").first()).toHaveText("Note 30");
+});
+
+test("a hold is felt once and lifts the row; let go, it is the row's menu and nothing moved", async ({
+  page,
+}) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  await hold(page, f, note(page, "Plan"));
+  expect(await holdsFelt(page)).toBe(1);
+  await expect(lifted(page)).toHaveText("Plan");
+  // Over the finger, whole, where it can be seen.
+  const row = (await note(page, "Plan").boundingBox())!;
+  const up = (await lifted(page).boundingBox())!;
+  expect(up.y + up.height).toBeLessThan(row.y + row.height / 2);
+  await expect(note(page, "Plan")).toHaveCSS("opacity", "0.4");
+  await expect(menu(page)).toHaveCount(0);
+  await f.up();
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page).getByRole("menuitem", { name: /Move to/ })).toBeVisible();
+  await expect(lifted(page)).toHaveCount(0);
+  // Not opened: the release was no tap.
+  await expect(list(page)).toBeVisible();
+  expect(await notesOnPhone(page)).toEqual(Object.keys(FILES).sort());
+});
+
+test("a folder's hold is its menu, and leaves it as it was, open or closed", async ({ page }) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  await hold(page, f, folder(page, "Work"));
+  // The glyph goes with the name.
+  await expect(lifted(page).locator("svg")).toHaveCount(1);
+  await expect(lifted(page)).toHaveText("Work");
+  await f.up();
+  await expect(menu(page).getByRole("menuitem", { name: /Rename/ })).toBeVisible();
+  await expect(folder(page, "Work")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a note goes into the folder that is lit", async ({ page }) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  await dragOnto(page, f, note(page, "Plan"), folder(page, "Home"));
+  await expect(lit(page)).toHaveCount(1);
+  await expect(folder(page, "Home")).toHaveAttribute("data-drop-target", "");
+  // Already at the top: no way out of a folder is offered.
+  await expect(bar(page)).toBeHidden();
+  await f.up();
+  await expect
+    .poll(() => notesOnPhone(page))
+    .toEqual(["Home/List.md", "Home/Plan.md", "Ideas.md", "Work/Archive/Old.md", "Work/Brief.md"]);
+  await expect(menu(page)).toHaveCount(0);
+  await expect(lifted(page)).toHaveCount(0);
+});
+
+test("a rest opens a closed folder, and the drop goes into the one inside", async ({ page }) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  const from = await hold(page, f, note(page, "Ideas"));
+  const work = await middle(folder(page, "Work"));
+  await carry(f, from, work);
+  await page.waitForTimeout(REST);
+  await expect(folder(page, "Work")).toHaveAttribute("aria-expanded", "true");
+  await carry(f, work, await middle(folder(page, "Work/Archive")));
+  await expect(folder(page, "Work/Archive")).toHaveAttribute("data-drop-target", "");
+  await f.up();
+  await expect.poll(() => notesOnPhone(page)).toContain("Work/Archive/Ideas.md");
+});
+
+test("a folder goes into another with all it holds, never into itself or its own", async ({
+  page,
+}) => {
+  await openPhone(page, FILES);
+  await folder(page, "Work").tap();
+  const f = await touch(page);
+  // Onto its own child: nothing lit, nothing moved.
+  await dragOnto(page, f, folder(page, "Work"), folder(page, "Work/Archive"));
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  await expect(lifted(page)).toHaveCount(0);
+  expect(await notesOnPhone(page)).toEqual(Object.keys(FILES).sort());
+
+  await dragOnto(page, f, folder(page, "Work"), folder(page, "Home"));
+  await f.up();
+  await expect
+    .poll(() => notesOnPhone(page))
+    .toEqual([
+      "Home/List.md",
+      "Home/Work/Archive/Old.md",
+      "Home/Work/Brief.md",
+      "Ideas.md",
+      "Plan.md",
+    ]);
+});
+
+test("the bar at the top takes a note or a folder out to the location itself", async ({ page }) => {
+  await openPhone(page, FILES);
+  await folder(page, "Work").tap();
+  const f = await touch(page);
+  const from = await hold(page, f, note(page, "Brief"));
+  await expect(bar(page)).toBeHidden(); // not for a hold that may only want the menu
+  await carry(f, from, { x: from.x, y: from.y - 30 });
+  await expect(bar(page)).toBeVisible();
+  await expect(bar(page)).toContainText("Move to");
+  await carry(f, { x: from.x, y: from.y - 30 }, await middle(bar(page)));
+  await expect(bar(page)).toHaveAttribute("data-drop-target", "");
+  await f.up();
+  await expect.poll(() => notesOnPhone(page)).toContain("Brief.md");
+  await expect(bar(page)).toBeHidden();
+
+  const next = await hold(page, f, folder(page, "Work/Archive"));
+  await carry(f, next, { x: next.x, y: next.y - 30 });
+  await carry(f, { x: next.x, y: next.y - 30 }, await middle(bar(page)));
+  await f.up();
+  await expect.poll(() => notesOnPhone(page)).toContain("Archive/Old.md");
+});
+
+test("near an edge the list scrolls under the finger, but not under a hold that has not moved", async ({
+  page,
+}) => {
+  const many = Object.fromEntries(
+    Array.from({ length: 30 }, (_, i) => [`F${String(i).padStart(2, "0")}/n.md`, "x\n"]),
+  );
+  await openPhone(page, { ...many, "Loose.md": "x\n" });
+  const f = await touch(page);
+  const rows = list(page).locator("[data-folder-path]");
+  const edge = await rows.evaluateAll(
+    (els) => els.findIndex((el) => el.getBoundingClientRect().bottom > window.innerHeight - 20) - 1,
+  );
+  const from = await hold(page, f, rows.nth(edge));
+  await page.waitForTimeout(400);
+  expect(await scrollTop(page)).toBe(0);
+  const low = { x: from.x, y: 790 };
+  await carry(f, from, { x: from.x, y: from.y - 40 });
+  await carry(f, { x: from.x, y: from.y - 40 }, low);
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(150);
+  // Back over the middle: it stops there.
+  await carry(f, low, { x: from.x, y: 400 });
+  const there = await scrollTop(page);
+  await page.waitForTimeout(200);
+  expect(await scrollTop(page)).toBe(there);
+  await f.cancel();
+});
+
+test("Back, a second finger, and the system taking the touch: nothing moves by accident", async ({
+  page,
+}) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  const before = Object.keys(FILES).sort();
+
+  // Android's Back is an Escape to the app (usePhoneScreens).
+  await dragOnto(page, f, note(page, "Plan"), folder(page, "Work"));
+  await page.waitForTimeout(REST);
+  await expect(folder(page, "Work")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(lit(page)).toHaveCount(0);
+  await expect(folder(page, "Work")).toHaveAttribute("aria-expanded", "false");
+  await f.up();
+  await expect(menu(page)).toHaveCount(0);
+
+  await dragOnto(page, f, note(page, "Plan"), folder(page, "Work"));
+  await f.cancel();
+  await expect(lifted(page)).toHaveCount(0);
+  await expect(lit(page)).toHaveCount(0);
+
+  // The app sent to the background mid-drag.
+  await dragOnto(page, f, note(page, "Plan"), folder(page, "Work"));
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(lifted(page)).toHaveCount(0);
+  await f.up();
+
+  // Let go over another note: no destination.
+  await dragOnto(page, f, note(page, "Plan"), note(page, "Ideas"));
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  await expect(menu(page)).toHaveCount(0);
+
+  // And the list still answers a tap.
+  expect(await notesOnPhone(page)).toEqual(before);
+  await folder(page, "Work").tap();
+  await expect(folder(page, "Work")).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a second finger beside a held row leaves the drag to the first", async ({ page }) => {
+  await openPhone(page, FILES);
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  const from = await hold(page, f, note(page, "Plan"));
+  const home = await middle(folder(page, "Home"));
+  await carry(f, from, home);
+  const both = (type: "touchStart" | "touchMove") =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [
+        { ...home, id: 0 },
+        { x: 300, y: 700, id: 1 },
+      ],
+    });
+  await both("touchStart");
+  await both("touchMove");
+  await expect(folder(page, "Home")).toHaveAttribute("data-drop-target", "");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => notesOnPhone(page)).toContain("Home/Plan.md");
+});
+
+test("a pin is put in a new place, and its file stays where it is", async ({ page }) => {
+  const order = ["Plan.md", "Ideas.md", "Work/Brief.md"];
+  await openPhone(page, FILES, order);
+  await expect(pins(page)).toHaveText(["Plan", "Ideas", "Brief"]);
+  const f = await touch(page);
+  const from = await hold(page, f, pin(page, "Brief"));
+  const top = await middle(pin(page, "Plan"));
+  await carry(f, from, { x: top.x, y: top.y - 5 });
+  await expect(bar(page)).toBeHidden();
+  await f.up();
+  await expect(pins(page)).toHaveText(["Brief", "Plan", "Ideas"]);
+  await expect.poll(() => pinsOnPhone(page)).toEqual(["Work/Brief.md", "Plan.md", "Ideas.md"]);
+  expect(await notesOnPhone(page)).toEqual(Object.keys(FILES).sort());
+});
+
+test("a note carried to Pinned is pinned where the line shows, and a folder is not", async ({
+  page,
+}) => {
+  await openPhone(page, FILES, ["Plan.md", "Home/List.md"]);
+  await expect(pins(page)).toHaveCount(2);
+  const f = await touch(page);
+  const from = await hold(page, f, note(page, "Ideas"));
+  const second = (await pin(page, "List").boundingBox())!;
+  await carry(f, from, { x: 120, y: second.y + 6 });
+  await expect(page.locator(".pin-drop-line")).toHaveCount(1);
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  await expect.poll(() => pinsOnPhone(page)).toEqual(["Plan.md", "Ideas.md", "Home/List.md"]);
+  expect(await notesOnPhone(page)).toEqual(Object.keys(FILES).sort());
+
+  const folderFrom = await hold(page, f, folder(page, "Work"));
+  await carry(f, folderFrom, { x: 120, y: second.y + 6 });
+  await expect(page.locator(".pin-drop-line")).toHaveCount(0);
+  await f.up();
+  expect(await pinsOnPhone(page)).toHaveLength(3);
+});
+
+test("a folded Pinned opens on a rest, and folds again if nothing was pinned", async ({ page }) => {
+  await openPhone(page, FILES, ["Plan.md"]);
+  const toggle = page.getByTestId("home-pinned-toggle");
+  await toggle.tap();
+  await expect(pins(page)).toHaveCount(0);
+  const f = await touch(page);
+  await dragOnto(page, f, note(page, "Ideas"), toggle);
+  await page.waitForTimeout(REST);
+  await expect(pins(page)).toHaveCount(1);
+  await f.cancel();
+  await expect(pins(page)).toHaveCount(0);
+  expect(await pinsOnPhone(page)).toEqual(["Plan.md"]);
+});
+
+test("a pinned note carried onto a folder moves there and stays pinned; past the pins, nothing", async ({
+  page,
+}) => {
+  await openPhone(page, FILES, ["Plan.md", "Work/Brief.md"]);
+  const f = await touch(page);
+  // An overshoot onto the location's name, right under the pins.
+  await dragOnto(page, f, pin(page, "Brief"), page.getByTestId("home-location-name"));
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  expect(await notesOnPhone(page)).toEqual(Object.keys(FILES).sort());
+
+  await dragOnto(page, f, pin(page, "Plan"), folder(page, "Home"));
+  await expect(folder(page, "Home")).toHaveAttribute("data-drop-target", "");
+  await f.up();
+  await expect.poll(() => notesOnPhone(page)).toContain("Home/Plan.md");
+  await expect.poll(() => pinsOnPhone(page)).toEqual(["Home/Plan.md", "Work/Brief.md"]);
+  await expect(pins(page)).toHaveText(["Plan", "Brief"]);
+});
+
+test("a recent card is not picked up: its row still swipes", async ({ page }) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  const at = await middle(page.getByTestId("recent-card").first());
+  await f.down(at.x, at.y);
+  await page.waitForTimeout(HOLD);
+  await expect(lifted(page)).toHaveCount(0);
+  await f.cancel();
+});

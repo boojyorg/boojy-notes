@@ -178,19 +178,22 @@ export function startPinReorder(row: HTMLElement, startY: number) {
  * The pointer is at (x, y): the pin takes the place it has been carried to,
  * held at the first and last, as if the row itself had travelled with the
  * pointer. Away from the pins it goes home; coming back takes it up again.
+ * `scrolled` is how far the list has scrolled under it since, on screen.
  * Answers whether the pin is among the pins.
  */
-export function updatePinReorder(x: number, y: number) {
+export function updatePinReorder(x: number, y: number, scrolled = 0) {
   if (!reorder) return false;
   const { section, rows, from, pitch, firstTop, originTop, startY, zoom } = reorder;
   const side = section.getBoundingClientRect();
   const air = Number.parseFloat(getComputedStyle(section).marginBottom) || 0;
   const inside =
-    y >= firstTop - LEAVE_Y &&
+    y >= firstTop - scrolled - LEAVE_Y &&
     y <= side.bottom + Math.min(REACH, air) * zoom &&
     x >= side.left - LEAVE_X &&
     x <= side.right + LEAVE_X;
-  const target = inside ? pinSlot(originTop + y - startY, firstTop, pitch, rows.length) : from;
+  const target = inside
+    ? pinSlot(originTop + y - startY + scrolled, firstTop, pitch, rows.length)
+    : from;
   if (target !== reorder.target) {
     reorder.target = target;
     paint();
