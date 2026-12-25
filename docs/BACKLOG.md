@@ -19,7 +19,8 @@ else sit in Fix now.
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
 recorded so a preference and its open question are not lost. Last reviewed: 2026-12-21 (what
-is wanted before 1.0 was revised on 2026-11-13); the 1.0 scope pass was 2026-10-24 (a
+is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
+2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
 *review §n* come from the whole-app review of 2026-09-07.
 
@@ -65,6 +66,8 @@ more than any feature nobody else has. That is a product hypothesis, not validat
 - **Dependable everyday Markdown and interoperability come before more formatting features.**
   The read/render, edit/write and preservation contract lives in
   `docs/SPEC-markdown-source-of-truth.md`; broader syntax support need not expand the menus.
+  **Everyday usability comes before obscure Markdown compatibility** (2026-12-20); the
+  preservation promise is unchanged.
 - **One visible note and one New Note workflow.** Opening a note replaces it; no tabs, no
   split view. Every entry point (the button, Cmd+N, a folder's menu, any later global shortcut
   or share action) runs the same creation; there is no separate quick-note type.
@@ -213,7 +216,9 @@ Public Beta, plus:
   and its state said plainly, export and import, the app loading offline with updates that
   never reload mid-typing, attachments, one writer across tabs, a full quota handled, notes in
   today's `localStorage` carried over. Folder access in Chromium desktop is an extra. Chrome,
-  Edge and Safari supported; Firefox best effort.
+  Edge and Safari supported; Firefox best effort. **Wanted sooner** (Tyr, 2026-12-20): first,
+  opening a browser and writing at once; later, reaching synced notes from anywhere. Where it
+  falls in the order is not decided.
 - **A second supported sync route**, desktop to mobile (Open decisions). Sync on the web is
   separately scoped (Future), not part of 1.0.
 
@@ -234,9 +239,6 @@ Public Beta, plus:
   bookmarklet, the Shortcuts app and Raycast, and later a web clipper (Future). Initial focus,
   location and the moment an empty note becomes a file are undecided for every entry point. Not
   accepted: deriving the title from the first line.
-- **Compare two versions** in Version History: what changed between a version and now, or
-  between two, additions and removals marked. It also serves a conflicted copy and the version
-  kept before a link update.
 - **Rename a tag everywhere**: as links follow a rename, a version of each note first and one
   notice with the count. Narrower than replacing across every note, which stays declined.
 - **Language support**: the interface in at least a few languages. The text is pulled out of
@@ -250,6 +252,29 @@ Public Beta, plus:
 
 Optional. Each is considered on its own, judged by daily-drive friction, and may be declined;
 none blocks a stage.
+
+### Everyday polish (Tyr, 2026-12-20)
+
+The aim of this phase: the app as it is, made to feel polished, fast and finished, understated
+and instantly recognisable. Small everyday frustrations first; no redesign, no refactor, little
+customisation, no gamification. These are ideas in Tyr's rough order, **not a specification or a
+commitment to build them all**.
+
+- **A linked note previewed on hover.** Try three sizes live before choosing one.
+- **Search that forgives a typo**, in note titles and folder names only. Exact matches stay
+  first. Any later filter is a control on screen, never syntax to learn. Building it changes the
+  UI rule's "no fuzzy matching".
+- **Folder colours and icons**: 8 colours and 24 Lucide icons (6 × 4). Only the icon is
+  coloured; label and row stay neutral, with Light and Dark variants, selection never
+  colour-only and a reset to the default. Kept in the vault in a file of its own under `.boojy/`
+  (one file per concern, never the pins'); never renames a directory or adds emoji to its name.
+  Not approved: per-note icons, and text or background colour inside notes (no portable Markdown).
+- **Turn selected blocks into a note**, leaving a link in their place.
+- **Lower:** `/date`, `/today` and `/time`; templates made from ordinary notes; moving a
+  selection to an existing note. Also lower, and described elsewhere in this file: a paste from
+  a spreadsheet, import and export.
+
+### Other candidates
 
 - **Callout contents as real blocks.** Lists, fences and nested callouts inside a callout show
   as text today, kept byte for byte. Not now (2026-11-06): no note in Tyr's vaults nests a
@@ -277,7 +302,9 @@ none blocks a stage.
   the caret if hand-aligning pipes becomes a chore. Decided, to revisit after use: no slash
   menu in it (`/` is typed there constantly) and no alignment as you type (it moves text under
   the caret).
-- **Version History, later**: a Settings switch for all notes; history through Boojy Cloud.
+- **Version History, later** (development paused 2026-12-20; what exists stays): comparing two
+  versions, additions and removals marked, which would also serve a conflicted copy; a Settings
+  switch for all notes; history through Boojy Cloud.
   Neither sync nor history replaces an independent backup.
 - **Searchable `/link`.** Consider an entry point to the existing inline-link controls, not a
   new block type. Discoverability and interaction need live judgement; adding it may be declined.
@@ -568,14 +595,8 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
   text blocks for now); a shortcut for it (⌥⌘F is AltGr+F on some Windows layouts); Move
   footnotes to bottom on the phone, where no menu offers it yet.
 - **Someday (Tyr, 2026-09-30), each as Obsidian does it:** unlinked mentions
-  under the backlinks; a linked note previewed on hover; moving a selection into a new note,
-  leaving a link; emoji by `:name:`; smart quotes and arrows (never in code); the Mac Share
+  under the backlinks; emoji by `:name:`; smart quotes and arrows (never in code); the Mac Share
   menu, through the `boojy-notes://` link.
-- **Folder colours and icons** (2026-09-30: about 25 icons and 8 colours). Colour the folder
-  glyph, keep the label and row neutral; Light and Dark variants; selection never colour-only;
-  a reset to the default. Catalogue undecided (a first set from Lucide is one option). Kept in
-  the vault in a file of its own under `.boojy/` (one file per concern, never the pins'); never renames a directory or adds emoji to its name. Not
-  approved: per-note icons, and text or background colour inside notes (no portable Markdown).
 - **Not before 1.0** (Tyr, 2026-11-13: not used, so not built yet): citations from a `.bib`
   file; a view of every unticked to-do; scheduled backups of the whole folder; restoring a
   folder to a date; mentions of a note's name that are not links; editing an embedded note in
@@ -637,6 +658,9 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
   vault: not now** (2026-09-24). An encrypted file is no longer an ordinary file anyone can open,
   search cannot read it, and Obsidian cannot either; FileVault already covers a lost laptop.
   Revisit with Boojy Cloud.
+- **A private Boojy Cloud experiment**, for Tyr alone (an idea, 2026-12-20; no commitment). If
+  it is ever offered: free storage, no paid plans before the full release, never upselling or
+  charging for editing.
 - **Free hosting.** When a quota is reached: local writing continues, nothing is deleted, the
   app distinguishes saved locally from synced. Still needed: account management, abuse
   controls, history accounting, a sustainable hosting budget. The September 2026 research
@@ -652,10 +676,9 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
 
 ## Not doing
 
-No AI features or agents; no calendar, Inbox, daily notes or templates (reconsidered only if
-duplicating notes by hand becomes a daily chore); no tabs or split view; no separate
-quick-note workflow; no command palette (the menu bar and shortcuts are the keyboard path); no
-fuzzy matching in Search. The spec excludes layouts and blocks that cannot round-trip to
+No AI features or agents; no calendar, Inbox, daily or weekly notes; no tabs or split view; no
+separate quick-note workflow; no command palette (the menu bar and shortcuts are the keyboard
+path); no fuzzy matching of note text in Search. The spec excludes layouts and blocks that cannot round-trip to
 readable Markdown.
 
 Also declined: **graph view, permanently**; Canvas, slides, reading mode, focus mode;
@@ -666,5 +689,4 @@ notes run long); a vim mode; a git interface (a vault kept in git keeps git); mo
 for now; folding headings, toggle blocks and columns (no Markdown form); sketching, audio
 recording, transcription and scanning (a Markdown editor, not a drawing or recording app); date
 groups in the list; merging notes; replacing across every note (one wrong pattern damages them
-all); link preview cards (a YouTube card may return); inserting today's date; text search in
-pictures; custom CSS and plugins; per-note icons; Collapse all folders.
+all); link preview cards (a YouTube card may return); text search in pictures; custom CSS and plugins; per-note icons; Collapse all folders.
