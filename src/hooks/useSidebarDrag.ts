@@ -252,7 +252,7 @@ export function useSidebarDrag({
     // neither does what is lifted off it), with a count when several travel.
     // Under a finger it is the row itself, so a folder brings its glyph.
     const name =
-      (type !== "folder" && noteDataRef.current?.[id]?.title) ||
+      ((type === "note" || sd.finger) && noteDataRef.current?.[id]?.title) ||
       el.textContent?.trim() ||
       "Untitled";
     const label = document.createElement("div");
@@ -322,9 +322,12 @@ export function useSidebarDrag({
         ? scrollEl.parentElement?.querySelector('[data-drop-root="bar"]')
         : scrollEl.querySelector("[data-drop-root]");
       const top = head ? Math.max(rect.top, head.getBoundingClientRect().bottom) : rect.top;
+      // A finger that overshoots the top goes on scrolling, unless the bar is
+      // there to be aimed at.
+      const y = sd.finger && top === rect.top ? Math.max(sd.y, top) : sd.y;
       const speed =
         (!sd.reordering || sd.finger) && sd.x >= rect.left && sd.x <= rect.right
-          ? edgeScrollSpeed(sd.y, top, rect.bottom)
+          ? edgeScrollSpeed(y, top, rect.bottom)
           : 0;
       // Whole pixels only, the rest carried: a slow scroll must not stall on
       // a fraction that rounds to nothing every frame.
@@ -343,6 +346,9 @@ export function useSidebarDrag({
   /** Whether the pointer, over `at`, is in the list's empty space under its last row. */
   const underRows = (at: Element | null) => {
     const sd = sidebarDrag.current;
+    // On the phone a pin has no such place: the name it would light may have
+    // scrolled away (and the bar is not for pins), and nothing moves unshown.
+    if (sd.finger && sd.type === "pin") return false;
     if (!at || !sd.scrollEl?.contains(at) || at.closest(ROWS)) return false;
     const rows = sd.scrollEl.querySelectorAll(ROWS);
     const last = rows[rows.length - 1];
@@ -370,12 +376,7 @@ export function useSidebarDrag({
       over ??
       // The space under the last row is the folder shown, and lights its row.
       (underRows(row)
-        ? zone.querySelector<HTMLElement>(
-            // The bar is not shown for a pin.
-            sd.type === "pin"
-              ? '[data-drop-root]:not([data-drop-root="bar"]), [data-drop-scope]'
-              : "[data-drop-root], [data-drop-scope]",
-          )
+        ? zone.querySelector<HTMLElement>("[data-drop-root], [data-drop-scope]")
         : null);
     if (!el || !zone.contains(el)) return null;
     const folder = el.dataset.folderPath ?? el.dataset.dropScope ?? "";

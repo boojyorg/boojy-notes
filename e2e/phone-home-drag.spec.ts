@@ -362,3 +362,71 @@ test("a recent card is not picked up: its row still swipes", async ({ page }) =>
   await expect(lifted(page)).toHaveCount(0);
   await f.cancel();
 });
+
+test("a pin let go in the empty space under the list moves nothing, its heading in view or not", async ({
+  page,
+}) => {
+  const many = Object.fromEntries(
+    Array.from({ length: 14 }, (_, i) => [`N${String(i).padStart(2, "0")}.md`, "x\n"]),
+  );
+  const files = { ...many, "Work/Brief.md": "Brief.\n" };
+  await openPhone(page, files, ["Work/Brief.md"]);
+  const f = await touch(page);
+  const heading = page.getByTestId("home-location-name");
+  const under = { x: 120, y: 780 };
+  const emptyThere = () =>
+    page.evaluate(({ x, y }) => {
+      const at = document.elementFromPoint(x, y);
+      return !!at?.closest(".sidebar-scroll") && !at.closest("[data-note-id], [data-folder-path]");
+    }, under);
+
+  // Carried down until the list has scrolled its heading away under the finger.
+  const from = await hold(page, f, pin(page, "Brief"));
+  await carry(f, from, under);
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(0);
+  await expect.poll(emptyThere).toBe(true);
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  await expect(lifted(page)).toHaveCount(0);
+  await page.waitForTimeout(400); // past the save debounce
+  expect(await notesOnPhone(page)).toEqual(Object.keys(files).sort());
+  expect(await pinsOnPhone(page)).toEqual(["Work/Brief.md"]);
+});
+
+test("pins longer than the screen: the list scrolls under one being ordered, both ways", async ({
+  page,
+}) => {
+  const names = Array.from({ length: 30 }, (_, i) => `P${String(i).padStart(2, "0")}`);
+  const paths = names.map((n) => `${n}.md`);
+  await openPhone(page, Object.fromEntries(paths.map((p) => [p, "x\n"])), paths);
+  const f = await touch(page);
+
+  // The first, carried to the bottom edge and held there, then set down
+  // where the finger is: under a pin that was off screen when it was lifted.
+  const from = await hold(page, f, pin(page, "P00"));
+  await carry(f, from, { x: from.x, y: 785 });
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(300);
+  await carry(f, { x: from.x, y: 785 }, { x: from.x, y: 400 });
+  await page.waitForTimeout(200);
+  // Its own row has slid to the place under the finger.
+  const own = (await pin(page, "P00").boundingBox())!;
+  expect(Math.abs(own.y + own.height / 2 - 400)).toBeLessThan(own.height);
+  await expect(lit(page)).toHaveCount(0);
+  await f.up();
+  await expect.poll(async () => (await pinsOnPhone(page)).indexOf("P00.md")).toBeGreaterThan(8);
+  const order = await pinsOnPhone(page);
+  const at = order.indexOf("P00.md");
+  expect(order.filter((p) => p !== "P00.md")).toEqual(paths.slice(1));
+  await expect(pins(page)).toHaveText(order.map((p) => p.replace(".md", "")));
+
+  // And back up to the top.
+  await page.waitForTimeout(300);
+  const again = await hold(page, f, pin(page, "P00"));
+  await carry(f, again, { x: again.x, y: 60 });
+  await expect.poll(() => scrollTop(page)).toBe(0);
+  await carry(f, { x: again.x, y: 60 }, { x: again.x, y: from.y });
+  await f.up();
+  await expect.poll(() => pinsOnPhone(page)).toEqual(paths);
+  expect(at).toBeGreaterThan(8);
+  expect(await notesOnPhone(page)).toEqual(paths);
+});
