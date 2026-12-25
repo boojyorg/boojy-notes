@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.25.0 — 2026-12-25
+
 ### Improvements
 
 - **Pinned notes** — Pin a note from its ··· menu, its right-click menu or with ⇧⌘P, and it appears in a Pinned section at the top of the sidebar, a second way to reach it: the note stays where it is in its folder. Click the word Pinned to fold the section away. Two pinned notes with the same name show their folders. The pins are kept in the storage location itself (a small file, `.boojy/pinned.json`), so they follow a note you rename or move and survive a reinstall. Deleting a pinned note unpins it; Undo puts it back, pinned where it was. Pinned and the location's name now scroll with the list, with the location's name staying at the top.

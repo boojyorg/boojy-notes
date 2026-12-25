@@ -109,18 +109,22 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 - [ ] **Prevent an empty phone folder from wiping Dropbox.** If someone empties the notes
   folder or recreates it under the same name while the app is closed, sync treats every
   missing file as a deletion. Stop and ask before deleting every synced note. Test both
-  cases and prove that declining leaves Dropbox intact. Ship in v0.25.0 if ready, otherwise
-  prioritise v0.25.1. Tyr already uses this sync daily.
+  cases and prove that declining leaves Dropbox intact. Tyr already uses this sync daily.
 
 ## Beta priorities for v0.25–v0.27
 
-**v0.25 — Finish the release and protect existing notes**
+**v0.25.1 — Phone safety and code block controls**
 
-- Finish the release checks, publish v0.25.0 and update Tyr's Pixel. Ship the deletion
-  safeguard above in this release or the next patch.
+- Ship the Dropbox deletion safeguard in Fix now.
+- [ ] On Android, the first tap in a code block should reveal hidden controls and place
+  the caret, even when the tap lands where Copy or the language picker appears. Only a
+  tap that starts on a visible button should activate it. Test both targets after typing
+  hides them again.
 
 **v0.26 — Test Mum's setup with disposable notes**
 
+- [ ] On Android, drag to reorder pins and move notes and folders. Moving a pinned note
+  keeps it pinned. Ordinary rows keep their automatic sort order.
 - [ ] Investigate whether typing on Windows can overwrite a Dropbox edit to the open note
   when another note is deleted at the same time. Reproduce with a regression test and
   verify both edits survive. Explain or fix intermittent Windows failures around outside
@@ -182,10 +186,8 @@ the test its rule names when it is built.
 
 **Organisation**
 
-- **Pinned notes, the same on every device**: on the desktop and the phone now, kept in the
-  vault as `.boojy/pinned.json` and synced. The phone shows the desktop's order and does not
-  reorder (by decision, for now). An offline Mac's change and a phone's made meanwhile meet as
-  Dropbox's own conflicted copy, which nothing reads. Not planned: pinned folders.
+- **Conflicting pin orders.** When an offline Mac and phone both change pins, Dropbox
+  can create a conflicted copy that the app ignores. Account for both changes.
 
 **Phone (Android)**
 
@@ -233,7 +235,7 @@ the test its rule names when it is built.
 - The privacy page names Dropbox; Dropbox production approval (500 users in development; the
   50th starts a two-week deadline).
 
-**Build order**: the boundaries (platforms, storage, recovery); Fix now; pinned notes;
+**Build order**: the boundaries (platforms, storage, recovery); Fix now; pin conflicts;
 Android storage and a moved vault's identity; one resolution for attachments and links;
 renames, heading jumps, backlinks; PDF export and onboarding; device, access and
 performance acceptance. Signing and stores alongside. **Start early**, since they wait on
