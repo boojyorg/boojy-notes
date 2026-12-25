@@ -267,8 +267,8 @@ never holds a byte sequence the syntax cannot.**
 
 ## Code blocks
 
-**One hover toolbar per code block**, on its first line, gone while you type (it
-covers a long line); a diagram's has a row. `code-language.spec.ts`. **A `mermaid` fence is drawn** (`DiagramView`), its code
+**One hover toolbar per code block**, on its first line, gone while you type; a tap on it
+hidden is the code's; a diagram's has a row. `code-language.spec.ts`, `code-tools-tap.spec.ts`. **A `mermaid` fence is drawn** (`DiagramView`), its code
 open till `</>` closes it. `diagram.spec.ts`. **A `markdown` one is painted as the Markdown
 view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens one.
 

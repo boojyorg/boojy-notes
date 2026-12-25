@@ -1249,6 +1249,8 @@ ${tagPillCss(theme)}
           opacity: 0;
           pointer-events: none;
         }
+        /* A finger's tap that found it hidden goes to the code (CodeBlock). */
+        .code-block[data-through] .code-tools { pointer-events: none; }
         /* A diagram's stands in the row above its code and drawing. */
         .diagram-block > .code-tools { top: 2px; right: 2px; }
         .code-tool {

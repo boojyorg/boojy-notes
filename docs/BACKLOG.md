@@ -110,14 +110,6 @@ None open.
 
 ## Beta priorities for v0.25–v0.27
 
-**v0.25.1 — Phone safety and code block controls**
-
-- Ship the Dropbox deletion safeguard in Fix now.
-- [ ] On Android, the first tap in a code block should reveal hidden controls and place
-  the caret, even when the tap lands where Copy or the language picker appears. Only a
-  tap that starts on a visible button should activate it. Test both targets after typing
-  hides them again.
-
 **v0.26 — Test Mum's setup with disposable notes**
 
 - [ ] On Android, drag to reorder pins and move notes and folders. Moving a pinned note
