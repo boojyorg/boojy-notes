@@ -249,6 +249,10 @@ export function describeProblem(problem: SyncProblem): {
       return {
         text: `Dropbox no longer has the ${problem.count} files it synced with this phone. They are still here. Put them back or remove them in Settings.`,
       };
+    case "all-missing":
+      return {
+        text: `This phone no longer has ${problem.count} files it synced with Dropbox. They are still in Dropbox. Bring them back or delete them in Settings.`,
+      };
   }
 }
 

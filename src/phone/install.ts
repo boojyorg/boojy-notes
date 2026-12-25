@@ -349,7 +349,7 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
       status: sync.status.status,
       subscribe: sync.status.subscribe,
       syncNow: sync.syncNow,
-      answerAllDeleted: sync.answerAllDeleted,
+      answerHeld: sync.answerHeld,
       signInAgain: sync.signInAgain,
       connect: sync.connect,
       disconnect: sync.disconnect,

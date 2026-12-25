@@ -290,6 +290,10 @@ describe("what a problem says", () => {
     expect(emptied.text).toContain("36 files");
     expect(emptied.text).toContain("still here");
     expect(emptied.action).toBeUndefined();
+    const missing = describeProblem({ kind: "all-missing", count: 36 });
+    expect(missing.text).toContain("36 files");
+    expect(missing.text).toContain("still in Dropbox");
+    expect(missing.action).toBeUndefined();
     expect(describeProblem({ kind: "signed-out" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "other-account" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "dropbox-full" }).action).toBe("retry");

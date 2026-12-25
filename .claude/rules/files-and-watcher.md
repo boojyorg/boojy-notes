@@ -18,7 +18,7 @@
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
 - **Phone sync is optional, the binding its connection**: nothing kept or done till accounts
-  match. **Dropbox with none of the synced files asks first** (`heldForAnswer`).
+  match. **A side with none of the synced notes asks first** (`heldForAnswer`).
   `engine.test.ts`.
 - Desktop confirms several files; one goes, with Undo.
 

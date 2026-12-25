@@ -24,7 +24,7 @@ const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
   status: OFF,
   choosing: null,
   syncNow: vi.fn(),
-  answerAllDeleted: vi.fn(),
+  answerHeld: vi.fn(),
   signInAgain: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
@@ -357,19 +357,51 @@ describe("Settings on the phone", () => {
       "Disconnect Dropbox",
     ]);
     fireEvent.click(screen.getByTestId("sync-keep"));
-    expect(asked.answerAllDeleted).toHaveBeenCalledWith("keep");
+    expect(asked.answerHeld).toHaveBeenCalledWith({ allDeleted: "keep" });
 
     // The removal asks first, saying how many; declined, nothing is answered.
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Remove 36 files from this phone?" });
-    expect(asked.answerAllDeleted).toHaveBeenCalledTimes(1);
+    expect(asked.answerHeld).toHaveBeenCalledTimes(1);
 
     confirm.mockResolvedValue(true);
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
-    await waitFor(() => expect(asked.answerAllDeleted).toHaveBeenLastCalledWith("remove"));
+    await waitFor(() =>
+      expect(asked.answerHeld).toHaveBeenLastCalledWith({ allDeleted: "remove" }),
+    );
+  });
+
+  it("offers to bring the notes back or delete them in Dropbox when the phone has none of them", async () => {
+    const asked = sync({
+      status: { ...SYNCED, state: "problem", problems: [{ kind: "all-missing", count: 36 }] },
+    });
+    const confirm = vi.fn(async () => false);
+    show(asked, undefined, { confirm });
+    expect(screen.getByText(/This phone no longer has 36 files/)).toBeTruthy();
+    expect(menuOf("main").slice(0, 3)).toEqual([
+      "Bring back to this phone",
+      "Delete from Dropbox",
+      "Disconnect Dropbox",
+    ]);
+    fireEvent.click(screen.getByTestId("sync-keep"));
+    expect(asked.answerHeld).toHaveBeenCalledWith({ allMissing: "keep" });
+
+    // Declined, the deletion answers nothing: Dropbox keeps its files.
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Delete 36 files from Dropbox?" });
+    expect(asked.answerHeld).toHaveBeenCalledTimes(1);
+
+    confirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() =>
+      expect(asked.answerHeld).toHaveBeenLastCalledWith({ allMissing: "remove" }),
+    );
   });
 
   // A sign-in that has gone must be mended before either answer can act.

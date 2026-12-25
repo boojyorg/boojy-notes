@@ -25,7 +25,7 @@ const sync = (status: SyncStatus = OFF): PhoneSync => ({
   status,
   choosing: null,
   syncNow: vi.fn(),
-  answerAllDeleted: vi.fn(),
+  answerHeld: vi.fn(),
   signInAgain: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
