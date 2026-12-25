@@ -37,9 +37,11 @@ const HOLD_MS = 400;
  *  the row being aimed at is never under it. */
 const LABEL_DX = 14;
 const LABEL_DY = 12;
-/** A finger covers what is under it: what it carries rides this far above it,
- *  clear of the row being aimed at. */
+/** A finger covers what is under it: what it carries rides centred this far
+ *  above it, clear of the row being aimed at, wherever the row was held. */
 const FINGER_GAP = 28;
+/** The widest a carried row is drawn, on a screen with the room. */
+const LIFTED_MAX_W = 280;
 /** How near the screen's edge a carried row comes. */
 const SCREEN_EDGE = 8;
 /** On <body> while a finger carries something out of a folder: Home shows its way to the root. */
@@ -199,18 +201,24 @@ export function useSidebarDrag({
   /** The label where the pointer has it: under a mouse, over a finger. */
   const followPointer = (label: HTMLElement) => {
     const sd = sidebarDrag.current;
-    if (!sd.finger || !sd.originEl) {
+    if (!sd.finger) {
       placeLabel(label, sd.x + LABEL_DX, sd.y + LABEL_DY);
       return;
     }
+    const { x, y } = overFinger(label);
+    placeLabel(label, x, y);
+  };
+
+  /** A carried row's corner: centred above the finger, whole on the screen. */
+  const overFinger = (label: HTMLElement) => {
+    const sd = sidebarDrag.current;
     const zoom = cssZoom(document.body);
-    const left = sd.originEl.getBoundingClientRect().left + sd.inset + sd.x - sd.startX;
-    const right = window.innerWidth - label.offsetWidth * zoom - SCREEN_EDGE;
-    placeLabel(
-      label,
-      Math.max(SCREEN_EDGE, Math.min(left, right)),
-      Math.max(SCREEN_EDGE, sd.y - FINGER_GAP - label.offsetHeight * zoom),
-    );
+    const width = label.offsetWidth * zoom;
+    const right = window.innerWidth - width - SCREEN_EDGE;
+    return {
+      x: Math.max(SCREEN_EDGE, Math.min(sd.x - width / 2, right)),
+      y: Math.max(SCREEN_EDGE, sd.y - FINGER_GAP - label.offsetHeight * zoom),
+    };
   };
 
   const activateSidebarDrag = (type: "note" | "folder" | "pin", id: string, el: HTMLElement) => {
@@ -273,10 +281,18 @@ export function useSidebarDrag({
     document.body.appendChild(label);
     if (sd.finger) {
       label.classList.add("is-lifted");
-      // Its words start over the row's own.
+      const zoom = cssZoom(document.body);
+      label.style.maxWidth = `min(${LIFTED_MAX_W}px, ${(window.innerWidth - 2 * SCREEN_EDGE) / zoom}px)`;
+      // It rises from its row, its words over the row's own. The rise is CSS
+      // (`translate`) on top of the place the finger gives it (`transform`),
+      // so the finger never waits for it.
+      const row = el.getBoundingClientRect();
       const pad = Number.parseFloat(getComputedStyle(label).paddingLeft) || 0;
       const words = (el.firstElementChild ?? el).getBoundingClientRect().left;
-      sd.inset = words - el.getBoundingClientRect().left - pad * cssZoom(label);
+      sd.inset = words - row.left - pad * zoom;
+      const to = overFinger(label);
+      label.style.setProperty("--lift-x", `${(row.left + sd.inset - to.x) / zoom}px`);
+      label.style.setProperty("--lift-y", `${(row.top - to.y) / zoom}px`);
     }
     followPointer(label);
     sd.label = label;

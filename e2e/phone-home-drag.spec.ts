@@ -38,9 +38,10 @@ const middle = async (row: Locator) => {
 const touch = async (page: Page) => finger(await page.context().newCDPSession(page));
 type Finger = Awaited<ReturnType<typeof touch>>;
 
-/** Hold `row` till it lifts; the finger stays down. */
-async function hold(page: Page, f: Finger, row: Locator) {
-  const at = await middle(row);
+/** Hold `row` till it lifts, at its middle or `x`; the finger stays down. */
+async function hold(page: Page, f: Finger, row: Locator, x?: number) {
+  const mid = await middle(row);
+  const at = { x: x ?? mid.x, y: mid.y };
   await f.down(at.x, at.y);
   await page.waitForTimeout(HOLD);
   await expect(lifted(page)).toBeVisible();
@@ -53,6 +54,13 @@ async function carry(f: Finger, from: { x: number; y: number }, to: { x: number;
 async function dragOnto(page: Page, f: Finger, row: Locator, to: Locator) {
   const from = await hold(page, f, row);
   await carry(f, from, await middle(to));
+}
+
+/** The carried row's box, once its arrival has played. */
+async function carried(page: Page) {
+  await lifted(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const b = (await lifted(page).boundingBox())!;
+  return { ...b, centre: b.x + b.width / 2, right: b.x + b.width, bottom: b.y + b.height };
 }
 
 test("a tap opens the note, and a swipe that begins on a row scrolls and lifts nothing", async ({
@@ -91,8 +99,8 @@ test("a hold is felt once and lifts the row; let go, it is the row's menu and no
   await expect(lifted(page)).toHaveText("Plan");
   // Over the finger, whole, where it can be seen.
   const row = (await note(page, "Plan").boundingBox())!;
-  const up = (await lifted(page).boundingBox())!;
-  expect(up.y + up.height).toBeLessThan(row.y + row.height / 2);
+  const up = await carried(page);
+  expect(up.bottom).toBeLessThan(row.y + row.height / 2);
   await expect(note(page, "Plan")).toHaveCSS("opacity", "0.4");
   await expect(menu(page)).toHaveCount(0);
   await f.up();
@@ -429,4 +437,115 @@ test("pins longer than the screen: the list scrolls under one being ordered, bot
   await expect.poll(() => pinsOnPhone(page)).toEqual(paths);
   expect(at).toBeGreaterThan(8);
   expect(await notesOnPhone(page)).toEqual(paths);
+});
+
+test("a row picked up by its right side stands centred over the finger, and stays so as it moves", async ({
+  page,
+}) => {
+  await openPhone(page, FILES);
+  const f = await touch(page);
+  const row = folder(page, "Work");
+  const box = (await row.boundingBox())!;
+  const from = await hold(page, f, row, box.x + box.width - 60);
+  const up = await carried(page);
+  expect(Math.abs(up.centre - from.x)).toBeLessThan(1);
+  expect(from.y - up.bottom).toBeGreaterThanOrEqual(27.5);
+  expect(from.y - up.bottom).toBeLessThanOrEqual(36);
+  // The glyph and the name travel as one.
+  const glyph = (await lifted(page).locator("svg").boundingBox())!;
+  const name = (await lifted(page).locator("span").boundingBox())!;
+  expect(glyph.x).toBeGreaterThan(up.x);
+  expect(name.x).toBeGreaterThan(glyph.x + glyph.width);
+  expect(name.x + name.width).toBeLessThan(up.right);
+
+  for (const at of [
+    { x: from.x - 40, y: from.y + 25 },
+    { x: 150, y: 420 },
+    { x: 240, y: 300 },
+  ]) {
+    await f.move(at.x, at.y);
+    const now = (await lifted(page).boundingBox())!;
+    expect(Math.abs(now.x + now.width / 2 - at.x)).toBeLessThan(1);
+    expect(Math.abs(now.y + now.height - (at.y - (from.y - up.bottom)))).toBeLessThan(1);
+  }
+
+  // What takes it is under the finger, not under the row in the air.
+  await carry(f, { x: 240, y: 300 }, { x: from.x, y: (await middle(folder(page, "Home"))).y });
+  await expect(folder(page, "Home")).toHaveAttribute("data-drop-target", "");
+  await f.up();
+  await expect.poll(() => notesOnPhone(page)).toContain("Home/Work/Brief.md");
+});
+
+test("a carried row stops at the screen's edges, long name or short, whole at any size", async ({
+  page,
+}) => {
+  const long = "A note whose name is a good deal longer than the phone is wide, twice over";
+  await openPhone(page, { ...FILES, [`${long}.md`]: "x\n" });
+  const wide = page.viewportSize()!.width;
+  const f = await touch(page);
+  for (const zoom of ["", "1.6"]) {
+    // The interface size, as the app draws it.
+    if (zoom) await page.evaluate((z) => document.body.style.setProperty("zoom", z), zoom);
+    for (const title of ["Plan", long]) {
+      const from = await hold(page, f, note(page, title));
+      await f.move(2, from.y - 40);
+      const left = await carried(page);
+      expect(left.x).toBeGreaterThanOrEqual(7.5);
+      expect(left.x).toBeLessThan(9);
+      await f.move(wide - 2, from.y - 40);
+      const right = await carried(page);
+      expect(right.right).toBeLessThanOrEqual(wide - 7.5);
+      expect(right.right).toBeGreaterThan(wide - 9);
+      expect(right.x).toBeGreaterThanOrEqual(7.5);
+      await f.cancel();
+      await expect(lifted(page)).toHaveCount(0);
+    }
+  }
+});
+
+test("a row rises from its own place, and the finger never waits for it", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openPhone(page, FILES);
+  // Slow enough to be stopped at its first frame.
+  await page.addStyleTag({ content: ":root { --motion-enter: 60s !important; }" });
+  const f = await touch(page);
+  const row = folder(page, "Work");
+  const words = (await row.locator("svg").first().boundingBox())!;
+  const box = (await row.boundingBox())!;
+  const from = await hold(page, f, row, box.x + box.width - 60);
+  const travels = await lifted(page).evaluate((el) => {
+    const all = el.getAnimations();
+    for (const a of all) {
+      a.pause();
+      a.currentTime = 0;
+    }
+    return all.length;
+  });
+  expect(travels).toBe(1);
+  // Its glyph over the row's own.
+  const start = (await lifted(page).boundingBox())!;
+  const glyph = (await lifted(page).locator("svg").boundingBox())!;
+  expect(Math.abs(glyph.x - words.x)).toBeLessThan(2);
+  expect(Math.abs(start.y - box.y)).toBeLessThan(2);
+  // Moved mid-rise, it goes as far as the finger goes, at once.
+  await f.move(from.x - 60, from.y + 35);
+  const moved = (await lifted(page).boundingBox())!;
+  expect(moved.x - start.x).toBeCloseTo(-60, 0);
+  expect(moved.y - start.y).toBeCloseTo(35, 0);
+  await f.cancel();
+});
+
+test("with reduced motion it is over the finger from the first frame", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPhone(page, FILES);
+  await page.addStyleTag({ content: ":root { --motion-enter: 60s !important; }" });
+  const f = await touch(page);
+  const row = note(page, "Plan");
+  const box = (await row.boundingBox())!;
+  const from = await hold(page, f, row, box.x + box.width - 60);
+  expect(await lifted(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+  const up = (await lifted(page).boundingBox())!;
+  expect(Math.abs(up.x + up.width / 2 - from.x)).toBeLessThan(1);
+  await f.cancel();
+  await expect(lifted(page)).toHaveCount(0);
 });

@@ -409,11 +409,11 @@ export default function GlobalStyles() {
         /* Under a finger it is the row itself, at a row's size, glyph and all. */
         .sidebar-drag-label.is-lifted {
           gap: 6px;
-          max-width: 280px;
           height: ${PHONE_ROW_H}px;
           padding: 0 14px;
           border-radius: 12px;
           font-size: ${PHONE_LABEL_SIZE}px;
+          animation-name: drag-label-lift;
         }
         .sidebar-drag-label > svg { flex-shrink: 0; }
         /* The finger that lifted a row is still down on it: its press grey
@@ -426,6 +426,8 @@ export default function GlobalStyles() {
         body[data-drag-from-folder] .root-drop-bar { display: flex; }
         .sidebar-drag-label > span { overflow: hidden; text-overflow: ellipsis; }
         @keyframes drag-label-in { from { opacity: 0; scale: 0.96; } }
+        /* From the row it was (useSidebarDrag) to over the finger. */
+        @keyframes drag-label-lift { from { opacity: 0; translate: var(--lift-x) var(--lift-y); } }
         .sidebar-drag-label.is-home {
           opacity: 0;
           transition: transform var(--motion-settle) var(--ease-enter), opacity var(--motion-settle) var(--ease-exit);
