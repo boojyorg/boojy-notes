@@ -54,4 +54,29 @@ describe("code block colours", () => {
     const painted = ".code-overlay .token, .code-overlay [class^='md-']";
     expect(container.querySelectorAll(painted).length).toBeGreaterThan(0);
   });
+
+  // The painted layer wraps as the field over it does only while it is the same
+  // text, newlines and all. A multi-line token nests others (`${id}`), so it
+  // must never be cut at a line end.
+  it.each([
+    ["javascript", "const q = `\n  SELECT *\n  WHERE id = ${id}\n`;\nrun(q);"],
+    ["javascript", "el.innerHTML = `<li>\n  ${name}\n  <b>${count}</b>\n</li>`;\ndone();"],
+    ["javascript", "const s = `one\ntwo\nthree`;\ndone();"],
+    ["markdown", "# T\n\n```js\nx\n```"],
+    ["", "\nplain\n\n"],
+  ])("paints exactly the text of the code (%s, %j)", (lang, text) => {
+    const { container } = render(
+      <CodeBlock
+        block={{ id: "b1", type: "code", text, lang }}
+        noteId="n"
+        blockIndex={0}
+        syncGen={1}
+        onUpdateCode={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onBlockNav={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(container.querySelector(".code-overlay").textContent).toBe(text);
+  });
 });

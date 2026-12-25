@@ -28,17 +28,12 @@ const blockRects = {
   b2: { top: 80, height: 51 }, // two-line paragraph
   b3: { top: 140, height: 30 },
   hr: { top: 80, height: 17, rule: { top: 88, height: 1 } }, // a divider: 8px, the rule, 8px
-  // A fence opening on a blank line: its toolbar 2px down (26px tall), then
-  // rows of 21px from 15px down; the first row holds nothing, the second holds
-  // the first characters.
+  // A fence opening on a blank line, its toolbar 2px down (26px tall): the first
+  // characters are on the second row.
   code: {
     top: 80,
     height: 90,
     toolbar: { top: 82, height: 26 },
-    rows: [
-      { top: 95, height: 21 },
-      { top: 116, height: 21 },
-    ],
   },
 };
 
@@ -63,10 +58,7 @@ function Harness({ blocks, startHandleDrag }) {
                 <div className="code-tools" />
                 <div className="code-body">
                   <pre className="code-overlay">
-                    <code>
-                      <span className="code-line" />
-                      <span className="code-line">const a = 1;</span>
-                    </code>
+                    <code>{"\nconst a = 1;"}</code>
                   </pre>
                 </div>
               </div>
@@ -103,11 +95,6 @@ function layOut() {
       const t = r.toolbar;
       tools.getBoundingClientRect = () => rect(BLOCK_LEFT, t.top, 500, t.height);
     }
-    const rows = p.querySelectorAll(".code-line");
-    rows.forEach((row, i) => {
-      const rr = r.rows[i];
-      row.getBoundingClientRect = () => rect(BLOCK_LEFT, rr.top, 500, rr.height);
-    });
   }
   const anchor = document.querySelector('[aria-hidden="true"][style*="width: 0px"]');
   anchor.getBoundingClientRect = () => rect(COLUMN.left, COLUMN.top, 0, 0);
