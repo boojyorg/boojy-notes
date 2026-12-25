@@ -113,10 +113,6 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 
 ## Beta priorities for v0.25–v0.27
 
-**v0.25.1 — Phone safety**
-
-- Ship the Dropbox deletion safeguard in Fix now.
-
 **v0.26 — Test Mum's setup with disposable notes**
 
 - [ ] On Android, drag to reorder pins and move notes and folders. Moving a pinned note

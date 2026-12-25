@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-### Fixes
-
-- **Android: a tap at the end of a code block's first line no longer copies it** — The language and copy buttons are hidden until you tap a code block, but a tap that landed where one of them was about to appear pressed it: the code was copied, or the language list opened, and the cursor was not placed. The first tap now puts the cursor in the code and shows the buttons; the next tap on a button uses it.
-
 ## v0.25.0 — 2026-12-25
 
 ### Improvements
