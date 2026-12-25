@@ -81,6 +81,26 @@ export default memo(function CodeBlock({
   // pointer, a press or the caret's leaving brings it back.
   const [typing, setTyping] = useState(false);
   const stopTyping = useCallback(() => setTyping(false), []);
+  // A finger has no hover to show the toolbar first. A tap is aimed at what
+  // was there as the finger landed, but the browser asks what is under it only
+  // once it lifts, by when the press has shown the toolbar: a tap on the first
+  // line's end copied the code. So a touch that finds the toolbar hidden shows
+  // it and goes through it, to the code; the next one is the toolbar's.
+  // (An attribute, not state: each touch reads the toolbar as it stands without it.)
+  const toolsRef = useRef(null);
+  const onPress = useCallback(
+    (e) => {
+      const el = e.currentTarget;
+      el.removeAttribute("data-through");
+      const tools = toolsRef.current;
+      if (e.pointerType === "touch" && tools && getComputedStyle(tools).pointerEvents === "none")
+        el.setAttribute("data-through", "");
+      stopTyping();
+    },
+    [stopTyping],
+  );
+  // The tap has been answered, or a mouse has taken over.
+  const endThrough = useCallback((e) => e.currentTarget.removeAttribute("data-through"), []);
   // A ```mermaid block is a diagram: drawn, its code joined above while open.
   const diagram = canonicalLang(block.lang) === "mermaid";
   // Open until `</> Code` (or Shift+Enter) closes it; a new, empty one starts open.
@@ -422,7 +442,7 @@ export default memo(function CodeBlock({
   // the Markdown view, and, while it has a drawing, View full size (an
   // image's view; a press on the drawing still opens its code).
   const tools = (
-    <div className={`code-tools${langMenu ? " code-tools-held" : ""}`}>
+    <div ref={toolsRef} className={`code-tools${langMenu ? " code-tools-held" : ""}`}>
       {/* A copy's language is a label, not a picker (ReadOnlyBlocks). */}
       {readOnly ? (
         <span className="code-tool code-lang">{displayLabel}</span>
@@ -521,8 +541,12 @@ export default memo(function CodeBlock({
       ref={blockRef}
       className={`code-block${diagram ? " diagram-block" : ""}`}
       data-typing={typing || undefined}
-      onPointerMove={stopTyping}
-      onPointerDown={stopTyping}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "touch") endThrough(e);
+        stopTyping();
+      }}
+      onPointerDown={onPress}
+      onClickCapture={endThrough}
       onBlur={stopTyping}
       onContextMenu={handleContextMenu}
       onInput={(e) => e.stopPropagation()}
