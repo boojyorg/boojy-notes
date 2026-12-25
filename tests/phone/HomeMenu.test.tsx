@@ -205,7 +205,11 @@ describe("sync in a few words", () => {
   it("says the state, or what the tap will do about it", () => {
     expect(syncLine(OFF)).toBe("On this phone only");
     expect(
-      syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "all-deleted", count: 12 }] }),
+      syncLine({
+        ...SYNCED,
+        state: "problem",
+        problems: [{ kind: "all-deleted", count: 12, set: "shown" }],
+      }),
     ).toBe("See Settings to fix");
     expect(syncLine(SYNCED)).toBe("Synced");
     expect(syncLine({ ...SYNCED, state: "offline" })).toBe("Can't reach Dropbox");

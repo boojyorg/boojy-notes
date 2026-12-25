@@ -314,6 +314,8 @@ describe("a delete or restore cut short", () => {
 
 /** The bin against the sync engine and a stand-in Dropbox: the engine reconciles a restore. */
 describe("restoring, as sync sees it", () => {
+  /** Beside the note deleted: without it, the phone would hold no synced note, and sync would ask. */
+  const OTHER = { "Other.md": "other" };
   async function synced(notes: Record<string, string>, files = memoryFiles()) {
     const env = setup(files);
     const dropbox = new FakeDropbox();
@@ -345,19 +347,32 @@ describe("restoring, as sync sees it", () => {
     expect(env.dropbox.files.get("a.md")?.rev).toBe(rev);
   });
 
+  it("the only note, deleted here: Dropbox keeps it till answered, and a restore ends the question", async () => {
+    const env = await synced({ "A.md": "alpha" });
+    const id = env.idOf("A");
+    await env.vault.api.trashNote(id);
+    const pass = () => syncPass({ local: env.vault.store, remote: env.dropbox });
+    expect((await pass()).attention).toMatchObject([{ kind: "all-missing", count: 1 }]);
+    expect(env.dropbox.paths()).toEqual(["A.md"]);
+    await env.vault.api.restoreDeletedNote(id);
+    expect((await pass()).attention).toEqual([]);
+    expect(env.dropbox.read("A.md")).toBe("alpha");
+    expect(textOf(env.files, "vault/A.md")).toBe("alpha");
+  });
+
   it("restored after Dropbox deleted it: it goes back up", async () => {
-    const env = await synced({ "Ideas/A.md": "alpha" });
+    const env = await synced({ "Ideas/A.md": "alpha", ...OTHER });
     const id = env.idOf("A");
     await env.vault.api.trashNote(id);
     await env.settle();
-    expect(env.dropbox.paths()).toEqual([]);
+    expect(env.dropbox.paths()).toEqual(["Other.md"]);
     await env.vault.api.restoreDeletedNote(id);
     await env.settle();
     expect(env.dropbox.read("Ideas/A.md")).toBe("alpha");
   });
 
   it("restored while a pass is deleting it in Dropbox: the next pass puts it back", async () => {
-    const env = await synced({ "A.md": "alpha" });
+    const env = await synced({ "A.md": "alpha", ...OTHER });
     const id = env.idOf("A");
     await env.vault.api.trashNote(id);
     env.dropbox.before("remove", async () => {
@@ -369,14 +384,16 @@ describe("restoring, as sync sees it", () => {
   });
 
   it("restored, then the app started again: the same note, nothing more to send", async () => {
-    const env = await synced({ "A.md": "alpha" });
+    const env = await synced({ "A.md": "alpha", ...OTHER });
     const id = env.idOf("A");
     await env.vault.api.trashNote(id);
     await env.settle();
     await env.vault.api.restoreDeletedNote(id);
     await env.settle();
     const next = env.restart();
-    expect(Object.keys(await next.api.readAllNotes())).toEqual([id]);
+    expect(Object.keys(await next.api.readAllNotes()).sort()).toEqual(
+      [id, env.idOf("Other")].sort(),
+    );
     const calls = env.dropbox.calls.length;
     await env.settle(next);
     expect(env.dropbox.calls.slice(calls)).toEqual(["listContinue"]);

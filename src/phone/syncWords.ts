@@ -62,7 +62,8 @@ export function heldActions(
 ): MenuItem[] {
   for (const problem of sync.status.problems) {
     if (problem.kind !== "all-deleted" && problem.kind !== "all-missing") continue;
-    const { kind, count } = problem;
+    // The set on show: what is confirmed is that one, whatever a pass finds meanwhile.
+    const { kind, count, set } = problem;
     const here = kind === "all-deleted";
     const answer = (say: HeldAnswer) =>
       sync.answerHeld(here ? { allDeleted: say } : { allMissing: say });
@@ -77,7 +78,7 @@ export function heldActions(
         testId: "sync-remove",
         danger: true,
         action: async () => {
-          if (await confirmRemove(here ? "phone" : "dropbox", count)) answer("remove");
+          if (await confirmRemove(here ? "phone" : "dropbox", count)) answer({ remove: set });
         },
       },
     ];

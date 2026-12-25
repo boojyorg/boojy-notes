@@ -39,16 +39,21 @@ export type Attention =
   | { kind: "too-large"; path: string }
   /** A name or path Dropbox won't take at all. */
   | { kind: "refused"; path: string }
-  /** Dropbox has none of the synced files any more: `count` wait on the phone for an answer. */
-  | { kind: "all-deleted"; count: number }
-  /** The phone has none of the synced notes any more: `count` files wait in Dropbox for an answer. */
-  | { kind: "all-missing"; count: number };
+  /**
+   * Dropbox has none of the synced files any more: `count` wait on the phone
+   * for an answer. `set` stands for exactly which files, in which version.
+   */
+  | { kind: "all-deleted"; count: number; set: string }
+  /** The phone has none of the synced notes any more: the same of files waiting in Dropbox. */
+  | { kind: "all-missing"; count: number; set: string };
 
 /**
  * The person's answer to `all-deleted` or `all-missing`: copy the files back
- * to the side that lost them, or let them go from the other too.
+ * to the side that lost them, or let them go from the other too. A removal
+ * names the `set` it was confirmed for: a pass may have changed what waits
+ * while the confirmation was open, and then nothing is removed.
  */
-export type HeldAnswer = "keep" | "remove";
+export type HeldAnswer = "keep" | { remove: string };
 
 /** Each question's answer, once given. One question's is never the other's. */
 export interface HeldAnswers {
@@ -56,7 +61,11 @@ export interface HeldAnswers {
   allMissing?: HeldAnswer;
 }
 
-/** Fewer synced files than this are removed unasked: one note deleted is no emptied vault. */
+/**
+ * Fewer synced files than this are removed from the phone unasked: one note
+ * deleted is no emptied Dropbox, and Recently Deleted keeps it. The other way
+ * there is no such number: even the only synced note is asked about.
+ */
 export const ASK_BEFORE_REMOVING = 2;
 
 export interface PassResult {
@@ -264,6 +273,7 @@ class Pass {
       emptied: !judged.some((key) => remote[key]),
       /** Gone from Dropbox, unchanged here: what the ordinary rules remove. */
       doomed: (key) => !remote[key] && this.files.get(key)?.hash === synced[key].hash,
+      askFrom: ASK_BEFORE_REMOVING,
       answer: this.answers.allDeleted,
     });
     const missing = await this.hold("all-missing", "heldThere", {
@@ -271,6 +281,7 @@ class Pass {
       emptied: !(notes.length ? notes : judged).some((key) => this.files.has(key)),
       /** Gone from the phone, unchanged in Dropbox: what the ordinary rules delete there. */
       doomed: (key) => !this.files.has(key) && remote[key]?.hash === synced[key].hash,
+      askFrom: 1,
       answer: this.answers.allMissing,
     });
     return new Set([...deleted, ...missing]);
@@ -281,7 +292,8 @@ class Pass {
    * meanwhile puts files back on the emptied side, and by that alone it would
    * no longer look emptied. A held file stops waiting only when it is no
    * longer `doomed` (edited, or back) or the question is answered; an answer is
-   * to the files asked about, never to ones found since. Kept, they are
+   * to the files asked about, never to ones found since, and a removal is
+   * taken only if they are the very ones it was confirmed for. Kept, they are
    * forgotten as synced, so they read as new and are copied back; let go, the
    * ordinary rules take them.
    */
@@ -292,6 +304,8 @@ class Pass {
       judged: string[];
       emptied: boolean;
       doomed: (key: string) => boolean;
+      /** Fewer than this go unasked. */
+      askFrom: number;
       answer?: HeldAnswer;
     },
   ) {
@@ -299,7 +313,9 @@ class Pass {
     const before = this.record[field] ?? [];
     const gone = side.judged.filter(side.doomed);
     const asked = gone.filter((key) => before.includes(key));
-    const answer = asked.length ? side.answer : undefined;
+    const given = asked.length ? side.answer : undefined;
+    const stale = typeof given === "object" && given.remove !== (await this.setOf(asked));
+    const answer = stale ? undefined : given;
     const found = side.emptied ? gone.filter((key) => !asked.includes(key)) : [];
     if (answer === "keep") {
       for (const key of asked) delete synced[key];
@@ -310,15 +326,24 @@ class Pass {
       }
     }
     const waiting = [...(answer ? [] : asked), ...found].sort();
-    if (!asked.length && waiting.length < ASK_BEFORE_REMOVING) waiting.length = 0;
+    if (!asked.length && waiting.length < side.askFrom) waiting.length = 0;
     if (answer === "keep" || waiting.join("\n") !== before.join("\n")) {
       if (waiting.length) this.record[field] = waiting;
       else delete this.record[field];
       await this.save();
     }
     // First of what is held back: it is the one that stops notes syncing at all.
-    if (waiting.length) this.result.attention.unshift({ kind, count: waiting.length });
+    if (waiting.length) {
+      const set = await this.setOf(waiting);
+      this.result.attention.unshift({ kind, count: waiting.length, set });
+    }
     return waiting;
+  }
+
+  /** One short string for these files as last synced: another file, or another version, is another. */
+  private setOf(keys: string[]) {
+    const files = [...keys].sort().map((key) => [key, this.record.synced[key].rev]);
+    return contentHash(new TextEncoder().encode(JSON.stringify(files)));
   }
 
   /**

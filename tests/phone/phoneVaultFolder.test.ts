@@ -504,7 +504,7 @@ describe("a notes folder chosen again, as sync sees it", () => {
       const pass = (allMissing?: "keep") =>
         syncPass({ local: vault.store, remote: env.dropbox, allMissing });
       for (let i = 0; i < 3; i++) {
-        expect((await pass()).attention).toEqual([{ kind: "all-missing", count: 3 }]);
+        expect((await pass()).attention).toMatchObject([{ kind: "all-missing", count: 3 }]);
       }
       expect(env.dropbox.calls).not.toContain("remove");
       expect(env.dropbox.paths()).toEqual(Object.keys(NOTES).sort());

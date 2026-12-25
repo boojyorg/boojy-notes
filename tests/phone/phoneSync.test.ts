@@ -58,9 +58,9 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
 const passes = vi.fn<() => Promise<PassResult>>();
 const tokensUsed: string[] = [];
 /** The answer each pass was handed for Dropbox holding none of the synced files. */
-const answersGiven: (string | undefined)[] = [];
+const answersGiven: unknown[] = [];
 /** The same for the phone holding none of the synced notes. */
-const missingAnswers: (string | undefined)[] = [];
+const missingAnswers: unknown[] = [];
 /** Whether each pass was handed the account check to wait on, still under way. */
 const checksHanded: boolean[] = [];
 vi.mock("../../src/sync/engine", () => ({
@@ -70,8 +70,8 @@ vi.mock("../../src/sync/engine", () => ({
     allMissing,
     allowed,
   }: {
-    allDeleted?: string;
-    allMissing?: string;
+    allDeleted?: unknown;
+    allMissing?: unknown;
     allowed?: Promise<void>;
   }) => {
     checksHanded.push(!!allowed);
@@ -242,12 +242,12 @@ describe("the phone's sync worker", () => {
     const { sync } = await started();
     await vi.advanceTimersByTimeAsync(0);
     passes.mockRejectedValueOnce(new Error("no network"));
-    sync.answerHeld({ allDeleted: "remove" });
+    sync.answerHeld({ allDeleted: { remove: "shown" } });
     await vi.advanceTimersByTimeAsync(0);
     passes.mockResolvedValue(done());
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
-    expect(answersGiven).toEqual([undefined, "remove", undefined]);
+    expect(answersGiven).toEqual([undefined, { remove: "shown" }, undefined]);
   });
 
   it("hands the answer about an emptied phone over as its own, and drops it with a failed pass", async () => {
@@ -256,12 +256,12 @@ describe("the phone's sync worker", () => {
     await vi.advanceTimersByTimeAsync(0);
     passes.mockRejectedValueOnce(new Error("no network"));
     missingAnswers.length = answersGiven.length = 0;
-    sync.answerHeld({ allMissing: "remove" });
+    sync.answerHeld({ allMissing: { remove: "shown" } });
     await vi.advanceTimersByTimeAsync(0);
     passes.mockResolvedValue(done());
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
-    expect(missingAnswers).toEqual(["remove", undefined]);
+    expect(missingAnswers).toEqual([{ remove: "shown" }, undefined]);
     expect(answersGiven).toEqual([undefined, undefined]);
   });
 
