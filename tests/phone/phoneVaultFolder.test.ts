@@ -457,8 +457,9 @@ describe("a notes folder chosen again, as sync sees it", () => {
     const priv = memoryFiles();
     const dropbox = new FakeDropbox();
     for (const [path, text] of Object.entries(NOTES)) await dropbox.macWrite(path, text);
-    await settle(vaultIn(priv).vault, dropbox);
-    return { priv, dropbox };
+    const { fake, vault } = vaultIn(priv);
+    await settle(vault, dropbox);
+    return { priv, dropbox, fake, vault };
   };
   const holds = (fake: ReturnType<typeof fakeFolderAccess>) =>
     Object.fromEntries(
@@ -480,6 +481,39 @@ describe("a notes folder chosen again, as sync sees it", () => {
         .sort(),
     ).toEqual(["A", "B", "C"]);
   });
+
+  // No screen says the folder was lost, so sync's record still stands: read
+  // as deletions, every note would go from Dropbox.
+  for (const [how, startOver] of [
+    [
+      "emptied by another app",
+      async (env: Awaited<ReturnType<typeof synced>>) => {
+        for (const path of Object.keys(NOTES)) env.fake.outside.remove(path);
+        await env.vault.checkOutside({ thorough: true });
+        return env;
+      },
+    ],
+    [
+      "made again under its old name while the app was closed",
+      async (env: Awaited<ReturnType<typeof synced>>) => vaultIn(env.priv),
+    ],
+  ] as const) {
+    it(`a folder ${how}: Dropbox keeps every note, and they come back when asked for`, async () => {
+      const env = await synced();
+      const { fake, vault } = await startOver(env);
+      const pass = (allMissing?: "keep") =>
+        syncPass({ local: vault.store, remote: env.dropbox, allMissing });
+      for (let i = 0; i < 3; i++) {
+        expect((await pass()).attention).toMatchObject([{ kind: "all-missing", count: 3 }]);
+      }
+      expect(env.dropbox.calls).not.toContain("remove");
+      expect(env.dropbox.paths()).toEqual(Object.keys(NOTES).sort());
+      expect((await pass("keep")).attention).toEqual([]);
+      await settle(vault, env.dropbox);
+      expect(holds(fake)).toEqual(NOTES);
+      expect(env.dropbox.paths()).toEqual(Object.keys(NOTES).sort());
+    });
+  }
 
   it("a folder holding other notes is merged: each side's notes reach the other", async () => {
     const { priv, dropbox } = await synced();

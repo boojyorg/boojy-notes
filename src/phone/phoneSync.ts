@@ -7,7 +7,7 @@ import {
   exchangeCode,
   refreshingToken,
 } from "../sync/dropboxClient";
-import { type AllDeletedAnswer, type PassResult, syncPass } from "../sync/engine";
+import { type HeldAnswers, type PassResult, syncPass } from "../sync/engine";
 import { loadRecord } from "../sync/syncRecord";
 import { createSyncRunner } from "../sync/syncRunner";
 import { createSyncStatus, type FailureMeaning, SyncProblemError } from "../sync/syncStatus";
@@ -159,12 +159,12 @@ export function createPhoneSync(
   let inFlight: Promise<unknown> = Promise.resolve();
   let begun = false;
   /**
-   * What the person said to Dropbox holding none of the synced files, for the
+   * What the person said to one side holding none of the synced files, for the
    * next pass alone, whether or not it gets through: an answer left armed
    * through a failure (offline, signed out) would act days later, unasked,
    * on whatever waited then. The question stands until it is answered again.
    */
-  let allDeleted: AllDeletedAnswer | undefined;
+  let answers: HeldAnswers = {};
 
   const takeSecrets = (kept: Secrets | null) => {
     secrets = kept;
@@ -286,7 +286,7 @@ export function createPhoneSync(
     if (!bound || !through) return nothingDone();
     const started = Date.now();
     status.started();
-    const answer = allDeleted;
+    const given = answers;
     try {
       // The account is checked while the pass asks Dropbox what changed: the
       // pass keeps and does nothing until the check has passed. A binding made
@@ -297,7 +297,7 @@ export function createPhoneSync(
         local,
         remote: through,
         onProgress: status.progress,
-        allDeleted: answer,
+        ...given,
         allowed,
       });
       for (const line of result.log) log(line);
@@ -315,7 +315,7 @@ export function createPhoneSync(
       throw error;
     } finally {
       // One given while this pass ran is the next pass's.
-      if (allDeleted === answer) allDeleted = undefined;
+      if (answers === given) answers = {};
     }
   }
 
@@ -326,7 +326,7 @@ export function createPhoneSync(
     takeSecrets(signIn);
     verified = accountKnown && signIn ? signIn.refreshToken : null;
     notBefore = 0;
-    allDeleted = undefined;
+    answers = {};
     status.connected(kept.folder);
     request();
   }
@@ -497,7 +497,7 @@ export function createPhoneSync(
       takeSecrets(null);
       verified = null;
       notBefore = 0;
-      allDeleted = undefined;
+      answers = {};
       log("disconnected");
       status.disconnected();
     },
@@ -522,9 +522,12 @@ export function createPhoneSync(
     },
     /** Try again, from the sync menu. */
     syncNow: () => request(true),
-    /** The answer to `all-deleted`, from Settings: the next pass puts the files back or lets them go. */
-    answerAllDeleted(answer: AllDeletedAnswer) {
-      allDeleted = answer;
+    /**
+     * The answer to `all-deleted` or `all-missing`, from Settings: the next
+     * pass copies the files back or lets them go.
+     */
+    answerHeld(answer: HeldAnswers) {
+      answers = answer;
       request(true);
     },
     /** A save in the editor asks for a pass a moment later, while connected. */

@@ -39,13 +39,33 @@ export type Attention =
   | { kind: "too-large"; path: string }
   /** A name or path Dropbox won't take at all. */
   | { kind: "refused"; path: string }
-  /** Dropbox has none of the synced files any more: `count` wait on the phone for an answer. */
-  | { kind: "all-deleted"; count: number };
+  /**
+   * Dropbox has none of the synced files any more: `count` wait on the phone
+   * for an answer. `set` stands for exactly which files, in which version.
+   */
+  | { kind: "all-deleted"; count: number; set: string }
+  /** The phone has none of the synced notes any more: the same of files waiting in Dropbox. */
+  | { kind: "all-missing"; count: number; set: string };
 
-/** The person's answer to `all-deleted`: put the files back in Dropbox, or let them go here too. */
-export type AllDeletedAnswer = "keep" | "remove";
+/**
+ * The person's answer to `all-deleted` or `all-missing`: copy the files back
+ * to the side that lost them, or let them go from the other too. A removal
+ * names the `set` it was confirmed for: a pass may have changed what waits
+ * while the confirmation was open, and then nothing is removed.
+ */
+export type HeldAnswer = "keep" | { remove: string };
 
-/** Fewer synced files than this are removed unasked: one note deleted is no emptied vault. */
+/** Each question's answer, once given. One question's is never the other's. */
+export interface HeldAnswers {
+  allDeleted?: HeldAnswer;
+  allMissing?: HeldAnswer;
+}
+
+/**
+ * Fewer synced files than this are removed from the phone unasked: one note
+ * deleted is no emptied Dropbox, and Recently Deleted keeps it. The other way
+ * there is no such number: even the only synced note is asked about.
+ */
 export const ASK_BEFORE_REMOVING = 2;
 
 export interface PassResult {
@@ -56,14 +76,12 @@ export interface PassResult {
   log: string[];
 }
 
-export interface PassDeps {
+export interface PassDeps extends HeldAnswers {
   local: LocalStore;
   remote: Remote;
   now?: () => Date;
   /** How many of the files that differ are dealt with, said as each one is. */
   onProgress?: (done: number, total: number) => void;
-  /** The answer, once given, to Dropbox holding none of the synced files (`all-deleted`). */
-  allDeleted?: AllDeletedAnswer;
   /**
    * Settles once the sign-in is known to be these notes' account. The pass may
    * ask Dropbox what changed meanwhile, but keeps and does nothing until this
@@ -129,9 +147,10 @@ export async function syncPass({
   now = () => new Date(),
   onProgress = () => {},
   allDeleted,
+  allMissing,
   allowed,
 }: PassDeps) {
-  return new Pass(local, remote, now, onProgress, allDeleted, allowed).run();
+  return new Pass(local, remote, now, onProgress, { allDeleted, allMissing }, allowed).run();
 }
 
 class Pass {
@@ -148,7 +167,7 @@ class Pass {
     private remote: Remote,
     private now: () => Date,
     private onProgress: (done: number, total: number) => void,
-    private allDeleted?: AllDeletedAnswer,
+    private answers: HeldAnswers,
     private allowed: Promise<void> = Promise.resolve(),
   ) {}
 
@@ -231,47 +250,100 @@ class Pass {
   }
 
   /**
-   * The files a pass would remove from the phone when Dropbox holds none of
-   * the synced files any more: its folder deleted, renamed, moved or emptied
-   * there, which the change feed tells exactly as a person deleting every
-   * note. They wait for an answer, and the rest syncs meanwhile.
+   * The files one side seems to have lost whole, which wait for an answer
+   * while the rest syncs:
    *
-   * The question is kept in the record (`held`), since what syncs meanwhile
-   * puts files back in Dropbox, and by that alone it would no longer look
-   * emptied. A held file stops waiting only when it is no longer one to
-   * remove (edited here, or back in Dropbox) or the question is answered; an
-   * answer is to the files asked about, never to ones found since. Kept, they
-   * are forgotten as synced, so they read as new and go back up; removed, the
-   * ordinary rules take them.
+   * - **Dropbox holds none of the synced files** (`all-deleted`): its folder
+   *   deleted, renamed, moved or emptied there, which the change feed tells
+   *   exactly as a person deleting every note.
+   * - **The phone holds none of the synced notes** (`all-missing`): its folder
+   *   emptied, or removed and made again under its old name, by another app.
+   *   Pictures left behind are no sign that the notes were meant to go.
    */
   private async heldForAnswer(keys: Set<string>) {
     const { synced, remote } = this.record;
-    // The pinned notes are no note: left in Dropbox when every note has gone,
-    // they must not make it look as if something survived.
-    const judged = (key: string) =>
-      key !== PINS_FILE && !!synced[key] && !isIgnored(key) && !this.skip.has(key);
-    /** Synced, gone from Dropbox, unchanged here: what the ordinary rules remove. */
-    const doomed = (key: string) =>
-      judged(key) && !remote[key] && this.files.get(key)?.hash === synced[key].hash;
-    const before = this.record.held ?? [];
-    let asked = before.filter(doomed);
-    const answer = asked.length ? this.allDeleted : undefined;
-    if (!asked.length) {
-      const known = [...keys].filter(judged);
-      const all = known.some((key) => remote[key]) ? [] : known.filter(doomed);
-      if (all.length >= ASK_BEFORE_REMOVING) asked = all;
+    // The pinned notes are no note: left when every note has gone, they must
+    // not make it look as if something survived.
+    const judged = [...keys].filter(
+      (key) => key !== PINS_FILE && !!synced[key] && !isIgnored(key) && !this.skip.has(key),
+    );
+    const notes = judged.filter((key) => key.endsWith(".md"));
+    const deleted = await this.hold("all-deleted", "held", {
+      judged,
+      emptied: !judged.some((key) => remote[key]),
+      /** Gone from Dropbox, unchanged here: what the ordinary rules remove. */
+      doomed: (key) => !remote[key] && this.files.get(key)?.hash === synced[key].hash,
+      askFrom: ASK_BEFORE_REMOVING,
+      answer: this.answers.allDeleted,
+    });
+    const missing = await this.hold("all-missing", "heldThere", {
+      judged,
+      emptied: !(notes.length ? notes : judged).some((key) => this.files.has(key)),
+      /** Gone from the phone, unchanged in Dropbox: what the ordinary rules delete there. */
+      doomed: (key) => !this.files.has(key) && remote[key]?.hash === synced[key].hash,
+      askFrom: 1,
+      answer: this.answers.allMissing,
+    });
+    return new Set([...deleted, ...missing]);
+  }
+
+  /**
+   * One side's question. It is kept in the record (`field`), since what syncs
+   * meanwhile puts files back on the emptied side, and by that alone it would
+   * no longer look emptied. A held file stops waiting only when it is no
+   * longer `doomed` (edited, or back) or the question is answered; an answer is
+   * to the files asked about, never to ones found since, and a removal is
+   * taken only if they are the very ones it was confirmed for. Kept, they are
+   * forgotten as synced, so they read as new and are copied back; let go, the
+   * ordinary rules take them.
+   */
+  private async hold(
+    kind: "all-deleted" | "all-missing",
+    field: "held" | "heldThere",
+    side: {
+      judged: string[];
+      emptied: boolean;
+      doomed: (key: string) => boolean;
+      /** Fewer than this go unasked. */
+      askFrom: number;
+      answer?: HeldAnswer;
+    },
+  ) {
+    const { synced } = this.record;
+    const before = this.record[field] ?? [];
+    const gone = side.judged.filter(side.doomed);
+    const asked = gone.filter((key) => before.includes(key));
+    const given = asked.length ? side.answer : undefined;
+    const stale = typeof given === "object" && given.remove !== (await this.setOf(asked));
+    const answer = stale ? undefined : given;
+    const found = side.emptied ? gone.filter((key) => !asked.includes(key)) : [];
+    if (answer === "keep") {
+      for (const key of asked) delete synced[key];
+      // A list of pins begun on an emptied phone joins Dropbox's, not replaces it.
+      if (kind === "all-missing") {
+        delete synced[PINS_FILE];
+        delete this.record.pins;
+      }
     }
-    if (answer === "keep") for (const key of asked) delete synced[key];
-    const waiting = answer ? [] : asked.sort();
+    const waiting = [...(answer ? [] : asked), ...found].sort();
+    if (!asked.length && waiting.length < side.askFrom) waiting.length = 0;
     if (answer === "keep" || waiting.join("\n") !== before.join("\n")) {
-      if (waiting.length) this.record.held = waiting;
-      else delete this.record.held;
+      if (waiting.length) this.record[field] = waiting;
+      else delete this.record[field];
       await this.save();
     }
     // First of what is held back: it is the one that stops notes syncing at all.
-    if (waiting.length)
-      this.result.attention.unshift({ kind: "all-deleted", count: waiting.length });
-    return new Set(waiting);
+    if (waiting.length) {
+      const set = await this.setOf(waiting);
+      this.result.attention.unshift({ kind, count: waiting.length, set });
+    }
+    return waiting;
+  }
+
+  /** One short string for these files as last synced: another file, or another version, is another. */
+  private setOf(keys: string[]) {
+    const files = [...keys].sort().map((key) => [key, this.record.synced[key].rev]);
+    return contentHash(new TextEncoder().encode(JSON.stringify(files)));
   }
 
   /**
@@ -519,6 +591,9 @@ class Pass {
       }
       this.record.synced[target] = { ...synced, path: moved.path };
       delete this.record.synced[key];
+      // One waiting for an answer waits under its new name.
+      const { heldThere } = this.record;
+      if (heldThere) this.record.heldThere = heldThere.map((k) => (k === key ? target : k));
       await this.save();
       this.note(`renamed here: ${synced.path} → ${moved.path}`);
     }

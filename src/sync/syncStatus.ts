@@ -206,6 +206,10 @@ export function createSyncStatus({ now = Date.now } = {}) {
   };
 }
 
+/** "1 file", "36 files", and the word that stands for them after. */
+export const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
+export const them = (count: number) => (count === 1 ? "it" : "them");
+
 /** What a problem says, and what the person can do about it here. */
 export function describeProblem(problem: SyncProblem): {
   text: string;
@@ -247,7 +251,11 @@ export function describeProblem(problem: SyncProblem): {
     case "all-deleted":
       // No action here: the choice is two, one of them a removal, and Settings holds both.
       return {
-        text: `Dropbox no longer has the ${problem.count} files it synced with this phone. They are still here. Put them back or remove them in Settings.`,
+        text: `Dropbox no longer has ${files(problem.count)} it synced with this phone. ${problem.count === 1 ? "It is still here. Put it" : "They are still here. Put them"} back or remove ${them(problem.count)} in Settings.`,
+      };
+    case "all-missing":
+      return {
+        text: `This phone no longer has ${files(problem.count)} it synced with Dropbox. ${problem.count === 1 ? "It is still in Dropbox. Bring it" : "They are still in Dropbox. Bring them"} back or delete ${them(problem.count)} in Settings.`,
       };
   }
 }

@@ -59,6 +59,8 @@ export interface SyncRecord {
    * Absent while nothing waits.
    */
   held?: string[];
+  /** The same of files waiting in Dropbox: the phone was found to hold none of the synced notes. */
+  heldThere?: string[];
   /**
    * The pinned notes both sides held when `.boojy/pinned.json` last synced,
    * and that file's hash: what a change on both sides is merged against

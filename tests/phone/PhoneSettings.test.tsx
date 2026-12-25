@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsProvider } from "../../src/context/SettingsContext";
 import { ThemeProvider } from "../../src/context/ThemeContext";
 import type { LocationRow } from "../../src/phone/locations";
-import PhoneSettings, { removePrompt } from "../../src/phone/PhoneSettings";
+import PhoneSettings, { removeHeldPrompt, removePrompt } from "../../src/phone/PhoneSettings";
 import { settingsToReopen } from "../../src/phone/reopenSettings";
 import type { PhoneStorage } from "../../src/phone/usePhoneStorage";
 import type { PhoneSync } from "../../src/phone/useSyncStatus";
@@ -24,7 +24,7 @@ const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
   status: OFF,
   choosing: null,
   syncNow: vi.fn(),
-  answerAllDeleted: vi.fn(),
+  answerHeld: vi.fn(),
   signInAgain: vi.fn(async () => {}),
   connect: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
@@ -62,14 +62,17 @@ const show = (
   storage: PhoneStorage = storageOf(),
   { onClose = vi.fn(), confirm = vi.fn(async () => true) } = {},
 ) => {
-  render(
+  const page = (shown: PhoneSync | null) => (
     <ThemeProvider>
       <SettingsProvider>
-        <PhoneSettings open sync={s} storage={storage} confirm={confirm} onClose={onClose} />
+        <PhoneSettings open sync={shown} storage={storage} confirm={confirm} onClose={onClose} />
       </SettingsProvider>
-    </ThemeProvider>,
+    </ThemeProvider>
   );
-  return { onClose, confirm };
+  const { rerender } = render(page(s));
+  /** Sync has moved on behind the page. */
+  const now = (next: PhoneSync) => rerender(page(next));
+  return { onClose, confirm, now };
 };
 const menuOf = (id: string) => {
   fireEvent.click(screen.getByTestId(`location-more-${id}`));
@@ -345,11 +348,15 @@ describe("Settings on the phone", () => {
   // Try again would only ask once more: the two answers stand in its place.
   it("offers to put the notes back or remove them when Dropbox has none of them", async () => {
     const asked = sync({
-      status: { ...SYNCED, state: "problem", problems: [{ kind: "all-deleted", count: 36 }] },
+      status: {
+        ...SYNCED,
+        state: "problem",
+        problems: [{ kind: "all-deleted", count: 36, set: "shown" }],
+      },
     });
     const confirm = vi.fn(async () => false);
     show(asked, undefined, { confirm });
-    expect(screen.getByText(/Dropbox no longer has the 36 files/)).toBeTruthy();
+    expect(screen.getByText(/Dropbox no longer has 36 files/)).toBeTruthy();
     const items = menuOf("main");
     expect(items.slice(0, 3)).toEqual([
       "Put back in Dropbox",
@@ -357,19 +364,84 @@ describe("Settings on the phone", () => {
       "Disconnect Dropbox",
     ]);
     fireEvent.click(screen.getByTestId("sync-keep"));
-    expect(asked.answerAllDeleted).toHaveBeenCalledWith("keep");
+    expect(asked.answerHeld).toHaveBeenCalledWith({ allDeleted: "keep" });
 
     // The removal asks first, saying how many; declined, nothing is answered.
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Remove 36 files from this phone?" });
-    expect(asked.answerAllDeleted).toHaveBeenCalledTimes(1);
+    expect(asked.answerHeld).toHaveBeenCalledTimes(1);
 
     confirm.mockResolvedValue(true);
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
-    await waitFor(() => expect(asked.answerAllDeleted).toHaveBeenLastCalledWith("remove"));
+    await waitFor(() =>
+      expect(asked.answerHeld).toHaveBeenLastCalledWith({ allDeleted: { remove: "shown" } }),
+    );
+  });
+
+  it("offers to bring the notes back or delete them in Dropbox when the phone has none of them", async () => {
+    const asked = sync({
+      status: {
+        ...SYNCED,
+        state: "problem",
+        problems: [{ kind: "all-missing", count: 36, set: "shown" }],
+      },
+    });
+    const confirm = vi.fn(async () => false);
+    show(asked, undefined, { confirm });
+    expect(screen.getByText(/This phone no longer has 36 files/)).toBeTruthy();
+    expect(menuOf("main").slice(0, 3)).toEqual([
+      "Bring back to this phone",
+      "Delete from Dropbox",
+      "Disconnect Dropbox",
+    ]);
+    fireEvent.click(screen.getByTestId("sync-keep"));
+    expect(asked.answerHeld).toHaveBeenCalledWith({ allMissing: "keep" });
+
+    // Declined, the deletion answers nothing: Dropbox keeps its files.
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Delete 36 files from Dropbox?" });
+    expect(asked.answerHeld).toHaveBeenCalledTimes(1);
+
+    confirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() =>
+      expect(asked.answerHeld).toHaveBeenLastCalledWith({ allMissing: { remove: "shown" } }),
+    );
+  });
+
+  // A pass behind the open confirmation finds one more: the yes was to the two on show.
+  it("answers for the files the confirmation showed, not for what a pass has found since", async () => {
+    const status = (count: number, set: string): Partial<PhoneSync> => ({
+      status: { ...SYNCED, state: "problem", problems: [{ kind: "all-missing", count, set }] },
+    });
+    let say: (yes: boolean) => void = () => {};
+    const confirm = vi.fn(() => new Promise<boolean>((resolve) => (say = resolve)));
+    const two = sync(status(2, "A and B"));
+    const { now } = show(two, undefined, { confirm });
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.click(screen.getByTestId("sync-remove"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    now(sync({ ...status(3, "A, B and C"), answerHeld: two.answerHeld }));
+    expect(screen.getByText(/This phone no longer has 3 files/)).toBeTruthy();
+    say(true);
+    await waitFor(() =>
+      expect(two.answerHeld).toHaveBeenCalledWith({ allMissing: { remove: "A and B" } }),
+    );
+  });
+
+  it("speaks of one file as one", () => {
+    expect(removeHeldPrompt("dropbox", 1)).toMatchObject({
+      title: "Delete 1 file from Dropbox?",
+      message:
+        "This phone no longer has it. It will also go from your computer and any other device that syncs with this folder.",
+    });
+    expect(removeHeldPrompt("phone", 1).title).toBe("Remove 1 file from this phone?");
   });
 
   // A sign-in that has gone must be mended before either answer can act.
@@ -379,7 +451,7 @@ describe("Settings on the phone", () => {
         status: {
           ...SYNCED,
           state: "problem",
-          problems: [{ kind: "signed-out" }, { kind: "all-deleted", count: 36 }],
+          problems: [{ kind: "signed-out" }, { kind: "all-deleted", count: 36, set: "shown" }],
         },
       }),
     );

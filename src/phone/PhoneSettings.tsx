@@ -16,7 +16,8 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import AppearanceTab from "../components/settings/AppearanceTab";
 import SettingsFooter from "../components/settings/SettingsFooter";
 import { SectionTitle } from "../components/settings/SettingsPrimitives";
-import { allDeletedActions, syncAction, syncCount, syncLines } from "./syncWords";
+import { files, them } from "../sync/syncStatus";
+import { heldActions, syncAction, syncCount, syncLines } from "./syncWords";
 import { Z } from "../constants/zIndex";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
@@ -332,12 +333,19 @@ function Location({
   );
 }
 
-/** What Remove from this phone asks first, of the files Dropbox no longer has. */
-export function removeHeldPrompt(count: number) {
+/** What letting go of files the other side no longer has asks first. */
+export function removeHeldPrompt(from: "phone" | "dropbox", count: number) {
+  if (from === "dropbox") {
+    return {
+      title: `Delete ${files(count)} from Dropbox?`,
+      message: `This phone no longer has ${them(count)}. ${count === 1 ? "It" : "They"} will also go from your computer and any other device that syncs with this folder.`,
+      confirmLabel: "Delete",
+      danger: true,
+    };
+  }
   return {
-    title: `Remove ${count} files from this phone?`,
-    message:
-      "Dropbox no longer has them. Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.",
+    title: `Remove ${files(count)} from this phone?`,
+    message: `Dropbox no longer has ${them(count)}. Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.`,
     confirmLabel: "Remove",
     danger: true,
   };
@@ -424,7 +432,7 @@ export default function PhoneSettings({
   const openItems = (row: LocationRow): MenuItem[] => {
     const act = sync ? syncAction(sync) : null;
     const [keep, remove] = sync
-      ? allDeletedActions(sync, (count) => confirm(removeHeldPrompt(count)))
+      ? heldActions(sync, (from, count) => confirm(removeHeldPrompt(from, count)))
       : [];
     const answers = keep
       ? [

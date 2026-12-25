@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clashCopyPath, type PassResult, SAVE_EVERY, syncPass } from "../../src/sync/engine";
+import {
+  type Attention,
+  clashCopyPath,
+  type HeldAnswers,
+  type PassResult,
+  SAVE_EVERY,
+  syncPass,
+} from "../../src/sync/engine";
 import { RemoteNotFoundError } from "../../src/sync/types";
 import { parsePins, serializePins } from "../../src/utils/pinned";
 import { Crash, FakeDropbox, FakeLocal } from "./fakes";
@@ -9,8 +16,27 @@ const COPY = "(conflicted copy 2026-10-15)";
 function setup() {
   const phone = new FakeLocal();
   const dropbox = new FakeDropbox();
-  const sync = (allDeleted?: "keep" | "remove") =>
-    syncPass({ local: phone, remote: dropbox, now: () => new Date(2026, 9, 15, 12), allDeleted });
+  /** The set each question last showed, as Settings would hand it back with a removal. */
+  const shown: Partial<Record<Attention["kind"], string>> = {};
+  const pass = async (answers: HeldAnswers) => {
+    const result = await syncPass({
+      local: phone,
+      remote: dropbox,
+      now: () => new Date(2026, 9, 15, 12),
+      ...answers,
+    });
+    for (const a of result.attention) if ("set" in a) shown[a.kind] = a.set;
+    return result;
+  };
+  const answer = (
+    kind: "all-deleted" | "all-missing",
+    say?: "keep" | "remove",
+    set = shown[kind],
+  ) => (say === "remove" ? { remove: set ?? "never shown" } : say);
+  const sync = (say?: "keep" | "remove") => pass({ allDeleted: answer("all-deleted", say) });
+  /** A pass with the answer about files the phone no longer has; a removal, for `set`. */
+  const answerMissing = (say: "keep" | "remove", set?: string) =>
+    pass({ allMissing: answer("all-missing", say, set) });
   /** Passes until one has nothing left to do, as the runner would. */
   const settle = async (): Promise<PassResult> => {
     for (let i = 0; i < 6; i++) {
@@ -25,7 +51,7 @@ function setup() {
     await run();
     return dropbox.calls.slice(from);
   };
-  return { phone, dropbox, sync, settle, callsDuring };
+  return { phone, dropbox, pass, sync, shown, answerMissing, settle, callsDuring };
 }
 
 /** Both sides hold exactly these notes. */
@@ -517,11 +543,11 @@ describe("interruptions: the app killed at each point", () => {
     it("asks, removing nothing from the phone", async () => {
       const env = await emptied();
       const result = await env.settle();
-      expect(result.attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect(result.attention).toMatchObject([{ kind: "all-deleted", count: 3 }]);
       expect(env.phone.paths()).toEqual(Object.keys(NOTES));
       expect(env.dropbox.paths()).toEqual([]);
       // And goes on asking: the question is the record's, not one pass's.
-      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect((await env.settle()).attention).toMatchObject([{ kind: "all-deleted", count: 3 }]);
       expect(env.phone.paths()).toEqual(Object.keys(NOTES));
     });
 
@@ -529,10 +555,10 @@ describe("interruptions: the app killed at each point", () => {
       const env = await emptied();
       env.phone.type("New.md", "typed while it asks");
       const result = await env.settle();
-      expect(result.attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect(result.attention).toMatchObject([{ kind: "all-deleted", count: 3 }]);
       expect(env.dropbox.paths()).toEqual(["New.md"]);
       // Dropbox is no longer empty, by the phone's own upload: the question still stands.
-      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect((await env.settle()).attention).toMatchObject([{ kind: "all-deleted", count: 3 }]);
       expect(env.phone.paths()).toEqual(["A.md", "Ideas/B.md", "Ideas/C.md", "New.md"]);
     });
 
@@ -541,9 +567,9 @@ describe("interruptions: the app killed at each point", () => {
       await env.settle();
       env.phone.type("A.md", "edited while it asks");
       const result = await env.settle();
-      expect(result.attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+      expect(result.attention).toMatchObject([{ kind: "all-deleted", count: 2 }]);
       expect(env.dropbox.paths()).toEqual(["A.md"]);
-      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+      expect((await env.settle()).attention).toMatchObject([{ kind: "all-deleted", count: 2 }]);
       expect(env.phone.paths()).toEqual(Object.keys(NOTES));
     });
 
@@ -551,8 +577,21 @@ describe("interruptions: the app killed at each point", () => {
       const env = await emptied();
       // Never asked: an answer left over from another time removes nothing.
       const result = await env.sync("remove");
-      expect(result.attention).toEqual([{ kind: "all-deleted", count: 3 }]);
+      expect(result.attention).toMatchObject([{ kind: "all-deleted", count: 3 }]);
       expect(env.phone.paths()).toEqual(Object.keys(NOTES));
+    });
+
+    it("removes nothing from the phone on a confirmation for a set that has changed since", async () => {
+      const env = await emptied();
+      await env.settle();
+      const confirming = env.shown["all-deleted"] ?? "";
+      env.phone.type("New.md", "typed while it asks");
+      await env.settle();
+      env.dropbox.macDelete("New.md");
+      const joined = [{ kind: "all-deleted", count: 4, set: expect.any(String) }];
+      expect((await env.settle()).attention).toEqual(joined);
+      expect((await env.pass({ allDeleted: { remove: confirming } })).attention).toEqual(joined);
+      expect(env.phone.paths()).toEqual(["A.md", "Ideas/B.md", "Ideas/C.md", "New.md"]);
     });
 
     it("stops asking once Dropbox has the files again", async () => {
@@ -605,6 +644,236 @@ describe("interruptions: the app killed at each point", () => {
       const result = await env.settle();
       expect(result.attention).toEqual([]);
       expect(env.phone.paths()).toEqual([]);
+    });
+  });
+
+  describe("when the phone has none of the synced notes any more", () => {
+    const NOTES = { "A.md": "a", "Ideas/B.md": "b", "Ideas/C.md": "c" };
+    const PATHS = Object.keys(NOTES);
+    const asking = (count: number) => [{ kind: "all-missing", count, set: expect.any(String) }];
+    /** Every file deleted in the Files app; the folder itself still stands. */
+    const emptied = async (notes: Record<string, string> = NOTES) => {
+      const env = await started(notes);
+      env.phone.files.clear();
+      return env;
+    };
+    /** The folder removed and made again under its old name: nothing in it, no folders either. */
+    const recreated = async () => {
+      const env = await emptied();
+      env.phone.folders.clear();
+      return env;
+    };
+
+    for (const [how, make] of [
+      ["emptied", emptied],
+      ["removed and made again", recreated],
+    ] as const) {
+      it(`its folder ${how}: asks, deleting nothing in Dropbox, however often it syncs`, async () => {
+        const env = await make();
+        const calls = await env.callsDuring(async () => {
+          expect((await env.settle()).attention).toEqual(asking(3));
+          expect((await env.settle()).attention).toEqual(asking(3));
+        });
+        expect(calls).not.toContain("remove");
+        expect(env.dropbox.paths()).toEqual(PATHS);
+        expect(env.phone.paths()).toEqual([]);
+      });
+
+      it(`its folder ${how}: brings the notes back when told to keep them`, async () => {
+        const env = await make();
+        await env.settle();
+        const calls = await env.callsDuring(async () => {
+          await env.answerMissing("keep");
+          expect((await env.settle()).attention).toEqual([]);
+        });
+        expect(calls).not.toContain("remove");
+        expectBoth(env, NOTES);
+      });
+    }
+
+    it("deletes them in Dropbox only when told to", async () => {
+      const env = await emptied();
+      await env.settle();
+      await env.answerMissing("remove");
+      expect((await env.settle()).attention).toEqual([]);
+      expect(env.dropbox.paths()).toEqual([]);
+    });
+
+    it("takes an answer only for files it asked about, and only for its own question", async () => {
+      const env = await emptied();
+      // Never asked: a stray answer deletes nothing.
+      expect((await env.answerMissing("remove")).attention).toEqual(asking(3));
+      // The other question's answer is no answer to this one.
+      expect((await env.sync("remove")).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual(PATHS);
+    });
+
+    it("syncs what is written meanwhile, and goes on asking though the phone is no longer empty", async () => {
+      const env = await emptied();
+      env.phone.type("New.md", "typed while it asks");
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual([...PATHS, "New.md"]);
+    });
+
+    it("holds the notes synced since as well, when the folder is emptied again before an answer", async () => {
+      const env = await emptied();
+      env.phone.type("New.md", "one");
+      env.phone.type("Newer.md", "two");
+      await env.settle();
+      env.phone.files.clear();
+      expect((await env.settle()).attention).toEqual(asking(5));
+      expect(env.dropbox.paths()).toEqual([...PATHS, "New.md", "Newer.md"]);
+    });
+
+    it("goes on holding a note renamed in Dropbox while it asks", async () => {
+      const env = await emptied();
+      env.phone.type("New.md", "typed while it asks");
+      await env.settle();
+      env.dropbox.macMove("A.md", "Renamed.md");
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toContain("Renamed.md");
+      await env.answerMissing("keep");
+      await env.settle();
+      expect(env.phone.text("Renamed.md")).toBe("a");
+    });
+
+    it("takes a note edited in Dropbox meanwhile; the rest wait", async () => {
+      const env = await emptied();
+      await env.settle();
+      await env.dropbox.macWrite("A.md", "a, edited on the Mac");
+      expect((await env.settle()).attention).toEqual(asking(2));
+      expect(env.phone.text("A.md")).toBe("a, edited on the Mac");
+      expect(env.dropbox.paths()).toEqual(PATHS);
+    });
+
+    it("stops asking once the notes are on the phone again", async () => {
+      const env = await emptied();
+      await env.settle();
+      for (const [path, content] of Object.entries(NOTES)) env.phone.type(path, content);
+      expect((await env.settle()).attention).toEqual([]);
+      expectBoth(env, NOTES);
+    });
+
+    it("still asks when only pictures are left on the phone", async () => {
+      const env = await started({ ...NOTES, "attachments/cat.png": "png" });
+      for (const path of PATHS) env.phone.files.delete(path);
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual([...PATHS, "attachments/cat.png"].sort());
+    });
+
+    it("cut off while bringing them back, never deletes one: the next passes bring the rest", async () => {
+      const env = await emptied();
+      await env.settle();
+      env.dropbox.failAt("download", "before", { skip: 1 });
+      await expect(env.answerMissing("keep")).rejects.toBeInstanceOf(Crash);
+      expect((await env.settle()).attention).toEqual([]);
+      expectBoth(env, NOTES);
+    });
+
+    it("cut off while deleting them, asks again about the rest", async () => {
+      const env = await emptied();
+      await env.settle();
+      env.dropbox.failAt("remove");
+      await expect(env.answerMissing("remove")).rejects.toBeInstanceOf(Crash);
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual(PATHS);
+    });
+
+    it("deletes, unasked, a folder of notes deleted on the phone while others remain", async () => {
+      const env = await started(NOTES);
+      env.phone.files.delete("Ideas/B.md");
+      env.phone.files.delete("Ideas/C.md");
+      expect((await env.settle()).attention).toEqual([]);
+      expectBoth(env, { "A.md": "a" });
+    });
+
+    // A new vault may hold one note: the phone losing it is the phone losing everything.
+    it("asks about the only synced note too, and deletes it when told to", async () => {
+      const env = await emptied({ "A.md": "a" });
+      expect((await env.settle()).attention).toEqual(asking(1));
+      expect(env.dropbox.paths()).toEqual(["A.md"]);
+      await env.answerMissing("remove");
+      expect((await env.settle()).attention).toEqual([]);
+      expect(env.dropbox.paths()).toEqual([]);
+    });
+
+    it("asks about one note left to delete when the other was edited in Dropbox meanwhile", async () => {
+      const env = await emptied({ "A.md": "a", "B.md": "b" });
+      await env.dropbox.macWrite("A.md", "a, edited on the Mac");
+      expect((await env.settle()).attention).toEqual(asking(1));
+      expect(env.phone.text("A.md")).toBe("a, edited on the Mac");
+      expect(env.dropbox.paths()).toEqual(["A.md", "B.md"]);
+    });
+
+    // The confirmation says "Delete 2 files"; a pass behind it may have found more, or others.
+    describe("a deletion confirmed for a set that has changed since", () => {
+      it("deletes nothing when another file has joined it, and asks again about them all", async () => {
+        const env = await emptied({ "A.md": "a", "B.md": "b" });
+        await env.settle();
+        const confirming = env.shown["all-missing"];
+        env.phone.type("C.md", "c");
+        await env.settle();
+        env.phone.files.delete("C.md");
+        expect((await env.settle()).attention).toEqual(asking(3));
+        expect((await env.answerMissing("remove", confirming)).attention).toEqual(asking(3));
+        expect(env.dropbox.paths()).toEqual(["A.md", "B.md", "C.md"]);
+        // Confirmed for what is shown now, it goes through.
+        await env.answerMissing("remove");
+        expect(env.dropbox.paths()).toEqual([]);
+      });
+
+      it("deletes nothing when one file has taken another's place, the count the same", async () => {
+        const env = await emptied({ "A.md": "a", "B.md": "b" });
+        await env.settle();
+        const confirming = env.shown["all-missing"];
+        env.phone.type("C.md", "c");
+        await env.settle();
+        env.dropbox.macDelete("A.md");
+        env.phone.files.delete("C.md");
+        expect((await env.settle()).attention).toEqual(asking(2));
+        expect((await env.answerMissing("remove", confirming)).attention).toEqual(asking(2));
+        expect(env.dropbox.paths()).toEqual(["B.md", "C.md"]);
+      });
+
+      it("deletes nothing when a file has the same name and newer words", async () => {
+        const env = await emptied({ "A.md": "a", "B.md": "b" });
+        await env.settle();
+        const confirming = env.shown["all-missing"];
+        await env.dropbox.macWrite("A.md", "a, edited on the Mac");
+        await env.settle();
+        env.phone.files.clear();
+        expect((await env.settle()).attention).toEqual(asking(2));
+        expect((await env.answerMissing("remove", confirming)).attention).toEqual(asking(2));
+        expect(env.dropbox.read("A.md")).toBe("a, edited on the Mac");
+      });
+
+      it("leaves out a file found by the very pass that takes the answer", async () => {
+        const env = await emptied({ "A.md": "a", "B.md": "b" });
+        env.phone.type("C.md", "c");
+        await env.settle();
+        env.phone.files.delete("C.md");
+        expect((await env.answerMissing("remove")).attention).toEqual(asking(1));
+        expect(env.dropbox.paths()).toEqual(["C.md"]);
+      });
+
+      it("is the same set, pass after pass, while nothing changes", async () => {
+        const env = await emptied({ "A.md": "a", "B.md": "b" });
+        await env.settle();
+        const first = env.shown["all-missing"];
+        await env.settle();
+        expect(env.shown["all-missing"]).toBe(first);
+      });
+    });
+
+    it("takes every note renamed on the phone for renames, not a phone emptied", async () => {
+      const env = await started(NOTES);
+      for (const [path, content] of Object.entries(NOTES)) {
+        env.phone.files.delete(path);
+        env.phone.type(`Moved/${path}`, content);
+      }
+      expect((await env.settle()).attention).toEqual([]);
+      expect(env.dropbox.paths()).toEqual(PATHS.map((path) => `Moved/${path}`));
     });
   });
 
@@ -1120,7 +1389,7 @@ describe("what the person does while Dropbox answers (the phone's files are read
     env.dropbox.macDelete("B.md");
     whileDropboxAnswers(env, () => env.phone.type("C.md", "written meanwhile"));
     const first = await env.sync();
-    expect(first.attention).toEqual([{ kind: "all-deleted", count: 2 }]);
+    expect(first.attention).toMatchObject([{ kind: "all-deleted", count: 2 }]);
     expect(env.phone.paths()).toEqual(["A.md", "B.md", "C.md"]);
   });
 
@@ -1384,21 +1653,36 @@ describe("the pinned notes: the one hidden file that syncs, merged when both sid
       const env = await withPins("A.md");
       for (const path of Object.keys(NOTES)) env.dropbox.macDelete(path);
       const result = await env.settle();
-      expect(result.attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+      expect(result.attention).toMatchObject([{ kind: "all-deleted", count: 4 }]);
       expect(env.phone.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
       expect(env.dropbox.paths()).toEqual([PINS]);
-      expect((await env.settle()).attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+      expect((await env.settle()).attention).toMatchObject([{ kind: "all-deleted", count: 4 }]);
     });
 
     it("is not asked about the pinned notes themselves, nor are they removed with the notes", async () => {
       const env = await withPins("A.md");
       for (const path of [PINS, ...Object.keys(NOTES)]) env.dropbox.macDelete(path);
       const first = await env.settle();
-      expect(first.attention).toEqual([{ kind: "all-deleted", count: 4 }]);
+      expect(first.attention).toMatchObject([{ kind: "all-deleted", count: 4 }]);
       expect(env.dropbox.paths()).toEqual([]);
       await env.sync("remove");
       await env.settle();
       expect(env.phone.paths()).toEqual([PINS]);
+    });
+
+    it("a phone emptied keeps the pins in Dropbox, and one pinned meanwhile joins them", async () => {
+      const env = await withPins("A.md");
+      env.phone.files.clear();
+      expect((await env.settle()).attention).toMatchObject([{ kind: "all-missing", count: 4 }]);
+      // Pinned while it asks, in a file made new: not a list the person emptied.
+      env.phone.type("New.md", "new");
+      env.phone.type(PINS, pins("New.md"));
+      await env.settle();
+      expect(env.dropbox.read(PINS)).toBe(pins("A.md"));
+      await env.answerMissing("keep");
+      await env.settle();
+      expect(parsePins(env.dropbox.read(PINS) ?? "").sort()).toEqual(["A.md", "New.md"]);
+      expect(env.phone.text(PINS)).toBe(env.dropbox.read(PINS));
     });
 
     it("one note deleted beside the pinned notes is no emptied vault", async () => {

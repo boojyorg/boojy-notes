@@ -58,16 +58,27 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
 const passes = vi.fn<() => Promise<PassResult>>();
 const tokensUsed: string[] = [];
 /** The answer each pass was handed for Dropbox holding none of the synced files. */
-const answersGiven: (string | undefined)[] = [];
+const answersGiven: unknown[] = [];
+/** The same for the phone holding none of the synced notes. */
+const missingAnswers: unknown[] = [];
 /** Whether each pass was handed the account check to wait on, still under way. */
 const checksHanded: boolean[] = [];
 vi.mock("../../src/sync/engine", () => ({
   // As the engine does: nothing is kept or done until the account check has passed.
-  syncPass: async ({ allDeleted, allowed }: { allDeleted?: string; allowed?: Promise<void> }) => {
+  syncPass: async ({
+    allDeleted,
+    allMissing,
+    allowed,
+  }: {
+    allDeleted?: unknown;
+    allMissing?: unknown;
+    allowed?: Promise<void>;
+  }) => {
     checksHanded.push(!!allowed);
     await allowed;
     tokensUsed.push(await remotes[0].token()); // the worker's, made first
     answersGiven.push(allDeleted);
+    missingAnswers.push(allMissing);
     return passes();
   },
 }));
@@ -218,7 +229,7 @@ describe("the phone's sync worker", () => {
     passes.mockResolvedValue(done());
     const { sync } = await started();
     await vi.advanceTimersByTimeAsync(0);
-    sync.answerAllDeleted("keep");
+    sync.answerHeld({ allDeleted: "keep" });
     await vi.advanceTimersByTimeAsync(0);
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
@@ -231,12 +242,27 @@ describe("the phone's sync worker", () => {
     const { sync } = await started();
     await vi.advanceTimersByTimeAsync(0);
     passes.mockRejectedValueOnce(new Error("no network"));
-    sync.answerAllDeleted("remove");
+    sync.answerHeld({ allDeleted: { remove: "shown" } });
     await vi.advanceTimersByTimeAsync(0);
     passes.mockResolvedValue(done());
     sync.syncNow();
     await vi.advanceTimersByTimeAsync(0);
-    expect(answersGiven).toEqual([undefined, "remove", undefined]);
+    expect(answersGiven).toEqual([undefined, { remove: "shown" }, undefined]);
+  });
+
+  it("hands the answer about an emptied phone over as its own, and drops it with a failed pass", async () => {
+    passes.mockResolvedValueOnce(done());
+    const { sync } = await started();
+    await vi.advanceTimersByTimeAsync(0);
+    passes.mockRejectedValueOnce(new Error("no network"));
+    missingAnswers.length = answersGiven.length = 0;
+    sync.answerHeld({ allMissing: { remove: "shown" } });
+    await vi.advanceTimersByTimeAsync(0);
+    passes.mockResolvedValue(done());
+    sync.syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(missingAnswers).toEqual([{ remove: "shown" }, undefined]);
+    expect(answersGiven).toEqual([undefined, undefined]);
   });
 
   it("asks for a pass at once when Dropbox expires the long-poll's cursor", async () => {

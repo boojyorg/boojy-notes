@@ -106,10 +106,7 @@ Product calls for Tyr.
 
 Problems Beta users can hit today. Each is small and comes before anything else.
 
-- [ ] **Prevent an empty phone folder from wiping Dropbox.** If someone empties the notes
-  folder or recreates it under the same name while the app is closed, sync treats every
-  missing file as a deletion. Stop and ask before deleting every synced note. Test both
-  cases and prove that declining leaves Dropbox intact. Tyr already uses this sync daily.
+None open.
 
 ## Beta priorities for v0.25–v0.27
 

@@ -1,4 +1,5 @@
 import type { MenuItem } from "../components/Menu";
+import type { HeldAnswer } from "../sync/engine";
 import { describeProblem } from "../sync/syncStatus";
 import { clock } from "../utils/versionTime";
 import type { PhoneSync } from "./useSyncStatus";
@@ -50,32 +51,39 @@ export function syncAction(sync: PhoneSync): MenuItem | null {
 }
 
 /**
- * The two answers to Dropbox holding none of the synced files, while that is
- * so (`all-deleted`): they stand in the place of Try again, which would only
- * ask once more.
+ * The two answers to one side holding none of the synced files, while that is
+ * so (`all-deleted`, `all-missing`): they stand in the place of Try again,
+ * which would only ask once more.
  */
-export function allDeletedActions(
+export function heldActions(
   sync: PhoneSync,
-  /** Asks before the removal, saying how many files; resolves true to go on. */
-  confirmRemove: (count: number) => Promise<boolean>,
+  /** Asks before the removal, saying where from and how many files; resolves true to go on. */
+  confirmRemove: (from: "phone" | "dropbox", count: number) => Promise<boolean>,
 ): MenuItem[] {
-  const asked = sync.status.problems.find((p) => p.kind === "all-deleted");
-  if (asked?.kind !== "all-deleted") return [];
-  return [
-    {
-      label: "Put back in Dropbox",
-      testId: "sync-keep",
-      action: () => sync.answerAllDeleted("keep"),
-    },
-    {
-      label: "Remove from this phone",
-      testId: "sync-remove",
-      danger: true,
-      action: async () => {
-        if (await confirmRemove(asked.count)) sync.answerAllDeleted("remove");
+  for (const problem of sync.status.problems) {
+    if (problem.kind !== "all-deleted" && problem.kind !== "all-missing") continue;
+    // The set on show: what is confirmed is that one, whatever a pass finds meanwhile.
+    const { kind, count, set } = problem;
+    const here = kind === "all-deleted";
+    const answer = (say: HeldAnswer) =>
+      sync.answerHeld(here ? { allDeleted: say } : { allMissing: say });
+    return [
+      {
+        label: here ? "Put back in Dropbox" : "Bring back to this phone",
+        testId: "sync-keep",
+        action: () => answer("keep"),
       },
-    },
-  ];
+      {
+        label: here ? "Remove from this phone" : "Delete from Dropbox",
+        testId: "sync-remove",
+        danger: true,
+        action: async () => {
+          if (await confirmRemove(here ? "phone" : "dropbox", count)) answer({ remove: set });
+        },
+      },
+    ];
+  }
+  return [];
 }
 
 /** Where the notes are, said where nothing syncs them. */
