@@ -1,0 +1,69 @@
+# TEMPORARY DIAGNOSTIC, never merged: Windows runners only, read-only.
+name: DIAG id clash
+on:
+  push:
+    branches: [diag/windows-id-clash]
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: october-pairs, part: pairs, build: october, arms: "clash,ordinary", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
+          - { name: today-pairs, part: pairs, build: today, arms: "clash", ref: d701c07d44385612fa9d691c6ba53040977541d0 }
+          - { name: october-shard3, part: shard, build: october, arms: "", ref: 61ef7d2cb8c968393c64c42dd5bf21ac9d50cf94 }
+    env:
+      DIAG_OUT: ${{ github.workspace }}\out
+      DIAG_BUILD: ${{ matrix.build }}
+      DIAG_ARMS: ${{ matrix.arms }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: tools, persist-credentials: false }
+      - uses: actions/checkout@v6
+        with: { path: app, ref: "${{ matrix.ref }}", persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - name: Install
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: app
+        run: pnpm exec vite build
+      - name: Park the pointer in a corner
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
+      - name: Chosen pairs
+        if: matrix.part == 'pairs'
+        timeout-minutes: 14
+        working-directory: app
+        run: |
+          copy ..\tools\diag\zz-id-clash.spec.ts e2e\electron\
+          pnpm exec playwright test -c playwright.electron.config.ts zz-id-clash --workers 1 --retries 0
+      - name: Shard 3, ids logged
+        if: matrix.part == 'shard'
+        continue-on-error: true
+        timeout-minutes: 14
+        working-directory: app
+        run: |
+          node ..\tools\diag\log-ids.mjs e2e\electron\harness.ts
+          if ($LASTEXITCODE) { exit 1 }
+          pnpm exec playwright test -c playwright.electron.config.ts --shard=3/4
+      - name: Count the ids
+        if: ${{ !cancelled() && matrix.part == 'shard' }}
+        run: node tools\diag\count-ids.mjs out\ids.jsonl
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "${{ matrix.name }}", path: out, retention-days: 90 }
