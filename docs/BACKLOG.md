@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-12-25 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2026-12-26 (what
 is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
 2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
@@ -108,14 +108,10 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 
 None open.
 
-## Beta priorities for v0.26–v0.27
+## Beta priorities up to v0.27
 
-**v0.26 — Test Mum's setup with disposable notes**
+**With v0.26.0 — Test Mum's setup with disposable notes**
 
-- [ ] Investigate whether typing on Windows can overwrite a Dropbox edit to the open note
-  when another note is deleted at the same time. Reproduce with a regression test and
-  verify both edits survive. Explain or fix intermittent Windows failures around outside
-  edits and renames, then repeat the affected tests.
 - [ ] Install and update on Mum's laptop and Pixel. Use a separate test folder in her own
   Dropbox account. Keep it available offline through Dropbox on Windows and connect
   Boojy Notes on the Pixel directly to the same folder.
@@ -131,6 +127,17 @@ None open.
 - Spend two weeks using both setups daily, with disposable notes on Mum's devices.
   Prioritise lost edits, confusing steps, recurring requests for help and sync delays
   that interrupt either person's writing. Defer unrelated features.
+- Say more while sync waits or works on the phone, from the v0.26.0 checks on a Pixel
+  (2026-12-26). No notes were lost in any of them:
+  - After "Put back in Dropbox" the warning stands unchanged until the last file is up,
+    so the press looks as if it did nothing.
+  - The large-delete warning points to Settings, even in Settings. It should name the
+    location's ··· menu, or offer the way there.
+  - A note that becomes a conflicted copy changes its name with nothing said.
+  - While a large delete waits for its answer, folders with nothing in them are removed
+    from the phone unasked.
+  - "Try again" names no place, and the app looks again only every five minutes, on
+    return or from its menu.
 - Move Mum to real notes only once the deletion safeguard has shipped, the Windows and
   recovery checks above pass, and the trial shows no unexplained loss or overwrites.
   The goal is for her to switch devices and keep writing without routine help.
