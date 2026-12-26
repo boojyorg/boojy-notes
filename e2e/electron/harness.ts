@@ -45,6 +45,7 @@ import { MOD } from "../fixtures";
 import {
   _electron,
   expect,
+  test,
   type ElectronApplication,
   type Locator,
   type Page,
@@ -192,6 +193,8 @@ async function launchElectron(
       ...process.env,
       ...(displayEnv ? { DISPLAY: displayEnv } : {}),
       BOOJY_TEST_USERDATA: userData,
+      // DIAG: a trace of its own for every test, a restart's appended.
+      ...(process.env.BOOJY_DIAG ? { BOOJY_TRACE: test.info().outputPath("boojy-trace.log") } : {}),
       ...(documents ? { BOOJY_TEST_DOCUMENTS: documents } : {}),
       BOOJY_TEST_HIDDEN: process.env.BOOJY_TEST_HEADED === "1" || process.env.CI ? "0" : "1",
     },
@@ -337,6 +340,20 @@ export async function launchApp(
     try {
       await handle.quit();
     } finally {
+      // DIAG: what the vault held at the end.
+      if (process.env.BOOJY_DIAG) {
+        const files = vault.list().map((f) => {
+          try {
+            return [f, vault.read(f)];
+          } catch (e) {
+            return [f, `unreadable: ${e}`];
+          }
+        });
+        fs.writeFileSync(
+          test.info().outputPath("vault-at-end.json"),
+          JSON.stringify({ files, pageErrors: handle.pageErrors }, null, 2),
+        );
+      }
       fs.rmSync(root, { recursive: true, force: true });
     }
   };
