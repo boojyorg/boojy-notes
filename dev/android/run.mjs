@@ -12,7 +12,7 @@
  * back. `pnpm android --tweak` is `--live` opened with the dev size panel
  * (`dev/PhoneTweaker.jsx`).
  *
- * `pnpm android --test-app`: installs "Boojy Notes (test)" (`org.boojy.notes.test`)
+ * `pnpm android --test-app`: installs "Test Boojy" (`org.boojy.notes.test`)
  * beside the everyday app, with its own storage, for trying sign-ins and
  * storage with notes that don't matter. Combines with `--live`. Chosen
  * unasked on a phone whose everyday app came from Google Play: that one is
@@ -46,9 +46,7 @@ function everydayAppIsFromPlay() {
 
 let testApp = process.argv.includes("--test-app");
 if (!testApp && everydayAppIsFromPlay()) {
-  console.log(
-    "The everyday app on this phone is Google Play's: installing Boojy Notes (test) beside it.",
-  );
+  console.log("The everyday app on this phone is Google Play's: installing Test Boojy beside it.");
   testApp = true;
 }
 const appId = testApp ? "org.boojy.notes.test" : "org.boojy.notes";
