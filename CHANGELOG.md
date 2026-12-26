@@ -5,6 +5,11 @@
 ### Android (in testing)
 
 - **The phone asks before deleting every note from Dropbox** — If the notes folder on a phone was emptied, or deleted and made again under the same name, while the app was closed, the next sync took that as every note deleted and removed them all from Dropbox. It now leaves Dropbox as it is and says that this phone no longer has the files. In Settings, the location's menu offers "Bring back to this phone" and "Delete from Dropbox". It asks whenever none of the synced notes are left on the phone, so also after you delete the only one yourself. Notes deleted a few at a time still sync as before.
+- **Drag notes, folders and pins on Home** — Hold a row until it lifts, then drag it: it rides just above your finger, and the folder under your finger lights up to show where it will go. Rest on a closed folder and it opens, so you can go deeper. While you carry something out of a folder, a "Move to" bar at the top puts it at the top level. Drag a pinned note up or down to change the order, or drag a note into Pinned to pin it; a pinned note dropped on a folder moves there and stays pinned. Near the top or bottom edge the list scrolls. Let go without moving and the row's menu opens, as before; let go where nothing is lit and nothing moves. Notes and folders keep their automatic order.
+
+### Fixes
+
+- **Android: a tap at the end of a code block's first line no longer copies it** — The language and copy buttons are hidden until you tap a code block, but a tap that landed where one of them was about to appear pressed it: the code was copied, or the language list opened, and the cursor was not placed. The first tap now puts the cursor in the code and shows the buttons; the next tap on a button uses it.
 
 ## v0.25.0 — 2026-12-25
 
