@@ -25,12 +25,11 @@ import { useHeldScale } from "../hooks/useHeldScale";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { currentEnterMs } from "../tokens/motion";
-import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 import LocationDetails from "./LocationDetails";
 import { type LocationRow, liveRows } from "./locations";
 import ConfirmConnect from "./ConfirmConnect";
 import RenameLocation from "./RenameLocation";
-import { PageHead, rowStyle } from "./pageParts";
+import { PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
 import { reopenSettingsAfterRestart } from "./reopenSettings";
 import { APP_FOLDER, folderChosen, folderClash } from "./syncFolder";
 import type { PhoneStorage } from "./usePhoneStorage";
@@ -99,7 +98,7 @@ function ChooseSyncFolder({
         display: "flex",
         flexDirection: "column",
         gap: 10,
-        padding: `${STATUS_BAR_H} 20px calc(${NAV_BAR_H} + 16px)`,
+        padding: PAGE_PADDING,
         background: BG.standard,
         overflowY: "auto",
       }}
@@ -523,7 +522,7 @@ export default function PhoneSettings({
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        padding: `${STATUS_BAR_H} 20px calc(${NAV_BAR_H} + 16px)`,
+        padding: PAGE_PADDING,
         background: theme.BG.standard,
         color: theme.TEXT.primary,
         fontSize: 16,

@@ -2,9 +2,8 @@ import { type RefObject, useRef, useState } from "react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
-import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 import { nameProblem } from "./locations";
-import { PageHead, rowStyle } from "./pageParts";
+import { PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
 
 /**
  * Another name for a storage location, over Settings: its name in the app
@@ -53,7 +52,7 @@ export default function RenameLocation({
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        padding: `${STATUS_BAR_H} 20px calc(${NAV_BAR_H} + 16px)`,
+        padding: PAGE_PADDING,
         background: BG.standard,
         color: TEXT.primary,
         fontSize: 16,
