@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.26.0 — 2026-12-26
+
 ### Fixes
 
 - **An edit from another device is no longer written over while you type** — If Dropbox, or another app, changed the note you were typing in at just the wrong moment, your next save could go over that change without a word. The surest way to meet it was another note being deleted at the same time. Both versions are now kept: the other device's under the note's own name, yours beside it as a "conflicted copy", as when the app notices the change in time. The same gap is closed for a note opened from outside your storage locations and for notes kept in a folder on Android.
@@ -21,10 +23,7 @@
 - **The phone asks before a large delete too** — If more than half of your synced notes, and at least ten, have gone from the phone or from Dropbox, sync now stops and asks before deleting them from the other side. It says how many notes it is about, deletes none of them while it waits, and goes on syncing the rest. In Settings, the location's menu offers to bring them back or let them go. Notes you move, into an Archive folder for example, are not counted: they move on the other side as before.
 - **The phone asks before deleting every note from Dropbox** — If the notes folder on a phone was emptied, or deleted and made again under the same name, while the app was closed, the next sync took that as every note deleted and removed them all from Dropbox. It now leaves Dropbox as it is and says that this phone no longer has the files. In Settings, the location's menu offers "Bring back to this phone" and "Delete from Dropbox". It asks whenever none of the synced notes are left on the phone, so also after you delete the only one yourself. Notes deleted a few at a time still sync as before.
 - **Drag notes, folders and pins on Home** — Hold a row until it lifts, then drag it: it rides just above your finger, and the folder under your finger lights up to show where it will go. Rest on a closed folder and it opens, so you can go deeper. While you carry something out of a folder, a "Move to" bar at the top puts it at the top level. Drag a pinned note up or down to change the order, or drag a note into Pinned to pin it; a pinned note dropped on a folder moves there and stays pinned. Near the top or bottom edge the list scrolls. Let go without moving and the row's menu opens, as before; let go where nothing is lit and nothing moves. Notes and folders keep their automatic order.
-
-### Fixes
-
-- **Android: a tap at the end of a code block's first line no longer copies it** — The language and copy buttons are hidden until you tap a code block, but a tap that landed where one of them was about to appear pressed it: the code was copied, or the language list opened, and the cursor was not placed. The first tap now puts the cursor in the code and shows the buttons; the next tap on a button uses it.
+- **A tap at the end of a code block's first line no longer copies it** — The language and copy buttons are hidden until you tap a code block, but a tap that landed where one of them was about to appear pressed it: the code was copied, or the language list opened, and the cursor was not placed. The first tap now puts the cursor in the code and shows the buttons; the next tap on a button uses it.
 
 ## v0.25.0 — 2026-12-25
 
