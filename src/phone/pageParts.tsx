@@ -58,3 +58,33 @@ export function PageHead({ title, onBack }: { title: string; onBack: () => void 
     </div>
   );
 }
+
+/** What a page tells, name over value, in one card; a long value wraps and is never cut. */
+export function Facts({ facts }: { facts: [string, string][] }) {
+  const { BG, TEXT } = useTheme().theme;
+  return (
+    <dl
+      style={{
+        margin: "0 0 20px",
+        flexShrink: 0,
+        border: `1px solid ${BG.divider}`,
+        borderRadius: 14,
+        background: BG.editor,
+      }}
+    >
+      {facts.map(([name, value], i) => (
+        <div
+          key={name}
+          style={{
+            padding: "12px 16px",
+            borderTop: i ? `1px solid ${BG.divider}` : undefined,
+            overflowWrap: "anywhere",
+          }}
+        >
+          <dt style={{ fontSize: 14, lineHeight: "20px", color: TEXT.muted }}>{name}</dt>
+          <dd style={{ margin: 0 }}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

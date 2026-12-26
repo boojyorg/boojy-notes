@@ -18,6 +18,12 @@ const settings = (page: Page) => page.getByTestId("phone-settings");
 const main = (page: Page) => page.getByTestId("location-main");
 const confirm = (page: Page) => page.getByRole("dialog", { name: "Connect to Dropbox" });
 
+const details = (page: Page) => page.getByRole("dialog", { name: "Location details" });
+
+async function openDetails(page: Page) {
+  await page.getByTestId("location-more-main").click();
+  await page.getByRole("menuitem", { name: "Location details" }).click();
+}
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
@@ -80,7 +86,7 @@ test("the wrong account is left for another, or for none, with nothing kept or s
   await page.keyboard.press("Escape"); // Android's Back
   await expect(confirm(page)).toHaveCount(0);
   await expect(settings(page)).toBeVisible();
-  await expect(main(page)).toContainText("Inside the app");
+  await expect(main(page)).toContainText("On this phone only");
   expect(await kept(page)).toEqual([null, null, null, null]);
   expect(syncCalls(dropbox.calls)).toEqual([]);
 });
@@ -103,8 +109,13 @@ test("offline, Settings still says whose Dropbox it is and when it last synced",
   await openSettings(page);
   await expect(page.getByText(/Can't reach Dropbox/)).toBeVisible();
   await expect(main(page)).toContainText(ALEX.email);
-  await expect(main(page)).toContainText("Dropbox/Apps/Boojy Notes/Personal");
-  await expect(main(page)).toContainText("Last synced: Yesterday");
+  await openDetails(page);
+  await expect(details(page)).toContainText(ALEX.email);
+  await expect(details(page)).toContainText("Dropbox/Apps/Boojy Notes/Personal");
+  await expect(details(page)).toContainText(/Last synced\s*Yesterday/);
+  await page.keyboard.press("Escape"); // Android's Back
+  await expect(details(page)).toHaveCount(0);
+  await expect(settings(page)).toBeVisible();
 });
 
 test("a connection from before learns its email while Settings is open", async ({ page }) => {
@@ -145,4 +156,20 @@ test("a long email and folder are shown whole, wrapping inside the page", async 
   await confirm(page).getByRole("button", { name: "Connect" }).click();
   await expect(main(page)).toContainText(email);
   expect(await whole(main(page))).toBe(true);
+  // The glyph, the tick and the ··· stay on the name's line, however tall the row.
+  const middles = await Promise.all(
+    [
+      main(page).getByText(folder, { exact: true }),
+      main(page).locator("svg").first(),
+      page.getByTestId("location-tick"),
+      page.getByTestId("location-more-main").locator("svg"),
+    ].map(async (el) => {
+      const b = (await el.boundingBox())!;
+      return b.y + Math.min(b.height, 24) / 2;
+    }),
+  );
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1.5);
+  await openDetails(page);
+  await expect(details(page)).toContainText(folder);
+  expect(await whole(details(page))).toBe(true);
 });

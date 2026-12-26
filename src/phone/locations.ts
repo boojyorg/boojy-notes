@@ -82,20 +82,25 @@ export interface LocationRow {
 }
 
 /**
- * What a location's row says under its name, a line each: where its notes are
- * on the phone, and for one that syncs, whose Dropbox, which folder in it and
- * when it last synced. What isn't known is left out, never guessed.
+ * All that is known of a location, name and value, for its details page. What
+ * isn't known is said to be, or left out: never guessed.
  */
 export function detailsOf(
-  { dropbox, phone, account, lastSynced }: LocationRow,
+  { name, dropbox, phone, account, lastSynced }: LocationRow,
   now = Date.now(),
-): string[] {
-  if (dropbox === null) return [phone ?? "Inside the app"];
+): [string, string][] {
   return [
-    ...(account ? [account] : []),
-    syncFolderPath(dropbox),
-    `On this phone: ${phone ?? "inside the app"}`,
-    ...(lastSynced !== null ? [`Last synced: ${versionTime(lastSynced, now)}`] : []),
+    ["Name", name],
+    ...(dropbox === null
+      ? []
+      : ([
+          ["Dropbox account", account ?? "Not known yet"],
+          ["Dropbox folder", syncFolderPath(dropbox)],
+        ] as [string, string][])),
+    ["On this phone", phone ?? "Inside the app"],
+    ...(dropbox !== null && lastSynced !== null
+      ? ([["Last synced", versionTime(lastSynced, now)]] as [string, string][])
+      : []),
   ];
 }
 

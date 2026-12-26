@@ -3,7 +3,7 @@ import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
-import { PageHead, rowStyle } from "./pageParts";
+import { Facts, PageHead, rowStyle } from "./pageParts";
 import { type ConnectAnswer, type ConnectPlan, syncFolderPath } from "./syncFolder";
 
 /**
@@ -29,7 +29,7 @@ export default function ConfirmConnect({
   // The page takes the focus, not Connect: a stray Enter must not start a sync.
   useFocusTrap(pageRef as RefObject<HTMLElement>, true, "container");
   useModalEscape(true, cancel);
-  const facts = [
+  const facts: [string, string][] = [
     ["Dropbox account", plan.account ?? "Dropbox has no verified email address for this account"],
     ["Dropbox folder", syncFolderPath(plan.folder)],
     ["Notes on this phone", phone ?? "Inside the app"],
@@ -61,29 +61,7 @@ export default function ConfirmConnect({
       }}
     >
       <PageHead title="Connect to Dropbox" onBack={cancel} />
-      <dl
-        style={{
-          margin: "0 0 20px",
-          flexShrink: 0,
-          border: `1px solid ${BG.divider}`,
-          borderRadius: 14,
-          background: BG.editor,
-        }}
-      >
-        {facts.map(([name, value], i) => (
-          <div
-            key={name}
-            style={{
-              padding: "12px 16px",
-              borderTop: i ? `1px solid ${BG.divider}` : undefined,
-              overflowWrap: "anywhere",
-            }}
-          >
-            <dt style={{ fontSize: 14, lineHeight: "20px", color: TEXT.muted }}>{name}</dt>
-            <dd style={{ margin: 0 }}>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Facts facts={facts} />
       <div id="connect-means" style={{ color: TEXT.secondary, marginBottom: 28 }}>
         <p style={note}>
           The two folders will be combined: what is in only one is copied to the other, and a note

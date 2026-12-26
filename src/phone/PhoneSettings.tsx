@@ -3,6 +3,7 @@ import {
   CheckIcon,
   CloseIcon,
   FolderIcon,
+  InfoIcon,
   MoreHorizontalIcon,
   MoveToIcon,
   PencilIcon,
@@ -17,7 +18,7 @@ import AppearanceTab from "../components/settings/AppearanceTab";
 import SettingsFooter from "../components/settings/SettingsFooter";
 import { SectionTitle } from "../components/settings/SettingsPrimitives";
 import { heldFiles, them } from "../sync/syncStatus";
-import { heldActions, syncAction, syncCount, syncLines } from "./syncWords";
+import { heldActions, rowStatus, syncAction } from "./syncWords";
 import { Z } from "../constants/zIndex";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
@@ -25,7 +26,8 @@ import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { currentEnterMs } from "../tokens/motion";
 import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
-import { detailsOf, type LocationRow, liveRows } from "./locations";
+import LocationDetails from "./LocationDetails";
+import { type LocationRow, liveRows } from "./locations";
 import ConfirmConnect from "./ConfirmConnect";
 import RenameLocation from "./RenameLocation";
 import { PageHead, rowStyle } from "./pageParts";
@@ -173,16 +175,15 @@ function ChooseSyncFolder({
 }
 
 /**
- * A storage location, as the desktop lists one: its glyph (a cloud if it
- * syncs), its name, where it is and what it syncs with (`detailsOf`), and a tick on the open one. A
- * press opens that location; its ··· holds what can be done about it, which
+ * A storage location: its glyph (a cloud if it syncs), its name and a tick on
+ * the open one, all on the name's line; under it whose Dropbox and how sync
+ * stands. Where its folders are is its details page's. A press opens that location; its ··· holds what can be done about it, which
  * is only what can work: sync and a move need the location open, a removal
  * needs it closed.
  */
 function Location({
   row,
-  lines,
-  warn,
+  status: { lines, warn },
   items,
   onOpen,
   ticked,
@@ -195,16 +196,14 @@ function Location({
   ticked: boolean;
   /** Opens it, for one that is not open: a press on the row, as on the desktop. */
   onOpen?: () => void;
-  /** Sync's words, under the open one: only what the glyph can't say. */
-  lines: string[];
-  warn: boolean;
+  status: ReturnType<typeof rowStatus>;
   items: MenuItem[];
 }) {
   const { theme } = useTheme();
   const { TEXT } = theme;
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const close = () => setAnchor(null);
-  const details = detailsOf(row);
+  const said = row.dropbox !== null && row.account ? [row.account, ...lines] : lines;
   // The open one is where you are: nothing to press.
   const Body = onOpen ? "button" : "div";
   return (
@@ -219,7 +218,7 @@ function Location({
           {...(onOpen
             ? { type: "button", className: "press-card-body", onClick: onOpen }
             : { "aria-current": "true" })}
-          aria-label={`${row.name}: ${details.join(", ")}${row.open ? ", open" : ""}`}
+          aria-label={[row.name, ...said, ...(row.open ? ["open"] : [])].join(", ")}
           data-testid={`location-${row.id}`}
           style={{
             flexGrow: 1,
@@ -227,8 +226,7 @@ function Location({
             minHeight: 56,
             boxSizing: "border-box",
             display: "flex",
-            alignItems: "center",
-            gap: 14,
+            flexDirection: "column",
             padding: "10px 4px 10px 16px",
             border: "none",
             borderRadius: 14,
@@ -238,30 +236,48 @@ function Location({
             textAlign: "left",
           }}
         >
-          <span style={{ display: "flex", color: TEXT.secondary }}>
-            <VaultIcon cloud={row.dropbox !== null} size={20} />
-          </span>
-          <span style={{ flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-            <span style={{ overflowWrap: "anywhere" }}>{row.name}</span>
-            {details.map((line) => (
-              <span
-                key={line}
-                style={{
-                  fontSize: 14,
-                  lineHeight: "20px",
-                  color: TEXT.muted,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {line}
-              </span>
-            ))}
-          </span>
-          {ticked && (
-            <span data-testid="location-tick" style={{ display: "flex", color: TEXT.primary }}>
-              <CheckIcon size={18} />
+          <span style={{ display: "flex", gap: 14 }}>
+            <span
+              style={{ height: 24, display: "flex", alignItems: "center", color: TEXT.secondary }}
+            >
+              <VaultIcon cloud={row.dropbox !== null} size={20} />
             </span>
-          )}
+            <span style={{ flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" }}>{row.name}</span>
+            {ticked && (
+              <span
+                data-testid="location-tick"
+                style={{ height: 24, display: "flex", alignItems: "center", color: TEXT.primary }}
+              >
+                <CheckIcon size={18} />
+              </span>
+            )}
+          </span>
+          {/* Under the name, past the glyph. */}
+          <span
+            style={{
+              paddingLeft: 34,
+              display: "flex",
+              flexDirection: "column",
+              fontSize: 14,
+              lineHeight: "20px",
+              color: TEXT.muted,
+              overflowWrap: "anywhere",
+            }}
+          >
+            {row.dropbox !== null && row.account && <span>{row.account}</span>}
+            {lines.length > 0 && (
+              <span
+                role={row.open && row.dropbox !== null ? (warn ? "alert" : "status") : undefined}
+                style={{ color: warn ? theme.SEMANTIC.warning : undefined }}
+              >
+                {lines.map((line) => (
+                  <span key={line} style={{ display: "block" }}>
+                    {line}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
         </Body>
         <button
           type="button"
@@ -273,7 +289,9 @@ function Location({
           onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
           style={{
             width: 48,
-            alignSelf: "stretch",
+            // Centred on the name's line, however many follow it.
+            height: 44,
+            alignSelf: "flex-start",
             flexShrink: 0,
             display: "flex",
             alignItems: "center",
@@ -287,23 +305,6 @@ function Location({
           <MoreHorizontalIcon size={20} />
         </button>
       </div>
-      {lines.length > 0 && (
-        <p
-          role={warn ? "alert" : "status"}
-          style={{
-            margin: "8px 2px 0",
-            fontSize: 14,
-            lineHeight: "20px",
-            color: warn ? theme.SEMANTIC.warning : TEXT.muted,
-          }}
-        >
-          {lines.map((line) => (
-            <span key={line} style={{ display: "block" }}>
-              {line}
-            </span>
-          ))}
-        </p>
-      )}
       {anchor && (
         <Menu
           label={row.name}
@@ -405,15 +406,18 @@ export default function PhoneSettings({
   const choosing = sync?.choosing ?? null;
   const confirming = sync?.confirming ?? null;
   const [renaming, setRenaming] = useState<LocationRow | null>(null);
+  /** The location whose details are on show, by id: its row is live. */
+  const [detailed, setDetailed] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
-  // A question standing over the page takes Back first.
-  useModalEscape(open && !choosing && !confirming && !renaming, onClose);
+  const rows = liveRows(storage.locations, sync?.status);
+  const shown = rows.find((row) => row.id === detailed) ?? null;
+  // A page or question standing over this one takes Back first.
+  useModalEscape(open && !choosing && !confirming && !renaming && !shown, onClose);
   // The page keeps the interface size it opened with: the − and + stay under the finger.
   const heldScale = useHeldScale(open);
 
   if (!open) return null;
 
-  const rows = liveRows(storage.locations, sync?.status);
   const move = storage.moveToFolder;
   // Opened from here, the app starts again here: not on Home, a step away from where it was asked.
   // The tick moves at the press: the app then starts again on this same page, so that is all that changes.
@@ -431,6 +435,12 @@ export default function PhoneSettings({
     icon: <PencilIcon />,
     testId: "location-rename",
     action: () => setRenaming(row),
+  });
+  const details = (row: LocationRow): MenuItem => ({
+    label: "Location details",
+    icon: <InfoIcon />,
+    testId: "location-details-open",
+    action: () => setDetailed(row.id),
   });
   /** The open location's: sync is its own, and only an open one can sync or move. */
   const openItems = (row: LocationRow): MenuItem[] => {
@@ -469,7 +479,8 @@ export default function PhoneSettings({
                 action: () => sync.disconnect(),
               },
             ]),
-      { ...rename(row), rule: sync !== null },
+      { ...details(row), rule: sync !== null },
+      rename(row),
       ...(move
         ? [
             {
@@ -483,6 +494,7 @@ export default function PhoneSettings({
     ];
   };
   const closedItems = (row: LocationRow): MenuItem[] => [
+    details(row),
     rename(row),
     {
       label: "Remove from list…",
@@ -495,12 +507,6 @@ export default function PhoneSettings({
       },
     },
   ];
-  // The glyph says synced; words are for what it can't say: trouble, no network, a long sync.
-  const state = sync?.status.state;
-  const lines =
-    sync && (state === "problem" || state === "offline" || syncCount(sync.status))
-      ? syncLines(sync.status)
-      : [];
 
   return (
     <div
@@ -540,8 +546,7 @@ export default function PhoneSettings({
           row={row}
           ticked={opening === null ? row.open : row.id === opening}
           opening={opening !== null}
-          lines={row.open ? lines : []}
-          warn={state === "problem"}
+          status={rowStatus(row, row.open ? sync?.status : undefined)}
           items={row.open ? openItems(row) : closedItems(row)}
           onOpen={row.open ? undefined : () => openFromHere(row.id)}
         />
@@ -582,6 +587,7 @@ export default function PhoneSettings({
           onAnswer={confirming.answer}
         />
       )}
+      {shown && <LocationDetails row={shown} onClose={() => setDetailed(null)} />}
       {renaming && (
         <RenameLocation
           name={renaming.name}

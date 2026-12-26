@@ -88,14 +88,12 @@ const rowText = (id: string) => screen.getByTestId(`location-${id}`).textContent
 
 describe("Settings on the phone", () => {
   // One list, as the desktop's: no section for the folder and another for Dropbox.
-  it("lists the storage locations, each with its name and where it is, the open one ticked", () => {
+  it("lists the storage locations, each by its name, the open one ticked", () => {
     show(sync({ status: SYNCED }), storageOf({ locations: [MAIN, WORK] }));
     expect(screen.getByText("Storage locations")).toBeTruthy();
-    // The open one follows sync as it is now: its Dropbox folder names it, and says where it is.
-    expect(rowText("main")).toBe(
-      "PersonalDropbox/Apps/Boojy Notes/PersonalOn this phone: Documents/Boojy Notes",
-    );
-    expect(rowText("w")).toBe("WorkDropbox/Apps/Boojy Notes/TeamOn this phone: Documents/Work");
+    // The open one follows sync as it is now: its Dropbox folder names it.
+    expect(rowText("main")).toBe("Personal");
+    expect(rowText("w")).toBe("Work");
     expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(/, open$/);
     expect(screen.getByTestId("location-w").getAttribute("aria-label")).not.toMatch(/open/);
     expect(screen.queryByText("Notes folder")).toBeNull();
@@ -152,17 +150,11 @@ describe("Settings on the phone", () => {
     await waitFor(() => expect(settingsToReopen()).toBe(false));
   });
 
-  it("says where a location that doesn't sync is on the phone: its folder, or inside the app", () => {
+  it("says a location that doesn't sync is on this phone only, and no path", () => {
     show(sync(), storageOf({ locations: [MAIN, { ...WORK, dropbox: null, phone: null }] }));
-    expect(rowText("main")).toBe("PhoneDocuments/Boojy Notes");
-    expect(rowText("w")).toBe("WorkInside the app");
-  });
-
-  it("calls the app folder itself Boojy Notes, at its place in Dropbox", () => {
-    show(sync({ status: { ...SYNCED, folder: "" } }));
-    expect(rowText("main")).toBe(
-      "Boojy NotesDropbox/Apps/Boojy NotesOn this phone: Documents/Boojy Notes",
-    );
+    expect(rowText("main")).toBe("PhoneOn this phone only");
+    expect(rowText("w")).toBe("WorkOn this phone only");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   // The open one is live: learnt or synced while the page is up, it shows without another start.
@@ -177,24 +169,90 @@ describe("Settings on the phone", () => {
     const known = { ...SYNCED, account: "alex@example.com", lastSynced: at.getTime() };
     now(sync({ status: known }));
     expect(rowText("main")).toMatch(/alex@example\.com.*Last synced: .*9.42/);
+    // What matters more now takes the time's place; the time is in the details.
     now(sync({ status: { ...known, state: "offline" } }));
-    expect(rowText("main")).toMatch(/alex@example\.com.*Last synced: .*9.42/);
-    // Said once: the row has it.
-    expect(screen.getByRole("status").textContent).toBe(
-      "Can't reach Dropbox. Sync will resume when it's reachable.",
-    );
-    expect(screen.getByTestId("location-main").getAttribute("aria-label")).toContain(
-      "alex@example.com",
+    expect(rowText("main")).toBe("Personalalex@example.comCan't reach Dropbox");
+    expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(
+      /^Personal, alex@example\.com, Can't reach Dropbox, open$/,
     );
     now(sync({ status: OFF }));
-    expect(rowText("main")).toBe("PhoneDocuments/Boojy Notes");
+    expect(rowText("main")).toBe("PhoneOn this phone only");
+  });
+
+  it("says every problem in full on the row, with the account it is about", () => {
+    const problems: SyncStatus["problems"] = [
+      { kind: "signed-out" },
+      { kind: "too-large", path: "Trip.mov" },
+    ];
+    const status: SyncStatus = {
+      ...SYNCED,
+      state: "problem",
+      account: "alex@example.com",
+      lastSynced: 1,
+      problems,
+    };
+    show(sync({ status }), storageOf({ locations: [MAIN, WORK] }));
+    const alert = within(screen.getByTestId("location-main")).getByRole("alert");
+    expect(alert.textContent).toMatch(/sign-in has expired.*“Trip.mov” is over 150 MB/);
+    expect(rowText("main")).toContain("alex@example.com");
+    expect(rowText("main")).not.toContain("Last synced");
+    // The trouble is the open one's: the other says nothing of it.
+    expect(rowText("w")).toBe("Work");
+  });
+
+  describe("a location's details", () => {
+    const page = () => within(screen.getByRole("dialog", { name: "Location details" }));
+    const facts = () => screen.getAllByRole("definition").map((el) => el.textContent);
+    const open = (id: string) => {
+      menuOf(id);
+      fireEvent.click(screen.getByText("Location details"));
+    };
+
+    it("tells all of an open or a closed one, following sync, and goes back without opening it", () => {
+      const at = Date.now() - 1000;
+      const work = { ...WORK, account: "sam@example.com", lastSynced: at };
+      const storage = storageOf({ locations: [MAIN, work] });
+      const { onClose, now } = show(sync({ status: SYNCED }), storage);
+      open("w");
+      expect(facts()).toEqual([
+        "Work",
+        "sam@example.com",
+        "Dropbox/Apps/Boojy Notes/Team",
+        "Documents/Work",
+        expect.any(String),
+      ]);
+      fireEvent.click(page().getByRole("button", { name: "Back" }));
+      expect(screen.queryByRole("dialog", { name: "Location details" })).toBeNull();
+      open("main");
+      expect(facts()).toEqual([
+        "Personal",
+        "Not known yet",
+        "Dropbox/Apps/Boojy Notes/Personal",
+        "Documents/Boojy Notes",
+      ]);
+      const offline = { ...SYNCED, state: "offline", account: "alex@example.com", lastSynced: at };
+      now(sync({ status: offline as SyncStatus }));
+      expect(facts()[1]).toBe("alex@example.com");
+      expect(facts()).toHaveLength(5);
+      // Android's Back: the details close, Settings stays.
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "Location details" })).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(storage.openLocation).not.toHaveBeenCalled();
+    });
+
+    it("has only a name and a place for one that doesn't sync", () => {
+      show(sync(), storageOf({ locations: [{ ...MAIN, phone: null }] }));
+      open("main");
+      expect(facts()).toEqual(["Phone", "Inside the app"]);
+    });
   });
 
   describe("the open location's menu", () => {
     it("offers to sync it with Dropbox while it doesn't, then to rename it", () => {
       const s = sync();
       show(s);
-      expect(menuOf("main")).toEqual(["Sync with Dropbox…", "Rename…"]);
+      expect(menuOf("main")).toEqual(["Sync with Dropbox…", "Location details", "Rename…"]);
       fireEvent.click(screen.getByText("Sync with Dropbox…"));
       expect(s.connect).toHaveBeenCalledOnce();
     });
@@ -202,7 +260,12 @@ describe("Settings on the phone", () => {
     it("syncs now or disconnects once it does", () => {
       const s = sync({ status: SYNCED });
       show(s);
-      expect(menuOf("main")).toEqual(["Sync now", "Disconnect Dropbox", "Rename…"]);
+      expect(menuOf("main")).toEqual([
+        "Sync now",
+        "Disconnect Dropbox",
+        "Location details",
+        "Rename…",
+      ]);
       fireEvent.click(screen.getByText("Disconnect Dropbox"));
       expect(s.disconnect).toHaveBeenCalledOnce();
     });
@@ -214,12 +277,20 @@ describe("Settings on the phone", () => {
     });
 
     // The cloud says synced: words are for what it can't say.
-    it("says nothing under the row while synced, and counts a long sync", () => {
+    it("says no more than when it last synced while synced, and that a sync is under way", () => {
       show(sync({ status: SYNCED }));
       expect(screen.queryByText(/Synced with Dropbox/)).toBeNull();
       cleanup();
       show(sync({ status: { ...SYNCED, state: "syncing", progress: { done: 3, total: 40 } } }));
-      expect(screen.getByRole("status").textContent).toBe("Syncing with Dropbox… 3 of 40 files");
+      expect(screen.getByRole("status").textContent).toBe("Syncing… 3 of 40");
+      cleanup();
+      // One file, or none counted yet: the last sync's time would read as nothing going on.
+      for (const progress of [null, { done: 0, total: 1 }]) {
+        show(sync({ status: { ...SYNCED, state: "syncing", lastSynced: 1, progress } }));
+        expect(screen.getByRole("status").textContent).toBe("Syncing…");
+        expect(rowText("main")).not.toContain("Last synced");
+        cleanup();
+      }
     });
 
     it("moves notes kept inside the app to a folder, where the phone can", () => {
@@ -228,22 +299,27 @@ describe("Settings on the phone", () => {
         sync(),
         storageOf({ notesFolder: null, moveToFolder, locations: [{ ...MAIN, phone: null }] }),
       );
-      expect(menuOf("main")).toEqual(["Sync with Dropbox…", "Rename…", "Move to a folder…"]);
+      expect(menuOf("main")).toEqual([
+        "Sync with Dropbox…",
+        "Location details",
+        "Rename…",
+        "Move to a folder…",
+      ]);
       fireEvent.click(screen.getByText("Move to a folder…"));
       expect(moveToFolder).toHaveBeenCalledOnce();
     });
 
     it("has no sync to offer where the app has none", () => {
       show(null);
-      expect(menuOf("main")).toEqual(["Rename…"]);
+      expect(menuOf("main")).toEqual(["Location details", "Rename…"]);
     });
   });
 
   // Sync and a move need the location open; a removal needs it closed.
   describe("a closed location's menu", () => {
-    it("renames it or removes it, and nothing else", () => {
+    it("tells of it, renames it or removes it, and nothing else", () => {
       show(sync(), storageOf({ locations: [MAIN, WORK] }));
-      expect(menuOf("w")).toEqual(["Rename…", "Remove from list…"]);
+      expect(menuOf("w")).toEqual(["Location details", "Rename…", "Remove from list…"]);
     });
 
     it("removes it only once asked, saying its folder and its Dropbox stay", async () => {

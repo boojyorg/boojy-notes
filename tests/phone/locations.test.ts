@@ -138,32 +138,27 @@ describe("the rows as Home shows them", () => {
     expect(liveRows(now, live(null))[0]).toMatchObject(NONE);
   });
 
-  it("says where each one is, and nothing about Dropbox for one that doesn't sync", () => {
-    expect(detailsOf(ROWS[0])).toEqual(["Documents/Notes"]);
-    expect(detailsOf({ ...ROWS[0], phone: null })).toEqual(["Inside the app"]);
+  it("details one that doesn't sync with nothing about Dropbox", () => {
+    expect(detailsOf(ROWS[0])).toEqual([
+      ["Name", "Phone"],
+      ["On this phone", "Documents/Notes"],
+    ]);
+    expect(detailsOf({ ...ROWS[0], phone: null })[1]).toEqual(["On this phone", "Inside the app"]);
   });
 
-  it("says whose Dropbox, the folder in it, the phone's own and the last sync, as far as known", () => {
+  it("details whose Dropbox, the folder in it, the phone's own and the last sync, as far as known", () => {
     const now = new Date(2026, 11, 26, 15, 0).getTime();
-    const row = { ...ROWS[1], phone: "Documents/Work" };
-    expect(detailsOf(row, now)).toEqual([
-      "Dropbox/Apps/Boojy Notes/Team",
-      "On this phone: Documents/Work",
+    expect(detailsOf({ ...ROWS[1], phone: "Documents/Work" }, now)).toEqual([
+      ["Name", "Work"],
+      ["Dropbox account", "Not known yet"],
+      ["Dropbox folder", "Dropbox/Apps/Boojy Notes/Team"],
+      ["On this phone", "Documents/Work"],
     ]);
-    const known = {
-      ...row,
-      phone: null,
-      account: "alex@example.com",
-      lastSynced: new Date(2025, 9, 3, 9, 5).getTime(),
-    };
-    const lines = detailsOf(known, now);
-    expect(lines.slice(0, 3)).toEqual([
-      "alex@example.com",
-      "Dropbox/Apps/Boojy Notes/Team",
-      "On this phone: inside the app",
-    ]);
+    const lastSynced = new Date(2025, 9, 3, 9, 5).getTime();
+    const known = detailsOf({ ...ROWS[1], account: "alex@example.com", lastSynced }, now);
+    expect(known[1]).toEqual(["Dropbox account", "alex@example.com"]);
     // A year ago is said as one.
-    expect(lines[3]).toMatch(/^Last synced: .*2025/);
+    expect(known[4]).toEqual(["Last synced", expect.stringContaining("2025")]);
   });
 });
 
