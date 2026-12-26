@@ -27,6 +27,8 @@ const remotes: { root: string; token: () => Promise<string> }[] = [];
 /** The folders in Apps/Boojy Notes, as Dropbox lists them. */
 let appFolders: string[] = [];
 let dropboxReachable = true;
+/** The email account A gives; null while Dropbox hasn't verified it. */
+let alexEmail: string | null = "alex@example.com";
 /** Dropbox's long-poll; by default it never answers. */
 const hang = () => new Promise<never>(() => {});
 let longpoll: () => Promise<unknown> = hang;
@@ -37,9 +39,11 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
     remotes.push(opts);
     return {
       longpoll: () => longpoll(),
-      accountId: async () => {
+      account: async () => {
         if (!dropboxReachable) throw new TypeError("Failed to fetch");
-        return (await opts.token()) === "access-for-theirs" ? "dbid:B" : "dbid:A";
+        return (await opts.token()) === "access-for-theirs"
+          ? { id: "dbid:B", email: "sam@example.com" }
+          : { id: "dbid:A", email: alexEmail };
       },
       // Account A's files are found only by A's sign-ins.
       holdsAnyOf: async () => (await opts.token()) !== "access-for-theirs",
@@ -87,7 +91,14 @@ import { App } from "@capacitor/app";
 import { DropboxHttpError } from "../../src/sync/dropboxClient";
 import { CursorResetError } from "../../src/sync/types";
 import { FAILING_AFTER } from "../../src/sync/syncStatus";
-import { createPhoneSync, readBinding, readSecrets } from "../../src/phone/phoneSync";
+import {
+  createPhoneSync,
+  forgetLastSynced,
+  readBinding,
+  readConnection,
+  readSecrets,
+} from "../../src/phone/phoneSync";
+import type { ConnectPlan, ConnectQuestions } from "../../src/phone/syncFolder";
 
 const done = (again = false): PassResult => ({ again, attention: [], log: [] });
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
@@ -131,6 +142,7 @@ const SYNCED_ONE = JSON.stringify({
 const RECORD = "state/sync-record.json";
 const SECRETS = "state/dropbox.json";
 const BINDING = "state/binding.json";
+const ABOUT = "state/dropbox-about.json";
 const BOUND_TO_A = { folder: "Personal", accountId: "dbid:A" };
 
 /** The vault's store, as far as sync uses it: the record, kept in the phone's files. */
@@ -194,6 +206,7 @@ beforeEach(() => {
   remotes.length = 0;
   appFolders = [];
   dropboxReachable = true;
+  alexEmail = "alex@example.com";
   longpoll = hang;
   tokensUsed.length = 0;
   answersGiven.length = 0;
@@ -587,6 +600,7 @@ describe("with no Dropbox connected", () => {
     expect(sync.status.status()).toEqual({
       state: "off",
       folder: null,
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
@@ -603,13 +617,14 @@ describe("connecting", () => {
     fresh = { refreshToken: "new", accountId: "dbid:A" },
     choose: (folders: string[]) => Promise<string | null> = async () => "Personal",
     taken: string[] = [],
+    confirm: ConnectQuestions["confirm"] = async () => "connect",
   ) {
     const sync = createPhoneSync(files, storeOn(files), { taken });
     await sync.start();
     passes.mockResolvedValue(done());
     exchangeCode.mockResolvedValue(fresh);
     dropboxAnswers(files);
-    const attempt = sync.connect(choose);
+    const attempt = sync.connect({ folder: choose, confirm });
     attempt.catch(() => {}); // asserted by the test, after it settles
     await vi.advanceTimersByTimeAsync(0);
     return { files, sync, attempt };
@@ -718,6 +733,119 @@ describe("connecting", () => {
     expect(sync.status.status().state).toBe("off");
   });
 
+  // The browser may be signed in to someone else's Dropbox: the person sees whose before anything moves.
+  describe("asks for a last word, showing the account and the folder", () => {
+    const kept = async (files: ReturnType<typeof memoryFiles>) =>
+      Promise.all(
+        [RECORD, BINDING, ABOUT, SECRETS].map(async (path) => decode(await files.read(path))),
+      );
+
+    it("always, even when the app folder itself was the only one there", async () => {
+      const files = memoryFiles();
+      await holding(files, { secrets: null, binding: null });
+      const before = await kept(files);
+      let answer = (_: "connect") => {};
+      const confirm = vi.fn((_: ConnectPlan) => new Promise<"connect">((done) => (answer = done)));
+      const { sync, attempt } = await connect(files, undefined, undefined, [], confirm);
+      expect(confirm.mock.calls).toEqual([[{ account: "alex@example.com", folder: "" }]]);
+      // Waiting, however long: nothing kept, forgotten or synced, and no change goes up.
+      sync.localChanged();
+      fire("appStateChange", { isActive: true });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(await kept(files)).toEqual(before);
+      expect(passes).not.toHaveBeenCalled();
+      expect(sync.status.status().state).toBe("off");
+      answer("connect");
+      await attempt;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(passes).toHaveBeenCalledOnce();
+      expect(sync.status.status()).toMatchObject({ state: "synced", account: "alex@example.com" });
+    });
+
+    it("names the folder chosen, as Dropbox spells it", async () => {
+      appFolders = ["Personal"];
+      const confirm = vi.fn(async (_: ConnectPlan) => "connect" as const);
+      const { attempt } = await connect(
+        memoryFiles(),
+        undefined,
+        async () => "personal",
+        [],
+        confirm,
+      );
+      await attempt;
+      expect(confirm.mock.calls[0][0].folder).toBe("Personal");
+    });
+
+    it("changes nothing when it is cancelled, and a restart is still unconnected", async () => {
+      const files = memoryFiles();
+      await holding(files, { secrets: null, binding: null });
+      const before = await kept(files);
+      const { sync, attempt } = await connect(files, undefined, undefined, [], async () => null);
+      await expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
+      expect(await kept(files)).toEqual(before);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(passes).not.toHaveBeenCalled();
+      expect(sync.status.status().state).toBe("off");
+      const again = createPhoneSync(files, storeOn(files));
+      await again.start();
+      expect(again.status.status().state).toBe("off");
+    });
+
+    it("signs in again for another account, asking Dropbox who, and keeps only the one agreed to", async () => {
+      const files = memoryFiles();
+      const confirm = vi
+        .fn(async (_: ConnectPlan) => "connect" as "connect" | "other-account")
+        .mockImplementationOnce(async () => {
+          exchangeCode.mockResolvedValue({ refreshToken: "new", accountId: "dbid:A" });
+          return "other-account";
+        });
+      const theirs = { refreshToken: "theirs", accountId: "dbid:B" };
+      const { attempt } = await connect(files, theirs, undefined, [], confirm);
+      await vi.advanceTimersByTimeAsync(10); // Dropbox's second answer
+      await attempt;
+      expect(confirm.mock.calls.map(([plan]) => plan.account)).toEqual([
+        "sam@example.com",
+        "alex@example.com",
+      ]);
+      const forced = browserOpen.mock.calls.map(([{ url }]) =>
+        new URL(url).searchParams.get("force_reauthentication"),
+      );
+      expect(forced).toEqual([null, "true"]);
+      expect(await readConnection(files)).toMatchObject({
+        accountId: "dbid:A",
+        email: "alex@example.com",
+      });
+      expect(await readSecrets(files)).toMatchObject({ refreshToken: "new" });
+    });
+
+    it("leaves nothing connected when the second sign-in is closed", async () => {
+      const files = memoryFiles();
+      const { attempt } = await connect(files, undefined, undefined, [], async () => {
+        browserOpen.mockImplementation(async () => {
+          setTimeout(() => fire("resume"), 0);
+        });
+        return "other-account";
+      });
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
+      expect(await kept(files)).toEqual([null, null, null, null]);
+    });
+
+    // Without the account there is nothing to show, and so nothing to agree to.
+    it("connects nothing when Dropbox can't say whose account it is, or says two things", async () => {
+      dropboxReachable = false;
+      const confirm = vi.fn(async () => "connect" as const);
+      const offline = await connect(memoryFiles(), undefined, undefined, [], confirm);
+      await expect(offline.attempt).rejects.toThrow(/fetch/);
+      dropboxReachable = true;
+      const mixed = { refreshToken: "theirs", accountId: "dbid:A" };
+      const other = await connect(memoryFiles(), mixed, undefined, [], confirm);
+      await expect(other.attempt).rejects.toThrow(/which account/);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(await kept(other.files)).toEqual([null, null, null, null]);
+    });
+  });
+
   it("binds the folder to the account signed in, and syncs from no record so both sides merge", async () => {
     appFolders = ["Personal"];
     const files = memoryFiles();
@@ -751,7 +879,7 @@ describe("connecting", () => {
     const files = memoryFiles();
     const sync = createPhoneSync(files, storeOn(files));
     await sync.start();
-    const attempt = sync.connect(async () => "");
+    const attempt = sync.connect({ folder: async () => "", confirm: async () => "connect" });
     const failed = expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
     await vi.advanceTimersByTimeAsync(0);
     fire("resume");
@@ -776,11 +904,12 @@ describe("disconnecting", () => {
     const { sync } = await started(undefined, undefined, undefined, files);
     await vi.advanceTimersByTimeAsync(0);
     await sync.disconnect();
-    expect(removed).toEqual([RECORD, BINDING, SECRETS]);
+    expect(removed).toEqual([RECORD, BINDING, ABOUT, SECRETS]);
     expect(new TextDecoder().decode((await files.read("vault/A.md")) as Uint8Array)).toBe("alpha");
     expect(sync.status.status()).toEqual({
       state: "off",
       folder: null,
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
@@ -863,5 +992,139 @@ describe("the binding's account, before any file call", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(passes).toHaveBeenCalledTimes(2);
     expect(remotes).toHaveLength(lookups);
+  });
+});
+
+describe("what is kept to show about the account", () => {
+  const ABOUT_A = {
+    folder: "Personal",
+    accountId: "dbid:A",
+    email: "alex@example.com",
+    lastSynced: 1000,
+  };
+  const withAbout = async (about: object | null) => {
+    const files = memoryFiles();
+    if (about) await files.write(ABOUT, encode(about));
+    return files;
+  };
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  // Every install from before this: bound already, with no email kept.
+  it("learns the email of a connection made before, once the account has passed", async () => {
+    passes.mockResolvedValue(done());
+    for (const binding of [BOUND_TO_A, { folder: "Personal" }]) {
+      const { files, sync } = await started(undefined, undefined, binding);
+      await settle();
+      expect(sync.status.status()).toMatchObject({ state: "synced", account: "alex@example.com" });
+      expect(await readConnection(files)).toEqual({ ...ABOUT_A, lastSynced: Date.now() });
+      expect(await readBinding(files)).toEqual(BOUND_TO_A);
+    }
+  });
+
+  it("never lets another account's email replace the right one's", async () => {
+    const files = await withAbout(ABOUT_A);
+    const { sync } = await started({ refreshToken: "theirs" }, undefined, undefined, files);
+    await settle();
+    expect(sync.status.status()).toMatchObject({
+      problems: [{ kind: "other-account" }],
+      account: "alex@example.com",
+      lastSynced: 1000,
+    });
+    // Nor does one refused at Sign in again.
+    exchangeCode.mockResolvedValue({ refreshToken: "theirs", accountId: "dbid:B" });
+    dropboxAnswers(files);
+    const refused = expect(sync.signInAgain()).rejects.toThrow("other-account");
+    await settle();
+    await refused;
+    expect(await readConnection(files)).toEqual(ABOUT_A);
+    expect(await readBinding(files)).toEqual(BOUND_TO_A);
+  });
+
+  it("asks a binding with no account kept for nothing it can't prove", async () => {
+    const { files, sync } = await started({ refreshToken: "theirs" }, undefined, {
+      folder: "Personal",
+    });
+    await settle();
+    expect(sync.status.status()).toMatchObject({
+      problems: [{ kind: "other-account" }],
+      account: null,
+    });
+    expect(await files.read(ABOUT)).toBeNull();
+  });
+
+  it("shows the account and the last sync offline, from a start that reached nothing", async () => {
+    dropboxReachable = false;
+    passes.mockRejectedValue(new TypeError("Failed to fetch"));
+    const files = await withAbout(ABOUT_A);
+    const { sync } = await started(undefined, undefined, undefined, files);
+    await settle();
+    expect(sync.status.status()).toMatchObject({
+      state: "offline",
+      account: "alex@example.com",
+      lastSynced: 1000,
+    });
+    expect(await readConnection(files)).toEqual(ABOUT_A);
+  });
+
+  it("follows an email changed at Dropbox, and drops one no longer verified", async () => {
+    passes.mockResolvedValue(done());
+    for (const email of ["alex.new@example.com", null]) {
+      alexEmail = email;
+      const files = await withAbout(ABOUT_A);
+      const { sync } = await started(undefined, undefined, undefined, files);
+      await settle();
+      expect(sync.status.status().account).toBe(email);
+      expect((await readConnection(files))?.email).toBe(email);
+    }
+  });
+
+  it("moves the last sync only for a pass that settled with nothing held back", async () => {
+    const files = await withAbout(ABOUT_A);
+    passes.mockResolvedValue({
+      ...done(),
+      attention: [{ kind: "too-large", path: "Trip.mov" }],
+    } as PassResult);
+    const { sync } = await started(undefined, undefined, undefined, files);
+    await settle();
+    passes.mockRejectedValue(new Error("odd"));
+    sync.syncNow();
+    await settle();
+    expect(sync.status.status().lastSynced).toBe(1000);
+    expect((await readConnection(files))?.lastSynced).toBe(1000);
+    passes.mockResolvedValue(done());
+    sync.syncNow();
+    await settle();
+    expect((await readConnection(files))?.lastSynced).toBe(Date.now());
+  });
+
+  it("goes with a disconnect, one cut short too, and none comes back from a pass that ended with it", async () => {
+    const passGate = gate();
+    const first = await started();
+    const leaving = first.sync.disconnect();
+    await passGate.end();
+    await leaving;
+    expect(await first.files.read(ABOUT)).toBeNull();
+
+    // Cut short before it: the next start, unconnected, clears it.
+    const left = await withAbout(ABOUT_A);
+    await createPhoneSync(left, storeOn(left)).start();
+    await settle();
+    expect(await left.read(ABOUT)).toBeNull();
+  });
+
+  it("fails no sync when it can't be written", async () => {
+    passes.mockResolvedValue(done());
+    const files = memoryFiles({ failOn: (op, path) => op === "write" && path === ABOUT });
+    const { sync } = await started(undefined, undefined, undefined, files);
+    await settle();
+    expect(sync.status.status()).toMatchObject({ state: "synced", account: "alex@example.com" });
+  });
+
+  // The folder chosen again may be empty: those notes have not synced.
+  it("forgets the time alone when the notes folder was lost", async () => {
+    const files = await withAbout(ABOUT_A);
+    await files.write(BINDING, encode(BOUND_TO_A));
+    await forgetLastSynced(files);
+    expect(await readConnection(files)).toEqual({ ...ABOUT_A, lastSynced: null });
   });
 });

@@ -12,13 +12,14 @@
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
-  (`forgetSync`); outside changes found (`checkOutside`). **Kept hashes and text hold only at a
-  stamp older than its listing** (`settled`); kept starts look thoroughly.
+  (`forgetSync`); outside changes found. **Kept hashes and text hold only at a
+  stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
   first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
-- **Optional phone sync** requires a binding and matching accounts. Ask before bulk deletes
+- **Optional phone sync** requires a confirmed binding (`ConfirmConnect`) and matching
+  account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
   progress. `engine.test.ts`, `syncStatus.test.ts`.
 - Desktop confirms several files; one goes, with Undo.

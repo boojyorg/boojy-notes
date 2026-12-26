@@ -1,7 +1,8 @@
 import type { MenuItem } from "../components/Menu";
 import type { HeldAnswer } from "../sync/engine";
 import { describeProblem, failureMeaning, SyncProblemError } from "../sync/syncStatus";
-import { clock } from "../utils/versionTime";
+import { clock, versionTime } from "../utils/versionTime";
+import type { LocationRow } from "./locations";
 import type { PhoneSync } from "./useSyncStatus";
 
 /** `09:42` (or `9:42 AM`, by the phone's language) today, `16 Oct` before. */
@@ -19,23 +20,25 @@ export function syncCount({ state, progress }: PhoneSync["status"]) {
     : null;
 }
 
-/** Sync's state in words, a line each: what Settings says, where there is room for sentences. */
-export function syncLines(status: PhoneSync["status"]): string[] {
-  const { state, problems, lastSynced } = status;
-  const count = syncCount(status);
-  const last = lastSynced === null ? null : syncedAt(lastSynced);
-  return state === "off"
-    ? ["Dropbox not connected. Your notes are on this phone only."]
-    : state === "problem"
-      ? problems.map((p) => describeProblem(p).text)
-      : state === "offline"
-        ? [
-            "Can't reach Dropbox. Sync will resume when it's reachable.",
-            ...(last ? [`Last synced ${last}.`] : []),
-          ]
-        : state === "syncing"
-          ? [`Syncing with Dropbox…${count ? ` ${count} files` : ""}`]
-          : [`Synced with Dropbox${last ? ` · ${last}` : ""}`];
+/**
+ * How a location's sync stands, under its name in Settings: when it last
+ * synced, and in that place, for the open one, what matters more now
+ * (trouble in full, no network, a sync under way). `live` is the open one's alone.
+ */
+export function rowStatus(
+  { dropbox, lastSynced }: LocationRow,
+  live?: PhoneSync["status"],
+): { lines: string[]; warn: boolean } {
+  if (dropbox === null) return { lines: [SYNC_OFF_LINE], warn: false };
+  if (live?.state === "problem") {
+    return { lines: live.problems.map((p) => describeProblem(p).text), warn: true };
+  }
+  // Home's own words for these two.
+  if (live?.state === "offline" || live?.state === "syncing") {
+    return { lines: [syncLine(live)], warn: false };
+  }
+  const last = lastSynced === null ? [] : [`Last synced: ${versionTime(lastSynced, Date.now())}`];
+  return { lines: last, warn: false };
 }
 
 /** The one thing to do about sync's state while Dropbox is connected; none while it is not. */

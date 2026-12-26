@@ -7,13 +7,16 @@ import { SyncProblemError, type SyncStatus } from "../../src/sync/syncStatus";
 let api: Record<string, unknown> = {};
 vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 
+import type { ConnectQuestions } from "../../src/phone/syncFolder";
 import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
 
 const status = (state: SyncStatus["state"], problems: SyncStatus["problems"] = []): SyncStatus => ({
   state,
   folder: state === "off" ? null : "Personal",
+  account: null,
   lastSynced: 1000,
   problems,
+  progress: null,
 });
 
 /** The phone's sync, whose state the test sets. */
@@ -68,6 +71,22 @@ describe("sync's state on Home", () => {
     set(status("synced"));
     act(() => vi.advanceTimersByTime(SYNCING_SHOWS_AFTER_MS));
     expect(result.current?.status.state).toBe("synced");
+  });
+
+  // Offline, the first pass can fail between the first frame and the subscription.
+  it("takes a change made before it was listening", () => {
+    const { sync } = fakeSync(status("syncing"));
+    const subscribe = sync.subscribe;
+    sync.subscribe = (listener) => {
+      sync.status = () => ({ ...status("offline"), account: "alex@example.com" });
+      return subscribe(listener);
+    };
+    api = { sync };
+    const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
+    expect(result.current?.status).toMatchObject({
+      state: "offline",
+      account: "alex@example.com",
+    });
   });
 
   // Each file's progress is a new status: a timer restarted by each never ran out.
@@ -163,8 +182,8 @@ describe("connecting and disconnecting from Home", () => {
     const { sync } = fakeSync(status("off"));
     api = { sync };
     let chosen: Promise<string | null> | undefined;
-    sync.connect.mockImplementationOnce(async (choose: (f: string[]) => Promise<string | null>) => {
-      chosen = choose(["Personal"]);
+    sync.connect.mockImplementationOnce(async (ask: ConnectQuestions) => {
+      chosen = ask.folder(["Personal"]);
       await chosen;
     });
     const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
@@ -181,6 +200,31 @@ describe("connecting and disconnecting from Home", () => {
     expect(await chosen).toBe("Personal");
     expect(result.current?.choosing).toBeNull();
   });
+
+  it.each(["connect", "other-account", null] as const)(
+    "holds a connect's last word until it is answered, once: %s",
+    async (word) => {
+      const { sync } = fakeSync(status("off"));
+      api = { sync };
+      const plan = { account: "alex@example.com", folder: "" };
+      let said: unknown;
+      sync.connect.mockImplementationOnce(async (ask: ConnectQuestions) => {
+        said = await ask.confirm(plan);
+      });
+      const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
+      let connecting: Promise<void> | undefined;
+      act(() => {
+        connecting = result.current?.connect();
+      });
+      expect(result.current?.confirming?.plan).toEqual(plan);
+      await act(async () => {
+        result.current?.confirming?.answer(word);
+        await connecting;
+      });
+      expect(said).toBe(word);
+      expect(result.current?.confirming).toBeNull();
+    },
+  );
 
   it("says nothing when the sign-in page is closed, and why when the connect fails", async () => {
     const { sync } = fakeSync(status("off"));

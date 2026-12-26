@@ -269,6 +269,7 @@ export const RestoreIcon = navIcon(LuRotateCcw);
 /** Version History: the ··· item, the list's header and the past-version pill. */
 export const HistoryIcon = navIcon(LuHistory);
 export const PencilIcon = navIcon(LuPencil);
+export const InfoIcon = navIcon(LuInfo);
 export const CopyIcon = navIcon(LuCopy);
 /** Copy to the clipboard (a note's or blocks' Copy); Duplicate keeps the two sheets. */
 export const ClipboardIcon = navIcon(LuClipboard);

@@ -25,7 +25,7 @@ import {
   scopedFiles,
   writeLocations,
 } from "./locations";
-import { createPhoneSync, readBinding } from "./phoneSync";
+import { createPhoneSync, forgetLastSynced, readConnection } from "./phoneSync";
 import { syncFolderName } from "./syncFolder";
 import { createPhoneVault, forgetSync, VAULT } from "./phoneVault";
 import { holdFelt } from "./haptics";
@@ -87,19 +87,19 @@ async function clearMoved(priv: FileOps, folder: PickedFolder) {
   }
 }
 
-/** What a location's own files say of it: where its notes are, and the Dropbox folder it syncs with. */
+/** What a location's own files say of it: where its notes are, and what it syncs with in Dropbox. */
 interface Kept {
   id: string;
   storage: Awaited<ReturnType<typeof readStorage>>;
-  binding: Awaited<ReturnType<typeof readBinding>>;
+  binding: Awaited<ReturnType<typeof readConnection>>;
 }
 
-/** Every location's two records, each read once and all at the same time: a start waits on them. */
+/** Every location's records, each read once and all at the same time: a start waits on them. */
 const keptOf = (root: FileOps, { list }: Locations): Promise<Kept[]> =>
   Promise.all(
     list.map(async ({ id }) => {
       const files = scopedFiles(root, prefixOf(id));
-      const [storage, binding] = await Promise.all([readStorage(files), readBinding(files)]);
+      const [storage, binding] = await Promise.all([readStorage(files), readConnection(files)]);
       return { id, storage, binding };
     }),
   );
@@ -144,6 +144,7 @@ async function notesFolder(priv: FileOps, others: string[]): Promise<PickedFolde
       // deleted here, and sync would delete them all from Dropbox. Without
       // it the next pass merges. It goes before the folder is the choice.
       await forgetSync(priv);
+      await forgetLastSynced(priv);
     }
     if (record?.clearing) await clearMoved(priv, folder);
     else if (record?.folder?.tree !== folder.tree) await writeChoice(priv, "folder", { folder });
@@ -170,6 +171,8 @@ const locationRows = ({ open, list }: Locations, kept: Kept[]): LocationRow[] =>
       open: id === open,
       dropbox: binding ? binding.folder : null,
       phone: storage?.folder ? folderLabel(storage.folder) : null,
+      account: binding?.email ?? null,
+      lastSynced: binding?.lastSynced ?? null,
     };
   });
 

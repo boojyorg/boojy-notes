@@ -14,6 +14,23 @@ export const APP_FOLDER = "Boojy Notes";
  */
 export type ChooseFolder = (folders: string[]) => Promise<string | null>;
 
+/** What a connect is about to do, for the person to check before it does. */
+export interface ConnectPlan {
+  /** The email of the account signed in; null when Dropbox has none it has verified. */
+  account: string | null;
+  /** The Dropbox folder, "" for the app folder itself. */
+  folder: string;
+}
+
+/** Go on, sign in again with another account, or connect nothing. */
+export type ConnectAnswer = "connect" | "other-account" | null;
+
+/** What a connect asks the person, in this order; nothing is kept or synced before `confirm` says so. */
+export interface ConnectQuestions {
+  folder: ChooseFolder;
+  confirm: (plan: ConnectPlan) => Promise<ConnectAnswer>;
+}
+
 /**
  * The folder a choice names: the one Dropbox holds under that name (it
  * ignores case), else a new one, which the first pass makes. Throws for a

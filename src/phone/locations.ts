@@ -1,3 +1,5 @@
+import type { SyncStatus } from "../sync/syncStatus";
+import { versionTime } from "../utils/versionTime";
 import type { FileOps } from "./files";
 import { syncFolderName, syncFolderPath } from "./syncFolder";
 
@@ -73,11 +75,34 @@ export interface LocationRow {
   dropbox: string | null;
   /** The folder its notes are in on the phone, as a person reads it; null inside the app. */
   phone: string | null;
+  /** The email of the Dropbox account it syncs with; null with none, or none known yet. */
+  account: string | null;
+  /** When everything in it last synced (ms); null when it never has, or that isn't known. */
+  lastSynced: number | null;
 }
 
-/** Where a location's notes are, in one line: in Dropbox if it syncs, else on the phone. */
-export const whereOf = ({ dropbox, phone }: LocationRow) =>
-  dropbox !== null ? syncFolderPath(dropbox) : (phone ?? "Inside the app");
+/**
+ * All that is known of a location, name and value, for its details page. What
+ * isn't known is said to be, or left out: never guessed.
+ */
+export function detailsOf(
+  { name, dropbox, phone, account, lastSynced }: LocationRow,
+  now = Date.now(),
+): [string, string][] {
+  return [
+    ["Name", name],
+    ...(dropbox === null
+      ? []
+      : ([
+          ["Dropbox account", account ?? "Not known yet"],
+          ["Dropbox folder", syncFolderPath(dropbox)],
+        ] as [string, string][])),
+    ["On this phone", phone ?? "Inside the app"],
+    ...(dropbox !== null && lastSynced !== null
+      ? ([["Last synced", versionTime(lastSynced, now)]] as [string, string][])
+      : []),
+  ];
+}
 
 /** Everything under `dir`, then `dir` itself; nothing when it isn't there. */
 export async function removeTree(files: FileOps, dir: string): Promise<void> {
@@ -118,13 +143,19 @@ export async function removeLocationFiles(root: FileOps, id: string) {
  * its name when it has none of its own. A connect or disconnect then shows at
  * once; a closed location's can't change while it is closed.
  */
-export function liveRows(rows: LocationRow[], folder: string | null | undefined): LocationRow[] {
-  if (folder === undefined) return rows;
+export function liveRows(
+  rows: LocationRow[],
+  live: Pick<SyncStatus, "folder" | "account" | "lastSynced"> | undefined,
+): LocationRow[] {
+  if (!live) return rows;
+  const { folder, account, lastSynced } = live;
   return rows.map((row) =>
     row.open
       ? {
           ...row,
           dropbox: folder,
+          account,
+          lastSynced,
           name: row.named ? row.name : folder === null ? "Phone" : syncFolderName(folder),
         }
       : row,

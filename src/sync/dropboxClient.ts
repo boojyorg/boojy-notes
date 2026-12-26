@@ -90,12 +90,19 @@ const FILE_UNAVAILABLE =
 export interface DropboxRemote extends Remote {
   /** Waits up to `timeout` seconds for a change after `cursor`. Needs no token. */
   longpoll(cursor: string, timeout?: number): Promise<{ changes: boolean; backoff: number }>;
-  /** The signed-in account's id, which never changes for that account. */
-  accountId(): Promise<string>;
+  /** Who is signed in. */
+  account(): Promise<DropboxAccount>;
   /** Whether any of these Dropbox ids names a file here: ids are one account's own. */
   holdsAnyOf(ids: string[]): Promise<boolean>;
   /** The names of the folders directly in the root, A to Z. */
   folders(): Promise<string[]>;
+}
+
+export interface DropboxAccount {
+  /** Never changes for that account: what says one account is another. */
+  id: string;
+  /** For people to read, and it can change. Null when Dropbox hasn't verified it is theirs. */
+  email: string | null;
 }
 
 export function createDropboxRemote({
@@ -246,8 +253,13 @@ export function createDropboxRemote({
       return { changes: result.changes, backoff: result.backoff ?? 0 };
     },
 
-    async accountId() {
-      return (await rpc<{ account_id: string }>("users/get_current_account", null)).account_id;
+    async account() {
+      const { account_id, email, email_verified } = await rpc<{
+        account_id: string;
+        email?: string;
+        email_verified?: boolean;
+      }>("users/get_current_account", null);
+      return { id: account_id, email: email_verified === true && email ? email : null };
     },
 
     async holdsAnyOf(ids) {
@@ -298,6 +310,8 @@ export function authorizeUrl(opts: {
   redirectUri: string;
   challenge: string;
   state: string;
+  /** Asks who is signing in, even in a browser already signed in to an account: that one was wrong. */
+  otherAccount?: boolean;
 }) {
   const params = new URLSearchParams({
     client_id: opts.clientId,
@@ -307,6 +321,7 @@ export function authorizeUrl(opts: {
     token_access_type: "offline",
     redirect_uri: opts.redirectUri,
     state: opts.state,
+    ...(opts.otherAccount ? { force_reauthentication: "true" } : {}),
   });
   return `${AUTHORIZE}?${params}`;
 }

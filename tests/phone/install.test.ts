@@ -87,11 +87,8 @@ vi.mock("@capacitor/app", () => ({
 const start = vi.hoisted(() => vi.fn(async () => {}));
 /** The Dropbox folders sync was told the other locations hold. */
 const syncTaken = vi.hoisted(() => [] as string[]);
-vi.mock("../../src/phone/phoneSync", () => ({
-  readBinding: async (files: { read(path: string): Promise<Uint8Array | null> }) => {
-    const bytes = await files.read("state/binding.json");
-    return bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
-  },
+vi.mock("../../src/phone/phoneSync", async (original) => ({
+  ...(await original<typeof import("../../src/phone/phoneSync")>()),
   createPhoneSync: (_files: unknown, _store: unknown, opts: { taken?: string[] }) => ({
     taken: syncTaken.splice(0, syncTaken.length, ...(opts?.taken ?? [])),
     start: () => start(),
@@ -498,6 +495,8 @@ describe("where a start keeps the notes", () => {
         open: boolean;
         dropbox: string | null;
         phone: string | null;
+        account: string | null;
+        lastSynced: number | null;
       }[];
       const api = () =>
         (
@@ -513,6 +512,7 @@ describe("where a start keeps the notes", () => {
             };
           }
         ).boojyPhoneAPI.locations;
+      const NONE = { account: null, lastSynced: null };
       const lists = () => disk.written.filter(([path]) => path === "state/locations.json");
       const two = async (extra: Record<string, string> = {}) => {
         Object.assign(disk, {
@@ -539,8 +539,24 @@ describe("where a start keeps the notes", () => {
       it("names each one: its own name, else its Dropbox folder, else Phone", async () => {
         await two();
         expect(await api().list()).toEqual([
-          { id: "main", name: "Phone", named: false, open: true, dropbox: null, phone: null },
-          { id: "work", name: "Work", named: true, open: false, dropbox: null, phone: null },
+          {
+            id: "main",
+            name: "Phone",
+            named: false,
+            open: true,
+            dropbox: null,
+            phone: null,
+            ...NONE,
+          },
+          {
+            id: "work",
+            name: "Work",
+            named: true,
+            open: false,
+            dropbox: null,
+            phone: null,
+            ...NONE,
+          },
         ]);
         await two({ "state/binding.json": JSON.stringify({ folder: "Personal" }) });
         expect((await api().list())[0]).toMatchObject({ name: "Personal", dropbox: "Personal" });
@@ -554,11 +570,51 @@ describe("where a start keeps the notes", () => {
         expect((await api().list())[1].phone).toBe("Documents/Work");
       });
 
+      // A closed one syncs nothing: what its own files say is all there is to show.
+      it("says whose Dropbox a closed one syncs with and when it last did, from its own files", async () => {
+        const binding = JSON.stringify({ folder: "Team", accountId: "dbid:B" });
+        const about = { folder: "Team", accountId: "dbid:B", email: "sam@example.com" };
+        const at = Date.now() - 60_000;
+        const withAbout = (kept: object | string) =>
+          two({
+            "locations/work/state/binding.json": binding,
+            "locations/work/state/dropbox-about.json":
+              typeof kept === "string" ? kept : JSON.stringify(kept),
+          });
+        await withAbout({ ...about, lastSynced: at });
+        expect((await api().list())[1]).toMatchObject({
+          account: "sam@example.com",
+          lastSynced: at,
+        });
+        // About another account or folder, damaged, or a time still to come: nothing is claimed.
+        for (const kept of [
+          { ...about, accountId: "dbid:C", lastSynced: at },
+          { ...about, folder: "Other", lastSynced: at },
+          "{",
+        ]) {
+          await withAbout(kept);
+          expect((await api().list())[1]).toMatchObject({ dropbox: "Team", ...NONE });
+        }
+        await withAbout({ ...about, lastSynced: Date.now() + 86_400_000 });
+        expect((await api().list())[1]).toMatchObject({
+          account: "sam@example.com",
+          lastSynced: null,
+        });
+      });
+
       it("is one location, listed, on a phone that never added another", async () => {
         Object.assign(disk, { state: ["ids.json"], choice: "app", under: {}, files: {} });
         await startOf(true);
         expect(await api().list()).toEqual([
-          { id: "main", name: "Phone", named: false, open: true, dropbox: null, phone: null },
+          {
+            id: "main",
+            name: "Phone",
+            named: false,
+            open: true,
+            dropbox: null,
+            phone: null,
+            ...NONE,
+          },
         ]);
       });
 

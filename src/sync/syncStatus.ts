@@ -38,7 +38,12 @@ export interface SyncStatus {
   state: SyncState;
   /** The Dropbox folder the notes sync with; null while none is connected. */
   folder: string | null;
-  /** When a pass last settled with nothing held back (ms), or null since the app opened. */
+  /**
+   * The email of the account the notes sync with, for people to read; null
+   * until Dropbox has said it, once the account is known to be the right one.
+   */
+  account: string | null;
+  /** When a pass last settled with nothing held back (ms), this time the app is open or an earlier one; null if none did. */
   lastSynced: number | null;
   problems: SyncProblem[];
   /** How far the pass under way is through the files that differ; null when none do. */
@@ -93,6 +98,7 @@ export function failureMeaning(error: unknown, folder = ""): FailureMeaning {
 
 export function createSyncStatus({ now = Date.now } = {}) {
   let folder: string | null = null;
+  let account: string | null = null;
   let pending = false;
   let running = false;
   let settled = false;
@@ -108,7 +114,14 @@ export function createSyncStatus({ now = Date.now } = {}) {
 
   const status = (): SyncStatus => {
     if (folder === null) {
-      return { state: "off", folder, lastSynced: null, problems: [], progress: null };
+      return {
+        state: "off",
+        folder,
+        account: null,
+        lastSynced: null,
+        problems: [],
+        progress: null,
+      };
     }
     // A refusal and a stop for the same cause are said once.
     const refused = refusal && refusal.kind !== stopped?.kind ? [refusal] : [];
@@ -120,12 +133,12 @@ export function createSyncStatus({ now = Date.now } = {}) {
         : running || pending || !settled
           ? "syncing"
           : "synced";
-    return { state, folder, lastSynced, problems, progress };
+    return { state, folder, account, lastSynced, problems, progress };
   };
   /** Back to the start: nothing synced, sent, held or refused. */
   const reset = () => {
     pending = running = settled = offline = false;
-    lastSynced = stopped = refusal = progress = null;
+    account = lastSynced = stopped = refusal = progress = null;
     held = [];
     failures = 0;
   };
@@ -142,16 +155,27 @@ export function createSyncStatus({ now = Date.now } = {}) {
         listeners.delete(listener);
       };
     },
-    /** Syncing with `name` from now, from the start (the app opening, or a connect). */
-    connected(name: string) {
+    /**
+     * Syncing with `name` from now, from the start (the app opening, or a
+     * connect); `known` is what earlier syncing left. A last sync shown is
+     * never "synced": the state still waits for this start's first pass.
+     */
+    connected(name: string, known: { account?: string | null; lastSynced?: number | null } = {}) {
       reset();
       folder = name;
+      account = known.account ?? null;
+      lastSynced = known.lastSynced ?? null;
       emit();
     },
     /** No Dropbox any more: the notes are the phone's only. */
     disconnected() {
       reset();
       folder = null;
+      emit();
+    },
+    /** Dropbox has said whose account it is, and it is the right one. */
+    identified(email: string | null) {
+      account = email;
       emit();
     },
     /** A save on the phone: unsent until a pass starts after it. */
