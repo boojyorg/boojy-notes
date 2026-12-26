@@ -18,9 +18,9 @@
   first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
   restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
-- **Phone sync is optional, the binding its connection**: nothing done till accounts
-  match. **A side that lost the synced notes, or most, asks first** (`heldForAnswer`).
-  `engine.test.ts`.
+- **Optional phone sync** requires a binding and matching accounts. Ask before bulk deletes
+  (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
+  progress. `engine.test.ts`, `syncStatus.test.ts`.
 - Desktop confirms several files; one goes, with Undo.
 
 ## The watcher drops only events traced to the app's own operation
@@ -28,7 +28,7 @@
 **One watch for the vault** (`treeWatcher.ts`), no file open per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` claims the bytes it wrote**: a later event over those bytes is the echo, however late; other bytes or no file end the claim.
+- **`write-note` echoes match bytes, however late**. Changed or missing files end the claim.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
   Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).

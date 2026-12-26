@@ -504,15 +504,17 @@ export function createPhoneSync(
     /**
      * From the sync menu, connected: the running worker takes the new token.
      * Another account is refused, since its folder would read as every note
-     * deleted there. Throws when cancelled; nothing changes then.
+     * deleted there. Throws when cancelled, failed or refused; the sign-in
+     * kept before still stands then.
      */
     async signInAgain() {
       const bound = binding;
       if (!bound) throw new Error("Dropbox isn't connected");
       const fresh = await signIn();
       if (!(await belongs(bound, fresh))) {
-        status.refused({ kind: "other-account" });
-        return;
+        const problem = { kind: "other-account" } as const;
+        status.refused(problem);
+        throw new SyncProblemError(problem);
       }
       await files.write(SECRETS, encode(fresh));
       takeSecrets(fresh);

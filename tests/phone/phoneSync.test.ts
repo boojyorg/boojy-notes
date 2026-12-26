@@ -447,7 +447,9 @@ describe("signing in again", () => {
     const { files, sync } = await signedOut();
     exchangeCode.mockResolvedValue({ refreshToken: "theirs", accountId: "dbid:B" });
     dropboxAnswers(files);
-    const attempt = sync.signInAgain();
+    const attempt = expect(sync.signInAgain()).rejects.toMatchObject({
+      problem: { kind: "other-account" },
+    });
     await vi.advanceTimersByTimeAsync(0);
     await attempt;
     // The kept sign-in is still the dead one: both are said.
@@ -483,7 +485,7 @@ describe("signing in again", () => {
 
     dropboxAnswers(files);
     exchangeCode.mockResolvedValue({ refreshToken: "theirs", accountId: "dbid:B" });
-    const other = sync.signInAgain();
+    const other = expect(sync.signInAgain()).rejects.toThrow("other-account");
     await vi.advanceTimersByTimeAsync(0);
     await other;
     expect(await readSecrets(files)).toBeNull();
@@ -505,14 +507,14 @@ describe("signing in again", () => {
       passes.mockResolvedValue(done());
       exchangeCode.mockResolvedValue({ refreshToken, accountId });
       dropboxAnswers(env.files);
-      const attempt = env.sync.signInAgain();
+      const attempt = env.sync.signInAgain().catch((error: Error) => error.message);
       await vi.advanceTimersByTimeAsync(0);
-      await attempt;
-      return env;
+      return { ...env, refusal: await attempt };
     }
 
     it("refuses an account that holds none of the notes it synced", async () => {
-      const { files, sync } = await signInAs("theirs", "dbid:B");
+      const { files, sync, refusal } = await signInAs("theirs", "dbid:B");
+      expect(refusal).toBe("other-account");
       expect(sync.status.status().problems).toEqual([
         { kind: "other-account" },
         { kind: "signed-out" },

@@ -11,6 +11,7 @@ import {
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
+  RemoteUnavailableError,
   type WriteMode,
 } from "../../src/sync/types";
 
@@ -65,6 +66,8 @@ export class FakeDropbox implements Remote {
   calls: Op[] = [];
   /** Names Dropbox won't take (a disallowed name, a path too long), by key. */
   refused = new Set<string>();
+  /** Files it lists but won't let anyone download, by key. */
+  unavailable = new Set<string>();
   /**
    * Dropbox's `path_display` promises only the last part's capitals: folders
    * may come back in others. True answers every folder in lower case.
@@ -238,6 +241,7 @@ export class FakeDropbox implements Remote {
     await this.enter("download");
     const file = this.files.get(keyOf(path));
     if (!file) throw new RemoteNotFoundError(path);
+    if (this.unavailable.has(keyOf(path))) throw new RemoteUnavailableError(path);
     const result = { file: this.meta(file), bytes: file.bytes };
     this.leave("download");
     return result;

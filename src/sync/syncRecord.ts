@@ -6,6 +6,7 @@ import {
   type Remote,
   type RemoteEntry,
   type RemoteFile,
+  RemoteFolderMissingError,
   RemoteNotFoundError,
 } from "./types";
 
@@ -119,8 +120,9 @@ function apply(
  * record is left as it was.
  *
  * Before the first listing the vault's folder may not be in Dropbox yet, so
- * it is made. Once synced, a missing folder is a failure, never a vault
- * emptied: every note would otherwise look deleted.
+ * it is made. Once synced, a missing folder is a failure of its own
+ * (RemoteFolderMissingError), never a vault emptied: every note would
+ * otherwise look deleted.
  */
 export async function discover(
   remote: Remote,
@@ -131,15 +133,16 @@ export async function discover(
     try {
       return await readAll(remote, () => remote.listContinue(cursor), record);
     } catch (error) {
+      if (error instanceof RemoteNotFoundError) throw new RemoteFolderMissingError(error.message);
       if (!(error instanceof CursorResetError)) throw error;
     }
   }
   const listAll = () => readAll(remote, () => remote.list(), empty());
-  if (cursor) return listAll();
   try {
     return await listAll();
   } catch (error) {
     if (!(error instanceof RemoteNotFoundError)) throw error;
+    if (cursor) throw new RemoteFolderMissingError(error.message);
   }
   await remote.createFolder("");
   return listAll();

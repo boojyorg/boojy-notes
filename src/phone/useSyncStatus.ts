@@ -4,6 +4,7 @@ import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
 import type { ChooseFolder } from "./syncFolder";
+import { signInFailed } from "./syncWords";
 
 /** Sync as the app sees it (install.ts hands it over on the phone). */
 export interface PhoneSyncAPI {
@@ -12,7 +13,7 @@ export interface PhoneSyncAPI {
   syncNow(): void;
   /** The answer to one side holding none of the synced files; the next pass acts on it. */
   answerHeld(answer: HeldAnswers): void;
-  /** Throws when the sign-in is cancelled or fails; nothing changes then. */
+  /** Throws when the sign-in is cancelled, fails or is another account's: the one before stands. */
   signInAgain(): Promise<void>;
   /**
    * Signs in and binds a Dropbox folder, asking which when there are some;
@@ -37,8 +38,8 @@ const syncAPI = (): PhoneSyncAPI | undefined =>
 /**
  * Sync's state for Home's folder row, on the phone; null elsewhere. A new
  * problem also says so in a toast, which waits for its ×, so it is seen from
- * the note's screen too; once every problem it told of has gone, a receipt
- * says so. Being offline is no news.
+ * the note's screen too; once every problem it told of has gone and the notes
+ * are synced, a receipt says so. Being offline is no news.
  */
 export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
   const api = useRef(syncAPI()).current;
@@ -69,14 +70,22 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     if (status && (status.state !== "syncing" || shown?.state === "syncing")) setShown(status);
   }, [status]);
 
-  const signInAgain = useCallback(async () => {
-    try {
-      await api?.signInAgain();
-    } catch (error) {
-      // Cancelled: the problem still stands and says what to do.
-      console.log("[sync] sign-in again:", (error as Error)?.message ?? error);
-    }
-  }, [api]);
+  const signInAgain = useCallback(
+    async function again(): Promise<void> {
+      try {
+        await api?.signInAgain();
+      } catch (error) {
+        console.log("[sync] sign-in again:", (error as Error)?.message ?? error);
+        if (cancelled(error)) return;
+        // Said each time: the button that asked took the standing warning away.
+        showToast(signInFailed(error, "sign in to"), "warning", {
+          key: TOAST_KEY,
+          action: { label: "Sign in again", run: again },
+        });
+      }
+    },
+    [api, showToast],
+  );
 
   const syncNow = useCallback(() => api?.syncNow(), [api]);
   const answerHeld = useCallback((answer: HeldAnswers) => api?.answerHeld(answer), [api]);
@@ -97,9 +106,8 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
       );
     } catch (error) {
       if (cancelled(error)) return;
-      showToast(`Couldn't connect to Dropbox: ${(error as Error)?.message ?? error}`, "warning", {
-        key: TOAST_KEY,
-      });
+      console.log("[sync] connect:", (error as Error)?.message ?? error);
+      showToast(signInFailed(error, "connect to"), "warning", { key: TOAST_KEY });
     }
   }, [api, showToast]);
 
@@ -123,6 +131,8 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     }
     const key = problemsKey(status.problems);
     if (key === told.current) return;
+    // No problem left, but nothing settled yet either: not "synced" until it is.
+    if (!key && status.state !== "synced") return;
     if (!key) {
       showToast("Synced again", "done", { key: TOAST_KEY });
     } else {

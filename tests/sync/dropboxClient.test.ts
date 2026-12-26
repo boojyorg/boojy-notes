@@ -15,6 +15,7 @@ import {
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
+  RemoteUnavailableError,
 } from "../../src/sync/types";
 
 interface Sent {
@@ -117,6 +118,39 @@ describe("createDropboxRemote", () => {
         RemoteRefusedError,
       );
     }
+  });
+
+  it("turns a download refused for the file itself into RemoteUnavailableError", async () => {
+    for (const summary of [
+      "path/restricted_content/..",
+      "path/unsupported_content_type/.",
+      "path/locked/",
+      "unsupported_file/...",
+    ]) {
+      const { remote } = remoteWith(error(409, summary));
+      await expect(remote.download("A.md")).rejects.toBeInstanceOf(RemoteUnavailableError);
+    }
+  });
+
+  it("leaves every other failed download a failure of the pass", async () => {
+    for (const [status, summary] of [
+      [400, "Error in call to API function: path/locked/"],
+      [401, "expired_access_token/"],
+      [403, "path/restricted_content/"],
+      [409, "path/other/.."],
+      [409, "path/restricted_content_new/.."],
+      [409, "something_new/.."],
+      [429, "too_many_requests/"],
+      [500, "path/locked/"],
+    ] as const) {
+      const { remote } = remoteWith(error(status, summary));
+      await expect(remote.download("A.md")).rejects.toBeInstanceOf(DropboxHttpError);
+    }
+  });
+
+  it("reads the same words as no such thing anywhere but in a download", async () => {
+    const { remote } = remoteWith(error(409, "path/restricted_content/.."));
+    await expect(remote.list()).rejects.toBeInstanceOf(DropboxHttpError);
   });
 
   it("downloads with the path in an ASCII-only header and reads the metadata back", async () => {

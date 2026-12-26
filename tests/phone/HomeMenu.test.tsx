@@ -219,6 +219,9 @@ describe("sync in a few words", () => {
     expect(
       syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "failing", message: "x" }] }),
     ).toBe("Couldn't sync");
+    expect(
+      syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "folder-missing", folder: "" }] }),
+    ).toBe("See Settings to fix");
     // No retry mends a file Dropbox won't take: Settings says which, and what to do.
     expect(
       syncLine({ ...SYNCED, state: "problem", problems: [{ kind: "refused", path: "a?.md" }] }),

@@ -1,6 +1,6 @@
 import type { MenuItem } from "../components/Menu";
 import type { HeldAnswer } from "../sync/engine";
-import { describeProblem } from "../sync/syncStatus";
+import { describeProblem, failureMeaning, SyncProblemError } from "../sync/syncStatus";
 import { clock } from "../utils/versionTime";
 import type { PhoneSync } from "./useSyncStatus";
 
@@ -87,6 +87,22 @@ export function heldActions(
     ];
   }
   return [];
+}
+
+/**
+ * What a sign-in that failed says, a first (`connect to`) or a later one
+ * (`sign in to`): what is known, in plain words. The error's own are logged.
+ */
+export function signInFailed(error: unknown, doing: "connect to" | "sign in to"): string {
+  if (error instanceof SyncProblemError) return describeProblem(error.problem).text;
+  const meaning = failureMeaning(error);
+  if ("offline" in meaning) {
+    return `Couldn't ${doing} Dropbox: it can't be reached at the moment. Check your internet connection, then try again.`;
+  }
+  if ("problem" in meaning && meaning.problem.kind === "phone-full") {
+    return `Couldn't ${doing} Dropbox: this phone is out of storage. Free up space, then try again.`;
+  }
+  return `Couldn't ${doing} Dropbox. Please try again.`;
 }
 
 /** Where the notes are, said where nothing syncs them. */

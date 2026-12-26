@@ -11,6 +11,7 @@ import {
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
+  RemoteUnavailableError,
 } from "./types";
 
 /**
@@ -39,6 +40,8 @@ export type Attention =
   | { kind: "too-large"; path: string }
   /** A name or path Dropbox won't take at all. */
   | { kind: "refused"; path: string }
+  /** Dropbox has it but won't let it be downloaded; asked for again each pass. */
+  | { kind: "unavailable"; path: string }
   /**
    * Dropbox has none of the synced files any more, or has lost most of the
    * notes: `count` files, `notes` of them notes, wait on the phone for an
@@ -241,15 +244,21 @@ class Pass {
       try {
         await this.reconcile(key);
       } catch (error) {
-        // One file Dropbox won't take is held back; the rest still sync.
+        // One file Dropbox won't take or hand over is held back; the rest still sync.
         const path = this.files.get(key)?.path ?? this.record.remote[key]?.path ?? key;
-        if (!this.refused(error, path)) throw error;
+        if (!this.heldBack(error, path)) throw error;
       }
       if (differ.has(key)) this.onProgress(++done, differ.size);
     }
     // After the notes it names; not while the notes wait for an answer, when
     // nothing here should be read as Dropbox's word on them.
-    if (!waiting.size && !this.skip.has(PINS_FILE)) await this.reconcilePinned();
+    if (!waiting.size && !this.skip.has(PINS_FILE)) {
+      try {
+        await this.reconcilePinned();
+      } catch (error) {
+        if (!this.heldBack(error, PINS_FILE)) throw error;
+      }
+    }
     if (this.unsaved) await this.save();
     await this.reconcileFolders(waiting);
     return this.result;
@@ -418,10 +427,13 @@ class Pass {
     if (++this.unsaved >= SAVE_EVERY) await this.save();
   }
 
-  /** Holds `path` back if Dropbox refused it; false for any other failure. */
-  private refused(error: unknown, path: string) {
-    if (!(error instanceof RemoteRefusedError)) return false;
-    this.result.attention.push({ kind: "refused", path });
+  /** Holds `path` back if the failure is about that file alone; false for any other. */
+  private heldBack(error: unknown, path: string) {
+    if (error instanceof RemoteRefusedError) {
+      this.result.attention.push({ kind: "refused", path });
+    } else if (error instanceof RemoteUnavailableError) {
+      this.result.attention.push({ kind: "unavailable", path });
+    } else return false;
     return true;
   }
 
@@ -586,7 +598,7 @@ class Pass {
           this.result.again = true;
           return end();
         }
-        if (this.refused(error, plan.to)) return end();
+        if (this.heldBack(error, plan.to)) return end();
         throw error;
       }
       await this.save();
@@ -657,7 +669,7 @@ class Pass {
       try {
         file = await this.remote.move(there.id, here.path);
       } catch (error) {
-        if (this.refused(error, here.path)) {
+        if (this.heldBack(error, here.path)) {
           // Both names wait for a name Dropbox takes: the old one is no delete.
           this.skip.add(key);
           this.skip.add(keyOf(here.path));
@@ -949,7 +961,13 @@ class Pass {
           this.result.again = true;
         }
       } catch (error) {
-        if (!(error instanceof RemoteNotFoundError)) throw error;
+        // Dropbox's version can't be had: the phone's still goes up as the copy,
+        // and the rest of the vault doesn't wait. This pass has asked for it;
+        // the next asks again.
+        if (this.heldBack(error, plan.path)) this.skip.add(key);
+        else if (!(error instanceof RemoteNotFoundError)) throw error;
+        // The phone's note left this name for the copy's. Still recorded as
+        // synced, it would read as deleted here, and go from Dropbox too.
         delete this.record.synced[key];
       }
       plan.step = 2;
@@ -967,7 +985,7 @@ class Pass {
           // The copy stays on the phone, a file with no record, and each pass
           // holds it back as any other file too big.
           this.result.attention.push({ kind: "too-large", path: plan.copyPath });
-        } else if (this.refused(error, plan.copyPath)) {
+        } else if (this.heldBack(error, plan.copyPath)) {
           // Held back as any file Dropbox won't take: the copy stays on the phone.
         } else if (error instanceof RemoteConflictError) {
           // Already there (an upload whose answer was lost): the next pass
@@ -1023,7 +1041,7 @@ class Pass {
           try {
             await this.remote.createFolder(here);
           } catch (error) {
-            if (this.refused(error, here)) continue;
+            if (this.heldBack(error, here)) continue;
             throw error;
           }
           remoteFolders[key] = here;

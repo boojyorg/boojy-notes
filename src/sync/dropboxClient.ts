@@ -8,6 +8,7 @@ import {
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
+  RemoteUnavailableError,
   type WriteMode,
 } from "./types";
 
@@ -77,6 +78,14 @@ async function failure(res: Response): Promise<Error> {
   const retry = res.headers.get("Retry-After");
   return new DropboxHttpError(res.status, summary, retry ? Number(retry) : null);
 }
+
+/**
+ * The answers to a download that are about that one file, by Dropbox's own
+ * list (`DownloadError`, `LookupError`). Anything else, one it adds later
+ * included, may be about the account or the service, and stops the pass.
+ */
+const FILE_UNAVAILABLE =
+  /^(unsupported_file|path\/(restricted_content|unsupported_content_type|locked))(\/|$)/;
 
 export interface DropboxRemote extends Remote {
   /** Waits up to `timeout` seconds for a change after `cursor`. Needs no token. */
@@ -171,6 +180,12 @@ export function createDropboxRemote({
           Authorization: `Bearer ${await token()}`,
           "Dropbox-API-Arg": headerJson({ path: full(path) }),
         },
+      }).catch((error) => {
+        const own =
+          error instanceof DropboxHttpError &&
+          error.status === 409 &&
+          FILE_UNAVAILABLE.test(error.summary);
+        throw own ? new RemoteUnavailableError(error.summary) : error;
       });
       const meta = JSON.parse(res.headers.get("Dropbox-API-Result") ?? "{}") as Metadata;
       return { file: toFile(meta), bytes: new Uint8Array(await res.arrayBuffer()) };

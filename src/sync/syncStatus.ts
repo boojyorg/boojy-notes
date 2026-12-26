@@ -1,5 +1,6 @@
 import { DropboxHttpError } from "./dropboxClient";
 import type { Attention, PassResult } from "./engine";
+import { RemoteFolderMissingError } from "./types";
 
 /**
  * What the phone shows about sync: off (no Dropbox connected), or one of four
@@ -14,8 +15,8 @@ import type { Attention, PassResult } from "./engine";
  *   a phone, so never a problem; it ends when a pass gets through.
  * - **A problem** stays until its own cause is gone. A file held back is
  *   reported by every pass that meets it, so a pass without it clears it. One
- *   that stops passes (signed out, a full Dropbox or phone, failing) clears
- *   only when a pass settles: then nothing is left unsent, so it no longer
+ *   that stops passes (signed out, no folder in Dropbox, a full Dropbox or
+ *   phone, failing) clears only when a pass settles: then nothing is left unsent, so it no longer
  *   stands in the way.
  */
 
@@ -26,15 +27,18 @@ export type SyncProblem =
   | { kind: "signed-out" }
   /** Another account signed in: syncing it would read every note as deleted there. */
   | { kind: "other-account" }
+  /** The folder the notes sync with ("" is Apps/Boojy Notes itself) is not in Dropbox. */
+  | { kind: "folder-missing"; folder: string }
   | { kind: "dropbox-full" }
   | { kind: "phone-full" }
+  /** `message` is the error's own, for the log and support; never shown. */
   | { kind: "failing"; message: string };
 
 export interface SyncStatus {
   state: SyncState;
   /** The Dropbox folder the notes sync with; null while none is connected. */
   folder: string | null;
-  /** When a pass last settled (ms), or null since the app opened. */
+  /** When a pass last settled with nothing held back (ms), or null since the app opened. */
   lastSynced: number | null;
   problems: SyncProblem[];
   /** How far the pass under way is through the files that differ; null when none do. */
@@ -59,8 +63,11 @@ export const FAILING_AFTER = 3;
 
 const message = (error: unknown) => (error as Error)?.message ?? String(error);
 
-export function failureMeaning(error: unknown): FailureMeaning {
+export function failureMeaning(error: unknown, folder = ""): FailureMeaning {
   if (error instanceof SyncProblemError) return { problem: error.problem };
+  if (error instanceof RemoteFolderMissingError) {
+    return { problem: { kind: "folder-missing", folder } };
+  }
   if (error instanceof DropboxHttpError) {
     if (error.status === 401 || error.summary.includes("invalid_grant")) {
       return { problem: { kind: "signed-out" } };
@@ -172,7 +179,7 @@ export function createSyncStatus({ now = Date.now } = {}) {
       settled = !result.again;
       if (settled) {
         stopped = null;
-        lastSynced = now();
+        if (!held.length) lastSynced = now();
       }
       emit();
     },
@@ -180,7 +187,7 @@ export function createSyncStatus({ now = Date.now } = {}) {
       running = false;
       progress = null;
       settled = false;
-      const meaning = failureMeaning(error);
+      const meaning = failureMeaning(error, folder ?? "");
       if ("offline" in meaning) offline = true;
       else if ("problem" in meaning) {
         offline = false;
@@ -214,7 +221,11 @@ export const heldFiles = ({ count, notes }: { count: number; notes: number }) =>
     : some(notes, "note") + (count > notes ? ` and ${some(count - notes, "other file")}` : "");
 export const them = (count: number) => (count === 1 ? "it" : "them");
 
-/** What a problem says, and what the person can do about it here. */
+/**
+ * What a problem says, and what the person can do about it here. It claims
+ * only what the failure proves: never that the notes are safe, or that the
+ * rest goes on.
+ */
 export function describeProblem(problem: SyncProblem): {
   text: string;
   action?: "sign-in" | "retry";
@@ -230,6 +241,11 @@ export function describeProblem(problem: SyncProblem): {
         text: "That's a different Dropbox account. Sign in with the one these notes came from.",
         action: "sign-in",
       };
+    case "folder-missing":
+      // No action: until the folder is back, trying again only fails again.
+      return {
+        text: `Dropbox can't find “${problem.folder || "Boojy Notes"}”, the folder these notes sync with. It may have been renamed, moved or deleted. Put it back or give it its old name on dropbox.com, then try again.`,
+      };
     case "dropbox-full":
       return {
         text: "Your Dropbox is full, so changes can't be sent. Free up space in Dropbox.",
@@ -241,7 +257,10 @@ export function describeProblem(problem: SyncProblem): {
         action: "retry",
       };
     case "failing":
-      return { text: `Sync keeps failing: ${problem.message}`, action: "retry" };
+      return {
+        text: "Sync keeps failing, so changes may not be reaching your other devices. Try again, or close and reopen Boojy Notes.",
+        action: "retry",
+      };
     case "case":
       return {
         text: `${problem.paths.map((p) => `“${p}”`).join(" and ")} differ only in capitals, so Dropbox can't keep both. Rename one.`,
@@ -252,6 +271,10 @@ export function describeProblem(problem: SyncProblem): {
       };
     case "refused":
       return { text: `“${problem.path}” has a name Dropbox won't take. Rename it.` };
+    case "unavailable":
+      return {
+        text: `Dropbox won't let this phone download “${problem.path}”, so it may be missing or out of date here. Check it on dropbox.com.`,
+      };
     case "all-deleted":
       // No action here: the choice is two, one of them a removal, and Settings holds both.
       return {

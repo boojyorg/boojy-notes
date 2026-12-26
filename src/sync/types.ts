@@ -45,7 +45,7 @@ export interface Remote {
   list(): Promise<ListPage>;
   /** The next page, or what changed since `cursor`. Throws CursorResetError. */
   listContinue(cursor: string): Promise<ListPage>;
-  /** Throws RemoteNotFoundError. */
+  /** Throws RemoteNotFoundError, RemoteUnavailableError. */
   download(path: string): Promise<{ file: RemoteFile; bytes: Uint8Array }>;
   /** Throws RemoteConflictError when the mode's condition fails, RemoteTooLargeError. */
   upload(path: string, bytes: Uint8Array, mode: WriteMode): Promise<RemoteFile>;
@@ -70,6 +70,11 @@ export class RemoteNotFoundError extends Error {
   name = "RemoteNotFoundError";
 }
 
+/** The folder the notes have synced with is not in Dropbox any more: renamed, moved or deleted. */
+export class RemoteFolderMissingError extends RemoteNotFoundError {
+  name = "RemoteFolderMissingError";
+}
+
 /** Dropbox won't take a file this big in one upload (150 MB). */
 export class RemoteTooLargeError extends Error {
   name = "RemoteTooLargeError";
@@ -78,6 +83,14 @@ export class RemoteTooLargeError extends Error {
 /** Dropbox won't take this path at all (a name it disallows, a path too long). */
 export class RemoteRefusedError extends Error {
   name = "RemoteRefusedError";
+}
+
+/**
+ * Dropbox has this file but won't hand over its contents: restricted, locked,
+ * or a kind with none to download (a Google Doc). It is about the one file.
+ */
+export class RemoteUnavailableError extends Error {
+  name = "RemoteUnavailableError";
 }
 
 /** The cursor is too old to continue from; list again from the start. */
