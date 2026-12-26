@@ -15,6 +15,7 @@ afterEach(cleanup);
 const OFF: SyncStatus = {
   state: "off",
   folder: null,
+  account: null,
   lastSynced: null,
   problems: [],
   progress: null,
@@ -23,6 +24,7 @@ const SYNCED: SyncStatus = { ...OFF, state: "synced", folder: "Personal" };
 const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
   status: OFF,
   choosing: null,
+  confirming: null,
   syncNow: vi.fn(),
   answerHeld: vi.fn(),
   signInAgain: vi.fn(async () => {}),
@@ -38,6 +40,8 @@ const MAIN: LocationRow = {
   open: true,
   dropbox: null,
   phone: "Documents/Boojy Notes",
+  account: null,
+  lastSynced: null,
 };
 const WORK: LocationRow = {
   id: "w",
@@ -46,6 +50,8 @@ const WORK: LocationRow = {
   open: false,
   dropbox: "Team",
   phone: "Documents/Work",
+  account: null,
+  lastSynced: null,
 };
 const storageOf = (over: Partial<PhoneStorage> = {}): PhoneStorage => ({
   notesFolder: "Documents/Boojy Notes",
@@ -86,8 +92,10 @@ describe("Settings on the phone", () => {
     show(sync({ status: SYNCED }), storageOf({ locations: [MAIN, WORK] }));
     expect(screen.getByText("Storage locations")).toBeTruthy();
     // The open one follows sync as it is now: its Dropbox folder names it, and says where it is.
-    expect(rowText("main")).toBe("PersonalDropbox/Apps/Boojy Notes/Personal");
-    expect(rowText("w")).toBe("WorkDropbox/Apps/Boojy Notes/Team");
+    expect(rowText("main")).toBe(
+      "PersonalDropbox/Apps/Boojy Notes/PersonalOn this phone: Documents/Boojy Notes",
+    );
+    expect(rowText("w")).toBe("WorkDropbox/Apps/Boojy Notes/TeamOn this phone: Documents/Work");
     expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(/, open$/);
     expect(screen.getByTestId("location-w").getAttribute("aria-label")).not.toMatch(/open/);
     expect(screen.queryByText("Notes folder")).toBeNull();
@@ -152,7 +160,34 @@ describe("Settings on the phone", () => {
 
   it("calls the app folder itself Boojy Notes, at its place in Dropbox", () => {
     show(sync({ status: { ...SYNCED, folder: "" } }));
-    expect(rowText("main")).toBe("Boojy NotesDropbox/Apps/Boojy Notes");
+    expect(rowText("main")).toBe(
+      "Boojy NotesDropbox/Apps/Boojy NotesOn this phone: Documents/Boojy Notes",
+    );
+  });
+
+  // The open one is live: learnt or synced while the page is up, it shows without another start.
+  it("says whose Dropbox each syncs with and when it last did, offline too, and drops both with it", () => {
+    const at = new Date();
+    at.setHours(9, 42, 0, 0);
+    const work = { ...WORK, account: "sam@example.com", lastSynced: null };
+    const { now } = show(sync({ status: SYNCED }), storageOf({ locations: [MAIN, work] }));
+    expect(rowText("main")).not.toMatch(/@|Last synced/);
+    expect(rowText("w")).toContain("sam@example.com");
+    expect(rowText("w")).not.toContain("Last synced");
+    const known = { ...SYNCED, account: "alex@example.com", lastSynced: at.getTime() };
+    now(sync({ status: known }));
+    expect(rowText("main")).toMatch(/alex@example\.com.*Last synced: .*9.42/);
+    now(sync({ status: { ...known, state: "offline" } }));
+    expect(rowText("main")).toMatch(/alex@example\.com.*Last synced: .*9.42/);
+    // Said once: the row has it.
+    expect(screen.getByRole("status").textContent).toBe(
+      "Can't reach Dropbox. Sync will resume when it's reachable.",
+    );
+    expect(screen.getByTestId("location-main").getAttribute("aria-label")).toContain(
+      "alex@example.com",
+    );
+    now(sync({ status: OFF }));
+    expect(rowText("main")).toBe("PhoneDocuments/Boojy Notes");
   });
 
   describe("the open location's menu", () => {
@@ -164,11 +199,10 @@ describe("Settings on the phone", () => {
       expect(s.connect).toHaveBeenCalledOnce();
     });
 
-    it("syncs now or disconnects once it does, and says where its notes are on the phone", () => {
+    it("syncs now or disconnects once it does", () => {
       const s = sync({ status: SYNCED });
       show(s);
       expect(menuOf("main")).toEqual(["Sync now", "Disconnect Dropbox", "Rename…"]);
-      expect(screen.getByText("On this phone: Documents/Boojy Notes")).toBeTruthy();
       fireEvent.click(screen.getByText("Disconnect Dropbox"));
       expect(s.disconnect).toHaveBeenCalledOnce();
     });
@@ -323,6 +357,58 @@ describe("Settings on the phone", () => {
       fireEvent.click(
         within(screen.getByTestId("choose-sync-folder")).getByRole("button", { name: "Back" }),
       );
+      expect(answer.mock.calls).toEqual([[null], [null]]);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a connect's last word", () => {
+    const asking = (plan = {}, storage = {}) => {
+      const answer = vi.fn();
+      const { onClose } = show(
+        sync({
+          confirming: {
+            plan: { account: "alex@example.com", folder: "Personal", ...plan },
+            answer,
+          },
+        }),
+        storageOf(storage),
+      );
+      const page = within(screen.getByRole("dialog", { name: "Connect to Dropbox" }));
+      return { answer, onClose, page };
+    };
+    const facts = () => screen.getAllByRole("definition").map((el) => el.textContent);
+
+    it("shows the account and both folders, and what a sync does to them", () => {
+      const { page } = asking();
+      expect(facts()).toEqual([
+        "alex@example.com",
+        "Dropbox/Apps/Boojy Notes/Personal",
+        "Documents/Boojy Notes",
+      ]);
+      expect(page.getByText(/copied to the other/)).toBeTruthy();
+      expect(page.getByText(/delete in one is deleted from the other/)).toBeTruthy();
+      cleanup();
+      asking({ account: null, folder: "" }, { notesFolder: null });
+      expect(facts()).toEqual([
+        "Dropbox has no verified email address for this account",
+        "Dropbox/Apps/Boojy Notes",
+        "Inside the app",
+      ]);
+    });
+
+    it("connects, or asks for another account, only on its own button", () => {
+      const { answer, page } = asking();
+      expect(document.activeElement?.tagName).not.toBe("BUTTON");
+      fireEvent.click(page.getByRole("button", { name: "Connect" }));
+      fireEvent.click(page.getByRole("button", { name: "Use a different account…" }));
+      expect(answer.mock.calls).toEqual([["connect"], ["other-account"]]);
+    });
+
+    it("connects nothing on Back or Escape, leaving Settings open", () => {
+      const { answer, onClose, page } = asking();
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.click(page.getByRole("button", { name: "Back" }));
       expect(answer.mock.calls).toEqual([[null], [null]]);
       expect(onClose).not.toHaveBeenCalled();
     });

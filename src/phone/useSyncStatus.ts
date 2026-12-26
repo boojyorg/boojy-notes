@@ -3,7 +3,7 @@ import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
-import type { ChooseFolder } from "./syncFolder";
+import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "./syncFolder";
 import { signInFailed } from "./syncWords";
 
 /** Sync as the app sees it (install.ts hands it over on the phone). */
@@ -16,10 +16,10 @@ export interface PhoneSyncAPI {
   /** Throws when the sign-in is cancelled, fails or is another account's: the one before stands. */
   signInAgain(): Promise<void>;
   /**
-   * Signs in and binds a Dropbox folder, asking which when there are some;
-   * throws when cancelled or failed, connecting nothing.
+   * Signs in and binds a Dropbox folder, asking which when there are some and
+   * always for a last word; throws when cancelled or failed, connecting nothing.
    */
-  connect(choose: ChooseFolder): Promise<void>;
+  connect(ask: ConnectQuestions): Promise<void>;
   /** Forgets Dropbox; the notes stay on the phone. */
   disconnect(): Promise<void>;
 }
@@ -51,8 +51,19 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     folders: string[];
     answer: (folder: string | null) => void;
   } | null>(null);
+  /** A connect waiting for its last word: Settings shows what it will do, and answers once. */
+  const [confirming, setConfirming] = useState<{
+    plan: ConnectPlan;
+    answer: (answer: ConnectAnswer) => void;
+  } | null>(null);
 
-  useEffect(() => api?.subscribe(setStatus), [api]);
+  useEffect(() => {
+    if (!api) return;
+    const leave = api.subscribe(setStatus);
+    // One said between the first frame and here (offline, a pass fails at once) was missed.
+    setStatus(api.status());
+    return leave;
+  }, [api]);
 
   // A pass that ends quickly never shows as syncing; the state before it stays.
   // The wait is counted from the pass's start: its progress, a new status per
@@ -92,8 +103,8 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
 
   const connect = useCallback(async () => {
     try {
-      await api?.connect(
-        (folders) =>
+      await api?.connect({
+        folder: (folders) =>
           new Promise((resolve) =>
             setChoosing({
               folders,
@@ -103,7 +114,17 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
               },
             }),
           ),
-      );
+        confirm: (plan) =>
+          new Promise((resolve) =>
+            setConfirming({
+              plan,
+              answer: (answer) => {
+                setConfirming(null);
+                resolve(answer);
+              },
+            }),
+          ),
+      });
     } catch (error) {
       if (cancelled(error)) return;
       console.log("[sync] connect:", (error as Error)?.message ?? error);
@@ -154,9 +175,18 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
   return useMemo(
     () =>
       api && shown
-        ? { status: shown, choosing, syncNow, answerHeld, signInAgain, connect, disconnect }
+        ? {
+            status: shown,
+            choosing,
+            confirming,
+            syncNow,
+            answerHeld,
+            signInAgain,
+            connect,
+            disconnect,
+          }
         : null,
-    [api, shown, choosing, syncNow, answerHeld, signInAgain, connect, disconnect],
+    [api, shown, choosing, confirming, syncNow, answerHeld, signInAgain, connect, disconnect],
   );
 }
 

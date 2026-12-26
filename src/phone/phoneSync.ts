@@ -13,7 +13,7 @@ import { createSyncRunner } from "../sync/syncRunner";
 import { createSyncStatus, type FailureMeaning, SyncProblemError } from "../sync/syncStatus";
 import { CursorResetError, type LocalStore } from "../sync/types";
 import type { FileOps } from "./files";
-import { type ChooseFolder, folderChosen, folderClash } from "./syncFolder";
+import { type ConnectQuestions, folderChosen, folderClash } from "./syncFolder";
 
 /**
  * Sign-in and sync for the phone, both optional: with no Dropbox connected
@@ -27,6 +27,11 @@ import { type ChooseFolder, folderChosen, folderClash } from "./syncFolder";
  * files until the sign-in's account is the binding's** (`verify`, once per
  * sign-in): a leftover sign-in or a connect cut short can never sync one
  * account's notes against another's folder.
+ *
+ * **Nothing is kept or synced until the person has confirmed the connect**
+ * (`connect`): the browser may be signed in to someone else's account. Whose
+ * account it is and when it last synced are kept beside the binding for
+ * people to read (`ABOUT`), never to decide by.
  *
  * A connect starts from no sync record, so the engine merges: notes only on
  * the phone go up, only in Dropbox come down, and one different on both is
@@ -57,6 +62,7 @@ const APP_KEY = "fupgkw6riwb8yrj"; // The Boojy Notes app key, which is public.
 const REDIRECT = "boojynotes://oauth";
 const SECRETS = "state/dropbox.json";
 const BINDING = "state/binding.json";
+const ABOUT = "state/dropbox-about.json";
 const PENDING = "state/sign-in.json";
 const SAVE_DELAY_MS = 1500;
 const RETRY_MS = 15_000;
@@ -77,6 +83,20 @@ interface Binding {
   folder: string;
   /** Missing in a binding made before accounts were bound: learnt before its first pass. */
   accountId?: string;
+}
+
+/**
+ * What Settings says of a binding, also offline and while the location is
+ * closed. A file of its own, so the binding is never rewritten to say it. It
+ * names the binding it is about: read beside any other, it says nothing.
+ */
+interface About {
+  folder: string;
+  accountId: string;
+  /** The account's email; null when Dropbox has none it has verified. */
+  email: string | null;
+  /** When a pass last settled with nothing held back (ms). */
+  lastSynced: number | null;
 }
 
 /** The phone's store, which also forgets what sync knew (the record) on a disconnect. */
@@ -128,6 +148,46 @@ export async function readBinding(files: FileOps): Promise<Binding | null> {
   }
 }
 
+/** What is kept about `bound`; nothing known where the file is missing, damaged or another's. */
+async function readAbout(files: FileOps, bound: Binding | null) {
+  const none = { email: null, lastSynced: null };
+  if (!bound?.accountId) return none;
+  try {
+    const about = decode(await files.read(ABOUT));
+    if (about?.accountId !== bound.accountId || about.folder !== bound.folder) return none;
+    const { email, lastSynced } = about;
+    return {
+      email: typeof email === "string" && email ? email : null,
+      // A time still to come is the phone's clock changed: no time to show anyone.
+      lastSynced:
+        typeof lastSynced === "number" && lastSynced > 0 && lastSynced <= Date.now()
+          ? lastSynced
+          : null,
+    };
+  } catch {
+    return none;
+  }
+}
+
+/** A location's binding with what is kept about it, or null with no Dropbox connected. */
+export async function readConnection(files: FileOps) {
+  const binding = await readBinding(files);
+  return binding ? { ...binding, ...(await readAbout(files, binding)) } : null;
+}
+
+/**
+ * The notes folder was lost and chosen again: what synced was the old one's
+ * notes, so the time goes. The account is still the binding's.
+ */
+export async function forgetLastSynced(files: FileOps) {
+  try {
+    const about = decode(await files.read(ABOUT));
+    if (about) await files.write(ABOUT, encode({ ...about, lastSynced: null }));
+  } catch (error) {
+    log("last sync's time not forgotten:", message(error));
+  }
+}
+
 const log = (...parts: unknown[]) => console.log("[sync]", ...parts);
 const nothingDone = (): PassResult => ({ again: false, attention: [], log: [] });
 
@@ -157,6 +217,8 @@ export function createPhoneSync(
   let token: () => Promise<string> = () => Promise.reject(new Error("not signed in"));
   /** The pass under way, which a disconnect waits out. */
   let inFlight: Promise<unknown> = Promise.resolve();
+  /** Writes about the binding, one after another; a disconnect waits them out too. */
+  let noting: Promise<void> = Promise.resolve();
   let begun = false;
   /**
    * What the person said to one side holding none of the synced files, for the
@@ -176,9 +238,10 @@ export function createPhoneSync(
   /**
    * Opens Dropbox's sign-in; resolves with the tokens once Dropbox sends the
    * browser back. Back in the app with no answer (the page closed) is a
-   * cancel: the sign-in kept before is untouched.
+   * cancel: the sign-in kept before is untouched. `otherAccount` has Dropbox
+   * ask who it is, where the browser would answer with the same account again.
    */
-  async function signIn(): Promise<Secrets> {
+  async function signIn({ otherAccount = false } = {}): Promise<Secrets> {
     const { verifier, challenge } = await createPkce();
     const state = crypto.randomUUID();
     await files.write(PENDING, encode({ verifier, state }));
@@ -226,7 +289,13 @@ export function createPhoneSync(
       );
     });
     await Browser.open({
-      url: authorizeUrl({ clientId: APP_KEY, redirectUri: REDIRECT, challenge, state }),
+      url: authorizeUrl({
+        clientId: APP_KEY,
+        redirectUri: REDIRECT,
+        challenge,
+        state,
+        otherAccount,
+      }),
     });
     try {
       return await done;
@@ -248,6 +317,24 @@ export function createPhoneSync(
   };
 
   /**
+   * Keeps what is newly known about `bound`: only words for Settings, so one
+   * that can't be written fails nothing. Written while `bound` is still the
+   * binding, so a disconnect never leaves one behind it.
+   */
+  function note(bound: Binding, news: Partial<Pick<About, "email" | "lastSynced">>) {
+    noting = noting.then(async () => {
+      if (binding !== bound || !bound.accountId) return;
+      try {
+        const { folder, accountId } = bound;
+        const about: About = { folder, accountId, ...(await readAbout(files, bound)), ...news };
+        await files.write(ABOUT, encode(about));
+      } catch (error) {
+        log("not noted:", message(error));
+      }
+    });
+  }
+
+  /**
    * Whether an account holds a file the record synced (Dropbox ids are one
    * account's own); any account does while nothing has synced.
    */
@@ -260,23 +347,25 @@ export function createPhoneSync(
    * Before a pass touches Dropbox's files: the sign-in's account must be the
    * binding's, else the pass stops with `other-account` and waits for the
    * person. A binding made before accounts were bound takes the account that
-   * holds the record's files, and keeps its id from then on.
+   * holds the record's files, and keeps its id from then on. Only an account
+   * that passed gives its email: a wrong one never replaces the right one's.
    */
   async function verify(bound: Binding, through: ReturnType<typeof createDropboxRemote>) {
     if (!secrets) throw new SyncProblemError({ kind: "signed-out" });
     const signedIn = secrets.refreshToken;
     if (verified === signedIn) return;
+    const account = await through.account();
     if (bound.accountId) {
-      if ((await through.accountId()) !== bound.accountId) {
-        throw new SyncProblemError({ kind: "other-account" });
-      }
+      if (account.id !== bound.accountId) throw new SyncProblemError({ kind: "other-account" });
     } else {
       if (!(await holdsSyncedFiles(through))) throw new SyncProblemError({ kind: "other-account" });
-      bound.accountId = await through.accountId();
+      bound.accountId = account.id;
       await files.write(BINDING, encode(bound));
       log("bound to", bound.accountId);
     }
     verified = signedIn;
+    status.identified(account.email);
+    note(bound, { email: account.email });
   }
 
   async function pass(): Promise<PassResult> {
@@ -304,6 +393,9 @@ export function createPhoneSync(
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));
       log(`pass done in ${Date.now() - started} ms${result.again ? ", another to follow" : ""}`);
       status.finished(result);
+      if (!result.again && !result.attention.length) {
+        note(bound, { lastSynced: status.status().lastSynced });
+      }
       return result;
     } catch (error) {
       log("pass failed:", message(error));
@@ -320,14 +412,19 @@ export function createPhoneSync(
   }
 
   /** Syncs `kept` from now, with `signIn` (null: signed out, said by the first pass). */
-  function bind(kept: Binding, signIn: Secrets | null, { accountKnown = false } = {}) {
+  function bind(
+    kept: Binding,
+    signIn: Secrets | null,
+    about: Pick<About, "email" | "lastSynced">,
+    { accountKnown = false } = {},
+  ) {
     binding = kept;
     remote = createDropboxRemote({ root: rootOf(kept), token: () => token() });
     takeSecrets(signIn);
     verified = accountKnown && signIn ? signIn.refreshToken : null;
     notBefore = 0;
     answers = {};
-    status.connected(kept.folder);
+    status.connected(kept.folder, { account: about.email, lastSynced: about.lastSynced });
     request();
   }
 
@@ -412,7 +509,13 @@ export function createPhoneSync(
     })();
 
     const kept = await readBinding(files);
-    if (kept) bind(kept, await readSecrets(files));
+    if (kept) {
+      const [signIn, about] = await Promise.all([readSecrets(files), readAbout(files, kept)]);
+      bind(kept, signIn, about);
+    } else {
+      // Left by a disconnect cut short: nothing about an account stays after it.
+      removeIfThere(ABOUT).catch((error) => log("left behind:", message(error)));
+    }
   }
 
   /**
@@ -425,7 +528,9 @@ export function createPhoneSync(
       root: rootOf(bound),
       token: refreshingToken({ clientId: APP_KEY, refreshToken: fresh.refreshToken }),
     });
-    if (bound.accountId) return (fresh.accountId ?? (await probe.accountId())) === bound.accountId;
+    if (bound.accountId) {
+      return (fresh.accountId ?? (await probe.account()).id) === bound.accountId;
+    }
     return holdsSyncedFiles(probe);
   }
 
@@ -437,41 +542,60 @@ export function createPhoneSync(
     status,
     start,
     /**
-     * With no Dropbox connected: signs in, settles the folder, then binds it
-     * from no record, so the first pass merges. While Dropbox holds no folder
-     * in Apps/Boojy Notes there is nothing to choose between: the notes sync
-     * with that folder itself, unasked. Nothing is kept until the folder is
-     * settled, so leaving the choice leaves nothing connected. A record left
+     * With no Dropbox connected: signs in, settles the folder, has the person
+     * confirm account and folder, then binds it from no record, so the first
+     * pass merges. While Dropbox holds no folder in Apps/Boojy Notes there is
+     * nothing to choose between: the notes sync with that folder itself, and
+     * the confirmation is the one question. Another account starts over from
+     * the sign-in. Nothing is kept until the person confirms, so leaving at
+     * any point leaves nothing connected. A record left
      * by a connect or binding that didn't last is forgotten first: it must
      * never be read against this account. Throws when cancelled
      * (`SignInCancelled`) or failed; nothing is connected then.
      */
-    async connect(choose: ChooseFolder) {
+    async connect(ask: ConnectQuestions) {
       if (binding) throw new Error("Dropbox is already connected");
-      const fresh = await signIn();
-      if (!fresh.accountId) throw new Error("Dropbox didn't say which account signed in");
-      const there = await createDropboxRemote({
-        root: "",
-        token: refreshingToken({ clientId: APP_KEY, refreshToken: fresh.refreshToken }),
-      }).folders();
-      // With another location syncing here, the app folder itself is not free to take unasked.
-      const choice = there.length || taken.length ? await choose(there) : "";
-      if (choice === null) throw new SignInCancelled();
-      const folder = folderChosen(choice, there);
-      if (folderClash(folder, taken)) {
-        throw new Error("Another storage location syncs with that Dropbox folder");
+      for (let otherAccount = false; ; otherAccount = true) {
+        const fresh = await signIn({ otherAccount });
+        const probe = createDropboxRemote({
+          root: "",
+          token: refreshingToken({ clientId: APP_KEY, refreshToken: fresh.refreshToken }),
+        });
+        const [account, there] = await Promise.all([probe.account(), probe.folders()]);
+        // The email shown must be the account bound: Dropbox says which twice, and they must agree.
+        if (!fresh.accountId || account.id !== fresh.accountId) {
+          throw new Error("Dropbox didn't say which account signed in");
+        }
+        // With another location syncing here, the app folder itself is not free to take unasked.
+        const choice = there.length || taken.length ? await ask.folder(there) : "";
+        if (choice === null) throw new SignInCancelled();
+        const folder = folderChosen(choice, there);
+        if (folderClash(folder, taken)) {
+          throw new Error("Another storage location syncs with that Dropbox folder");
+        }
+        const answer = await ask.confirm({ account: account.email, folder });
+        if (answer === "other-account") continue;
+        if (answer !== "connect") throw new SignInCancelled();
+        const kept: Binding = { folder, accountId: account.id };
+        const about: About = {
+          folder,
+          accountId: account.id,
+          email: account.email,
+          lastSynced: null,
+        };
+        await local.forgetSync();
+        await files.write(ABOUT, encode(about));
+        await files.write(SECRETS, encode(fresh));
+        await files.write(BINDING, encode(kept));
+        log("connected", kept.folder, kept.accountId);
+        // Its account is the binding's: the binding was made from it.
+        bind(kept, fresh, about, { accountKnown: true });
+        return;
       }
-      const kept: Binding = { folder, accountId: fresh.accountId };
-      await local.forgetSync();
-      await files.write(SECRETS, encode(fresh));
-      await files.write(BINDING, encode(kept));
-      log("connected", kept.folder, kept.accountId);
-      // Its account is the binding's: the binding was made from it.
-      bind(kept, fresh, { accountKnown: true });
     },
     /**
      * From Home: the notes stay; what sync knew goes, the record first, then
-     * the binding, then the sign-in, so a crash part-way leaves either a
+     * the binding, then the account's email and the sign-in, so a crash part-way leaves either a
      * binding with no record (the next pass merges) or nothing connected.
      * Waits out a pass under way. One that fails part-way settles where a
      * restart would: still bound, or not (a sign-in left behind is ignored
@@ -483,16 +607,18 @@ export function createPhoneSync(
       clearTimeout(retry);
       clearTimeout(saveTimer);
       await inFlight;
+      await noting;
       try {
         await local.forgetSync();
         await removeIfThere(BINDING);
       } catch (error) {
         const kept = await readBinding(files);
         if (kept) {
-          bind(kept, await readSecrets(files));
+          bind(kept, await readSecrets(files), await readAbout(files, kept));
           throw error;
         }
       }
+      await removeIfThere(ABOUT).catch((error) => log("left behind:", message(error)));
       await removeIfThere(SECRETS).catch((error) => log("sign-in left behind:", message(error)));
       takeSecrets(null);
       verified = null;
@@ -518,7 +644,8 @@ export function createPhoneSync(
       }
       await files.write(SECRETS, encode(fresh));
       takeSecrets(fresh);
-      verified = bound.accountId ? fresh.refreshToken : null;
+      // The next pass asks Dropbox itself, which also gives the account's email.
+      verified = null;
       status.accepted();
       request(true);
     },

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  detailsOf,
   freeName,
   liveRows,
   MAIN,
   removeLocationFiles,
-  whereOf,
   nameProblem,
   newLocationId,
   prefixOf,
@@ -94,31 +94,76 @@ describe("the phone's storage locations", () => {
 });
 
 describe("the rows as Home shows them", () => {
+  const NONE = { account: null, lastSynced: null };
+  const live = (folder: string | null) => ({ folder, ...NONE });
   const ROWS = [
-    { id: MAIN, name: "Phone", named: false, open: true, dropbox: null, phone: "Documents/Notes" },
-    { id: "w", name: "Work", named: true, open: false, dropbox: "Team", phone: null },
+    {
+      id: MAIN,
+      name: "Phone",
+      named: false,
+      open: true,
+      dropbox: null,
+      phone: "Documents/Notes",
+      ...NONE,
+    },
+    { id: "w", name: "Work", named: true, open: false, dropbox: "Team", phone: null, ...NONE },
   ];
 
   // The list is read once; a connect made since must not wait for a restart to show.
   it("follows sync for the open one: where it is, and its name while it has none of its own", () => {
-    expect(liveRows(ROWS, "Personal")[0]).toMatchObject({ name: "Personal", dropbox: "Personal" });
-    expect(liveRows(ROWS, "")[0]).toMatchObject({ name: "Boojy Notes", dropbox: "" });
-    expect(liveRows(ROWS, null)[0]).toMatchObject({ name: "Phone", dropbox: null });
-    expect(liveRows(ROWS, "Personal")[1]).toBe(ROWS[1]);
+    expect(liveRows(ROWS, live("Personal"))[0]).toMatchObject({
+      name: "Personal",
+      dropbox: "Personal",
+    });
+    expect(liveRows(ROWS, live(""))[0]).toMatchObject({ name: "Boojy Notes", dropbox: "" });
+    expect(liveRows(ROWS, live(null))[0]).toMatchObject({ name: "Phone", dropbox: null });
+    expect(liveRows(ROWS, live("Personal"))[1]).toBe(ROWS[1]);
     expect(liveRows(ROWS, undefined)).toBe(ROWS);
   });
 
   it("keeps a name the location was given, whatever it syncs with", () => {
     const named = [{ ...ROWS[0], name: "Journal", named: true }];
-    expect(liveRows(named, "Personal")[0]).toMatchObject({ name: "Journal", dropbox: "Personal" });
+    expect(liveRows(named, live("Personal"))[0]).toMatchObject({
+      name: "Journal",
+      dropbox: "Personal",
+    });
   });
 
-  // One line, as the desktop's row has: in Dropbox if it syncs, else on the phone.
-  it("says where each one is in one line", () => {
-    expect(whereOf(ROWS[0])).toBe("Documents/Notes");
-    expect(whereOf(ROWS[1])).toBe("Dropbox/Apps/Boojy Notes/Team");
-    expect(whereOf({ ...ROWS[1], dropbox: "" })).toBe("Dropbox/Apps/Boojy Notes");
-    expect(whereOf({ ...ROWS[1], dropbox: null })).toBe("Inside the app");
+  it("follows sync for the open one's account and last sync, and leaves a closed one its own", () => {
+    const rows = [ROWS[0], { ...ROWS[1], account: "sam@example.com", lastSynced: 5 }];
+    const now = liveRows(rows, { folder: "Personal", account: "alex@example.com", lastSynced: 9 });
+    expect(now[0]).toMatchObject({ account: "alex@example.com", lastSynced: 9 });
+    expect(now[1]).toMatchObject({ account: "sam@example.com", lastSynced: 5 });
+    // Disconnected: nothing of the account is left on the row.
+    expect(liveRows(now, live(null))[0]).toMatchObject(NONE);
+  });
+
+  it("says where each one is, and nothing about Dropbox for one that doesn't sync", () => {
+    expect(detailsOf(ROWS[0])).toEqual(["Documents/Notes"]);
+    expect(detailsOf({ ...ROWS[0], phone: null })).toEqual(["Inside the app"]);
+  });
+
+  it("says whose Dropbox, the folder in it, the phone's own and the last sync, as far as known", () => {
+    const now = new Date(2026, 11, 26, 15, 0).getTime();
+    const row = { ...ROWS[1], phone: "Documents/Work" };
+    expect(detailsOf(row, now)).toEqual([
+      "Dropbox/Apps/Boojy Notes/Team",
+      "On this phone: Documents/Work",
+    ]);
+    const known = {
+      ...row,
+      phone: null,
+      account: "alex@example.com",
+      lastSynced: new Date(2025, 9, 3, 9, 5).getTime(),
+    };
+    const lines = detailsOf(known, now);
+    expect(lines.slice(0, 3)).toEqual([
+      "alex@example.com",
+      "Dropbox/Apps/Boojy Notes/Team",
+      "On this phone: inside the app",
+    ]);
+    // A year ago is said as one.
+    expect(lines[3]).toMatch(/^Last synced: .*2025/);
   });
 });
 

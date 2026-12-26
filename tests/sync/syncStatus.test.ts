@@ -40,6 +40,7 @@ describe("sync's state", () => {
     expect(sync.status()).toEqual({
       state: "off",
       folder: null,
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
@@ -51,6 +52,7 @@ describe("sync's state", () => {
     expect(sync.status()).toEqual({
       state: "syncing",
       folder: "Personal",
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
@@ -60,6 +62,7 @@ describe("sync's state", () => {
     expect(sync.status()).toEqual({
       state: "synced",
       folder: "Personal",
+      account: null,
       lastSynced: 1000,
       problems: [],
       progress: null,
@@ -74,6 +77,7 @@ describe("sync's state", () => {
     expect(sync.status()).toEqual({
       state: "off",
       folder: null,
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
@@ -82,10 +86,26 @@ describe("sync's state", () => {
     expect(sync.status()).toEqual({
       state: "syncing",
       folder: "Work",
+      account: null,
       lastSynced: null,
       problems: [],
       progress: null,
     });
+  });
+
+  // Offline at a start, the last sync is an earlier start's: true, but no promise about now.
+  it("starts from the account and last sync it is given, still not synced", () => {
+    const sync = createSyncStatus({ now: () => 9000 });
+    sync.connected("Personal", { account: "alex@example.com", lastSynced: 1000 });
+    sync.started();
+    sync.failed(offline());
+    expect(sync.status()).toMatchObject({
+      state: "offline",
+      account: "alex@example.com",
+      lastSynced: 1000,
+    });
+    sync.connected("Work");
+    expect(sync.status()).toMatchObject({ account: null, lastSynced: null });
   });
 
   it("says a refusal once when the stop is for the same cause", () => {

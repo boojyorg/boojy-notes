@@ -14,14 +14,27 @@ interface Disk {
   files: Map<string, string>;
   dirs: Set<string>;
   felt: number;
+  /** The addresses the app opened in the phone's browser. */
+  browsed: string[];
+  /** Something Android tells the app (`appUrlOpen`, `resume`). */
+  tell: (event: string, payload?: unknown) => void;
 }
 type PhoneWindow = Window & { __phone: Disk };
 
-/** Opens the app on `files` (vault path → text), pinned in the order given. */
-export async function openPhone(page: Page, files: Record<string, string>, pinned: string[] = []) {
+/**
+ * Opens the app on `files` (vault path → text), pinned in the order given.
+ * `kept` is the app's own state, by its path in the phone's storage.
+ */
+export async function openPhone(
+  page: Page,
+  files: Record<string, string>,
+  pinned: string[] = [],
+  kept: Record<string, unknown> = {},
+) {
   const seed: Record<string, string> = {
     "state/storage.json": JSON.stringify({ kind: "app" }),
     ...Object.fromEntries(Object.entries(files).map(([rel, text]) => [`vault/${rel}`, text])),
+    ...Object.fromEntries(Object.entries(kept).map(([path, v]) => [path, JSON.stringify(v)])),
   };
   if (pinned.length) seed["vault/.boojy/pinned.json"] = JSON.stringify({ version: 1, pinned });
   await page.addInitScript((given) => {
@@ -32,7 +45,17 @@ export async function openPhone(page: Page, files: Record<string, string>, pinne
     };
     const clean = (path = "") => path.split("/").filter(Boolean).join("/");
     const parent = (path: string) => path.split("/").slice(0, -1).join("/");
-    const disk: Disk = { files: new Map(), dirs: new Set([""]), felt: 0 };
+    const heard = new Map<string, { event: string; listener: (payload: unknown) => void }>();
+    let listeners = 0;
+    const disk: Disk = {
+      files: new Map(),
+      dirs: new Set([""]),
+      felt: 0,
+      browsed: [],
+      tell: (event, payload = {}) => {
+        for (const on of [...heard.values()]) if (on.event === event) on.listener(payload);
+      },
+    };
     const makeDirs = (path: string) => {
       for (let dir = path; dir; dir = parent(dir)) disk.dirs.add(dir);
     };
@@ -103,7 +126,13 @@ export async function openPhone(page: Page, files: Record<string, string>, pinne
       Start: { shown: () => {} },
       // No folder was ever picked: the notes are in the app's own storage.
       FolderAccess: { persisted: () => ({ trees: [] }) },
+      Browser: { open: ({ url }) => void disk.browsed.push(url), close: () => {} },
+      App: {
+        removeListener: ({ callbackId }) => void heard.delete(callbackId),
+        minimizeApp: () => {},
+      },
     };
+    const calledBack = [{ name: "addListener", rtype: "callback" }];
     Object.assign(window, {
       __phone: disk,
       CapacitorCustomPlatform: { name: "android" },
@@ -111,8 +140,21 @@ export async function openPhone(page: Page, files: Record<string, string>, pinne
         isNativePlatform: () => true,
         PluginHeaders: Object.entries(plugins).map(([name, methods]) => ({
           name,
-          methods: Object.keys(methods).map((method) => ({ name: method, rtype: "promise" })),
+          methods: [
+            ...Object.keys(methods).map((method) => ({ name: method, rtype: "promise" })),
+            ...(name === "App" ? calledBack : []),
+          ],
         })),
+        nativeCallback: async (
+          _name: string,
+          _method: string,
+          { eventName }: { eventName: string },
+          listener: (payload: unknown) => void,
+        ) => {
+          const id = String(++listeners);
+          heard.set(id, { event: eventName, listener });
+          return id;
+        },
         nativePromise: async (name: string, method: string, options: Record<string, string>) =>
           plugins[name][method](options ?? {}),
       },
@@ -142,6 +184,95 @@ export const pinsOnPhone = (page: Page) =>
 /** How many times the phone was told to buzz. */
 export const holdsFelt = (page: Page) =>
   page.evaluate(() => (window as unknown as PhoneWindow).__phone.felt);
+
+/** A file the app keeps for itself (`state/…`), read as JSON; null when there is none. */
+export const keptOnPhone = (page: Page, path: string) =>
+  page.evaluate((at) => {
+    const data = (window as unknown as PhoneWindow).__phone.files.get(at);
+    return data ? JSON.parse(atob(data)) : null;
+  }, path);
+
+export interface FakeAccount {
+  id: string;
+  email: string;
+}
+
+/**
+ * Dropbox, made up: an app folder holding `folders` and no files, for
+ * whichever of `accounts` signed in last. `calls` is every request the app
+ * made, so a test can say nothing was synced. Nothing leaves the machine.
+ */
+export async function fakeDropbox(page: Page, folders: string[] = []) {
+  const calls: string[] = [];
+  let account: FakeAccount = { id: "dbid:alex", email: "alex@example.com" };
+  let reachable = true;
+  const entry = (tag: string, path: string) => ({
+    ".tag": tag,
+    name: path.split("/").pop(),
+    path_display: path,
+    path_lower: path.toLowerCase(),
+  });
+  await page.route(/dropbox(api)?\.com/, async (route) => {
+    const url = new URL(route.request().url());
+    const call = url.pathname.replace("/2/", "");
+    calls.push(call);
+    if (!reachable) return route.abort("internetdisconnected");
+    if (call === "files/list_folder/longpoll") return; // never answers: nothing changes
+    const body = route.request().postData() ?? "";
+    const arg = route.request().headers()["dropbox-api-arg"];
+    const answers: Record<string, () => unknown> = {
+      "/oauth2/token": () => ({
+        access_token: "made-up",
+        expires_in: 14_400,
+        account_id: account.id,
+        refresh_token: "made-up",
+      }),
+      "users/get_current_account": () => ({
+        account_id: account.id,
+        email: account.email,
+        email_verified: true,
+      }),
+      "files/list_folder": () => ({
+        entries: JSON.parse(body).recursive ? [] : folders.map((f) => entry("folder", `/${f}`)),
+        cursor: "made-up",
+        has_more: false,
+      }),
+      "files/list_folder/continue": () => ({ entries: [], cursor: "made-up", has_more: false }),
+      "files/create_folder_v2": () => ({ metadata: entry("folder", JSON.parse(body).path) }),
+      "files/upload": () => ({
+        ...entry("file", JSON.parse(arg).path),
+        id: `id:${calls.length}`,
+        rev: "1",
+        content_hash: "made-up",
+      }),
+    };
+    if (!answers[call]) return route.fulfill({ status: 400, json: { error_summary: call } });
+    return route.fulfill({
+      json: answers[call](),
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  return {
+    calls,
+    reach: (can: boolean) => {
+      reachable = can;
+    },
+    /** The person signs in as `who` on the page the app has just opened, the `nth` it opened. */
+    signIn: async (who: FakeAccount, nth = 1) => {
+      account = who;
+      const opened = await page.waitForFunction(
+        (n) => (window as unknown as PhoneWindow).__phone.browsed[n - 1],
+        nth,
+      );
+      const asked = new URL((await opened.jsonValue()) as string);
+      await page.evaluate(
+        (url) => (window as unknown as PhoneWindow).__phone.tell("appUrlOpen", { url }),
+        `boojynotes://oauth?code=made-up&state=${asked.searchParams.get("state")}`,
+      );
+      return asked;
+    },
+  };
+}
 
 /** One finger, through CDP, so the page sees real touch events and Chromium really scrolls. */
 export function finger(cdp: CDPSession) {

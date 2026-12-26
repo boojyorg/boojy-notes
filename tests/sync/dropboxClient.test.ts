@@ -271,15 +271,35 @@ describe("createDropboxRemote", () => {
     expect(f.sent.map((s) => s.body)).toEqual([{ path: "", recursive: false }, { cursor: "C1" }]);
   });
 
-  it("names the signed-in account", async () => {
-    const { remote, sent } = remoteWith(json({ account_id: "dbid:A" }));
-    expect(await remote.accountId()).toBe("dbid:A");
+  it("names the signed-in account, with its email", async () => {
+    const { remote, sent } = remoteWith(
+      json({ account_id: "dbid:A", email: "alex@example.com", email_verified: true }),
+    );
+    expect(await remote.account()).toEqual({ id: "dbid:A", email: "alex@example.com" });
     expect(sent[0].url).toBe("https://api.dropboxapi.com/2/users/get_current_account");
     expect(sent[0].body).toBeNull();
+  });
+
+  // Anyone can type someone else's address into a new account: unverified, it says nothing.
+  it("gives no email that Dropbox hasn't verified", async () => {
+    for (const over of [{ email_verified: false }, {}]) {
+      const { remote } = remoteWith(
+        json({ account_id: "dbid:A", email: "alex@example.com", ...over }),
+      );
+      expect(await remote.account()).toEqual({ id: "dbid:A", email: null });
+    }
   });
 });
 
 describe("signing in", () => {
+  // The browser may be signed in already: the page would answer with that account again.
+  it("has Dropbox ask who it is only when another account is wanted", () => {
+    const opts = { clientId: "c", redirectUri: "r", challenge: "x", state: "s" };
+    const asked = (url: string) => new URL(url).searchParams.get("force_reauthentication");
+    expect(asked(authorizeUrl(opts))).toBeNull();
+    expect(asked(authorizeUrl({ ...opts, otherAccount: true }))).toBe("true");
+  });
+
   it("makes a verifier and its S256 challenge", async () => {
     const { verifier, challenge } = await createPkce();
     expect(verifier).toMatch(/^[A-Za-z0-9_-]{64}$/);

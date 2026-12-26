@@ -19,7 +19,7 @@ export function syncCount({ state, progress }: PhoneSync["status"]) {
     : null;
 }
 
-/** Sync's state in words, a line each: what Settings says, where there is room for sentences. */
+/** Sync's state in words, a line each: what Settings says, under a row that has when it last synced. */
 export function syncLines(status: PhoneSync["status"]): string[] {
   const { state, problems, lastSynced } = status;
   const count = syncCount(status);
@@ -29,10 +29,7 @@ export function syncLines(status: PhoneSync["status"]): string[] {
     : state === "problem"
       ? problems.map((p) => describeProblem(p).text)
       : state === "offline"
-        ? [
-            "Can't reach Dropbox. Sync will resume when it's reachable.",
-            ...(last ? [`Last synced ${last}.`] : []),
-          ]
+        ? ["Can't reach Dropbox. Sync will resume when it's reachable."]
         : state === "syncing"
           ? [`Syncing with Dropbox…${count ? ` ${count} files` : ""}`]
           : [`Synced with Dropbox${last ? ` · ${last}` : ""}`];

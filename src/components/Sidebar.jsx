@@ -563,10 +563,7 @@ const Sidebar = memo(function Sidebar({
   const closeVaultMenu = () => setVaultMenu(null);
   // The phone's locations, the open one as sync has it now: a connect or
   // disconnect shows at once.
-  const liveLocations = useMemo(
-    () => liveRows(locations, sync?.status.folder),
-    [locations, sync?.status.folder],
-  );
+  const liveLocations = useMemo(() => liveRows(locations, sync?.status), [locations, sync?.status]);
   // The phone's Home menu, under the ··· of its top row: its anchor while open.
   const [homeMenu, setHomeMenu] = useState(null);
   const syncTrouble = isPhone && sync?.status.state === "problem";

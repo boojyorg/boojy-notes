@@ -25,7 +25,8 @@ import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { currentEnterMs } from "../tokens/motion";
 import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
-import { type LocationRow, liveRows, whereOf } from "./locations";
+import { detailsOf, type LocationRow, liveRows } from "./locations";
+import ConfirmConnect from "./ConfirmConnect";
 import RenameLocation from "./RenameLocation";
 import { PageHead, rowStyle } from "./pageParts";
 import { reopenSettingsAfterRestart } from "./reopenSettings";
@@ -34,9 +35,10 @@ import type { PhoneStorage } from "./usePhoneStorage";
 import type { PhoneSync } from "./useSyncStatus";
 
 /**
- * A connect's one question, over Settings: which folder in the Dropbox's
+ * A connect's first question, over Settings: which folder in the Dropbox's
  * Boojy Notes these notes sync with. A row is the answer; Back (and Escape)
- * connects nothing. Asked only when Dropbox holds folders there.
+ * connects nothing. Asked only when Dropbox holds folders there;
+ * `ConfirmConnect` always follows.
  */
 function ChooseSyncFolder({
   folders,
@@ -170,12 +172,9 @@ function ChooseSyncFolder({
   );
 }
 
-/** A menu's first words: where a synced location's notes are on the phone itself. */
-const onPhone = (row: LocationRow) => `On this phone: ${row.phone ?? "inside the app"}`;
-
 /**
  * A storage location, as the desktop lists one: its glyph (a cloud if it
- * syncs), its name, where it is in one line, and a tick on the open one. A
+ * syncs), its name, where it is and what it syncs with (`detailsOf`), and a tick on the open one. A
  * press opens that location; its ··· holds what can be done about it, which
  * is only what can work: sync and a move need the location open, a removal
  * needs it closed.
@@ -205,7 +204,7 @@ function Location({
   const { TEXT } = theme;
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const close = () => setAnchor(null);
-  const where = whereOf(row);
+  const details = detailsOf(row);
   // The open one is where you are: nothing to press.
   const Body = onOpen ? "button" : "div";
   return (
@@ -220,7 +219,7 @@ function Location({
           {...(onOpen
             ? { type: "button", className: "press-card-body", onClick: onOpen }
             : { "aria-current": "true" })}
-          aria-label={`${row.name}: ${where}${row.open ? ", open" : ""}`}
+          aria-label={`${row.name}: ${details.join(", ")}${row.open ? ", open" : ""}`}
           data-testid={`location-${row.id}`}
           style={{
             flexGrow: 1,
@@ -244,16 +243,19 @@ function Location({
           </span>
           <span style={{ flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
             <span style={{ overflowWrap: "anywhere" }}>{row.name}</span>
-            <span
-              style={{
-                fontSize: 14,
-                lineHeight: "20px",
-                color: TEXT.muted,
-                overflowWrap: "anywhere",
-              }}
-            >
-              {where}
-            </span>
+            {details.map((line) => (
+              <span
+                key={line}
+                style={{
+                  fontSize: 14,
+                  lineHeight: "20px",
+                  color: TEXT.muted,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {line}
+              </span>
+            ))}
           </span>
           {ticked && (
             <span data-testid="location-tick" style={{ display: "flex", color: TEXT.primary }}>
@@ -311,15 +313,6 @@ function Location({
           onClose={close}
           maxWidth={300}
           overSettings
-          header={
-            row.dropbox !== null ? (
-              <div
-                style={{ padding: "8px 10px", fontSize: 14, lineHeight: 1.45, color: TEXT.muted }}
-              >
-                {onPhone(row)}
-              </div>
-            ) : undefined
-          }
           items={items.map((item) => ({
             ...item,
             action: () => {
@@ -410,16 +403,17 @@ export default function PhoneSettings({
   const pageRef = useRef<HTMLDivElement>(null);
   useFocusTrap(pageRef as RefObject<HTMLElement>, open, "container");
   const choosing = sync?.choosing ?? null;
+  const confirming = sync?.confirming ?? null;
   const [renaming, setRenaming] = useState<LocationRow | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   // A question standing over the page takes Back first.
-  useModalEscape(open && !choosing && !renaming, onClose);
+  useModalEscape(open && !choosing && !confirming && !renaming, onClose);
   // The page keeps the interface size it opened with: the − and + stay under the finger.
   const heldScale = useHeldScale(open);
 
   if (!open) return null;
 
-  const rows = liveRows(storage.locations, sync?.status.folder);
+  const rows = liveRows(storage.locations, sync?.status);
   const move = storage.moveToFolder;
   // Opened from here, the app starts again here: not on Home, a step away from where it was asked.
   // The tick moves at the press: the app then starts again on this same page, so that is all that changes.
@@ -579,6 +573,13 @@ export default function PhoneSettings({
           folders={choosing.folders}
           taken={rows.filter((l) => !l.open && l.dropbox !== null).map((l) => l.dropbox as string)}
           onAnswer={choosing.answer}
+        />
+      )}
+      {confirming && (
+        <ConfirmConnect
+          plan={confirming.plan}
+          phone={storage.notesFolder}
+          onAnswer={confirming.answer}
         />
       )}
       {renaming && (
