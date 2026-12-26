@@ -22,9 +22,11 @@ import {
   END_OF_LINE,
   SETTLE_MS,
   launchApp,
+  mdFiles,
   noteText,
   sidebarNoteTitles,
   sleep,
+  typeAtEnd,
   waitForFile,
   type AppHandle,
 } from "./harness";
@@ -83,6 +85,35 @@ test("an outside delete right after the app's own save removes the note", async 
     await expect.poll(() => titles(h), { timeout: 5_000 }).toEqual(["Beta"]);
     await sleep(SETTLE_MS);
     expect(h.vault.list(), "the deleted note is not written back").toEqual(["Beta.md"]);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a note deleted while a save reads its name back leaves, never renamed after the system's own name for it", async () => {
+  // Simulated: the answer is one Windows can give for a file deleted while it
+  // is open. It would explain a row named like it on the Windows runner
+  // (2026-12-21), which was never caught in the act.
+  const h = await launchApp({ "Alpha.md": "Alpha body.\n", "Beta.md": "Beta body.\n" });
+  try {
+    await h.openNote("Alpha");
+    await h.app.evaluate((_, file) => {
+      const fs = process.getBuiltinModule("node:fs");
+      const native = fs.realpathSync.native;
+      const once = (p: string) => {
+        if (p !== file) return native(p);
+        fs.realpathSync.native = native;
+        fs.unlinkSync(file);
+        return "/$Extend/$Deleted/00480000000FFA407F2C5BAD";
+      };
+      fs.realpathSync.native = once as typeof native;
+    }, h.vault.file("Alpha.md"));
+    await typeAtEnd(h.page, " one");
+    await expect.poll(() => mdFiles(h.vault), { timeout: 5_000 }).toEqual(["Beta.md"]);
+    await expect.poll(() => titles(h), { timeout: 5_000 }).toEqual(["Beta"]);
+    await sleep(SETTLE_MS);
+    expect(mdFiles(h.vault), "the deleted note is not written back").toEqual(["Beta.md"]);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();

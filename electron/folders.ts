@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   getIdIndex,
   parseNoteFile,
+  realBasename,
   sanitizeFilename,
   saveIndex,
   walkNoteFiles,
@@ -135,13 +136,7 @@ function ensureUniqueDirPath(dirPath: string, ownPath: string | null = null): st
 
 /** The name the volume records for a directory entry (case, normalisation). */
 function realRelPath(notesDir: string, abs: string): string {
-  let name = path.basename(abs);
-  try {
-    name = path.basename(fs.realpathSync.native(abs));
-  } catch {
-    /* fall back to the requested name */
-  }
-  return toPosix(path.relative(notesDir, path.join(path.dirname(abs), name)));
+  return toPosix(path.relative(notesDir, path.join(path.dirname(abs), realBasename(abs))));
 }
 
 /**

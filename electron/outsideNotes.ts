@@ -73,11 +73,11 @@ const realPath = (p: string) => {
 
 const idFor = (real: string) => [...entries].find(([, e]) => e.path === real)?.[0] ?? null;
 
-function record(id: string, filePath: string, hash: string) {
+function record(id: string, filePath: string, hash: string, identity = fileIdentity(filePath)) {
   entries.set(id, {
     path: filePath,
     hash,
-    identity: fileIdentity(filePath),
+    identity,
     movedFrom: entries.get(id)?.movedFrom,
   });
 }
@@ -296,6 +296,7 @@ export function writeOutsideNote(
   const body = applyEol(blocksToMarkdown(note.content?.blocks ?? []), note.content?.eol);
 
   const renaming = !!existing && existing !== finalPath && fs.existsSync(existing);
+  let made = renaming && existing ? fileIdentity(existing) : null;
   if (renaming && existing) renameWithRetry(existing, finalPath);
   let same = false;
   if (renaming) {
@@ -305,7 +306,7 @@ export function writeOutsideNote(
   }
   if (!same) {
     try {
-      writeFileAtomic(finalPath, body, { replacing: onDisk });
+      made = writeFileAtomic(finalPath, body, { replacing: onDisk });
     } catch (error) {
       if (!(error instanceof ChangedWhileWriting) || attempt >= 5) throw error;
       // Renamed already, the entry must name the file it is now.
@@ -314,7 +315,7 @@ export function writeOutsideNote(
     }
   }
   const real = path.join(path.dirname(finalPath), realBasename(finalPath));
-  record(note.id, real, hashOf(body));
+  record(note.id, real, hashOf(body), made);
   trace("M", "write-outside-note", real, `${body.length}b`);
   return { filePath: real, title: path.basename(real, ".md") };
 }
