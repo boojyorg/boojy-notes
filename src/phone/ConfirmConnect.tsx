@@ -2,8 +2,7 @@ import { type RefObject, useRef } from "react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
-import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
-import { Facts, PageHead, rowStyle } from "./pageParts";
+import { Facts, PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
 import { type ConnectAnswer, type ConnectPlan, syncFolderPath } from "./syncFolder";
 
 /**
@@ -53,7 +52,7 @@ export default function ConfirmConnect({
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        padding: `${STATUS_BAR_H} 20px calc(${NAV_BAR_H} + 16px)`,
+        padding: PAGE_PADDING,
         background: BG.standard,
         color: TEXT.primary,
         overflowY: "auto",

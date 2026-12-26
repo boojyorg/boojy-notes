@@ -65,7 +65,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`) and `useAppKeyboard` runs what the key runs,
   under the key's ownership rules. It rebuilds only when the window's
-  `menu-state` changes. A held format or kind is checked. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
+  `menu-state` changes. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
 - **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`), portalled, placed via `cssZoom`. A shortcut shown matches `useAppKeyboard`. `chrome-tooltips.spec.ts`.
 - **Shell keys live in `useAppKeyboard`.** `⌘[`/`⌘]` (Alt+←/→ elsewhere) walk the notes and files opened
   (`useNoteHistory`, memory only), as do the desktop's ← → before the path. `⌘K` is link,

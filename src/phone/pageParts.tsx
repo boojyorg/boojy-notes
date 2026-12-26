@@ -1,8 +1,13 @@
-import { BackIcon } from "../components/Icons";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
+import { BackIcon } from "../components/Icons";
+import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 
 /** What the phone's own pages (Settings, a new location) are made of. */
 const BACK = 44;
+const PAGE_SIDE = 20;
+/** A page's padding. None at the top: `PageHead` clears the status bar, so nothing shows above it. */
+export const PAGE_PADDING = `0 ${PAGE_SIDE}px calc(${NAV_BAR_H} + 16px)`;
 
 type Theme = ReturnType<typeof useTheme>["theme"];
 
@@ -24,16 +29,35 @@ export const rowStyle = ({ TEXT, BG }: Theme) =>
     textAlign: "left",
   }) as const;
 
-/** Back, and the page's name centred on its line, as the note's header has it. */
+/** Back, and the page's name centred on its line, as the note's header has it.
+ *  It stays at the top while the page scrolls beneath it, with a line under it
+ *  once it does. A direct child of the page, whose scrolling it reads. */
 export function PageHead({ title, onBack }: { title: string; onBack: () => void }) {
   const { theme } = useTheme();
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const page = ref.current?.parentElement;
+    if (!page) return;
+    const read = () => setScrolled(page.scrollTop > 0);
+    read();
+    page.addEventListener("scroll", read, { passive: true });
+    return () => page.removeEventListener("scroll", read);
+  }, []);
   return (
     <div
+      ref={ref}
       style={{
+        position: "sticky",
+        top: 0,
+        zIndex: 1,
         display: "grid",
         gridTemplateColumns: `${BACK}px 1fr ${BACK}px`,
         alignItems: "center",
-        margin: "4px -12px 20px",
+        margin: `0 -${PAGE_SIDE}px 20px`,
+        padding: `calc(${STATUS_BAR_H} + 4px) 8px 0`,
+        background: theme.BG.standard,
+        boxShadow: scrolled ? `0 1px ${theme.BG.divider}` : "none",
         flexShrink: 0,
       }}
     >

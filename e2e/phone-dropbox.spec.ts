@@ -173,3 +173,22 @@ test("a long email and folder are shown whole, wrapping inside the page", async 
   await expect(details(page)).toContainText(folder);
   expect(await whole(details(page))).toBe(true);
 });
+
+test("the page's name and Back stay at the top as Settings scrolls", async ({ page }) => {
+  await fakeDropbox(page);
+  await openPhone(page, FILES);
+  await openSettings(page);
+  await page.setViewportSize({ width: 412, height: 300 });
+  const back = settings(page).getByRole("button", { name: "Back" });
+  const before = await back.boundingBox();
+
+  const scrolled = await settings(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(60);
+  await expect(settings(page).getByRole("heading", { name: "Settings" })).toBeInViewport();
+  expect(await back.boundingBox()).toEqual(before);
+  await back.click();
+  await expect(settings(page)).toHaveCount(0);
+});
