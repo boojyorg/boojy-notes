@@ -286,21 +286,25 @@ describe("what a problem says", () => {
   });
 
   it("offers sign-in for a dead sign-in and another account", () => {
-    const emptied = describeProblem({ kind: "all-deleted", count: 36, set: "shown" });
-    expect(emptied.text).toContain("36 files");
+    const emptied = describeProblem({ kind: "all-deleted", count: 36, notes: 36, set: "shown" });
+    expect(emptied.text).toContain("36 notes");
     expect(emptied.text).toContain("still here");
     expect(emptied.action).toBeUndefined();
-    const missing = describeProblem({ kind: "all-missing", count: 36, set: "shown" });
-    expect(missing.text).toContain("36 files");
+    const missing = describeProblem({ kind: "all-missing", count: 36, notes: 36, set: "shown" });
+    expect(missing.text).toContain("36 notes");
     expect(missing.text).toContain("still in Dropbox");
     expect(missing.action).toBeUndefined();
     // One file is "it", on either side.
-    expect(describeProblem({ kind: "all-missing", count: 1, set: "s" }).text).toBe(
-      "This phone no longer has 1 file it synced with Dropbox. It is still in Dropbox. Bring it back or delete it in Settings.",
+    expect(describeProblem({ kind: "all-missing", count: 1, notes: 1, set: "s" }).text).toBe(
+      "This phone no longer has 1 note it synced with Dropbox. It is still in Dropbox. Bring it back or delete it in Settings.",
     );
-    expect(describeProblem({ kind: "all-deleted", count: 1, set: "s" }).text).toBe(
-      "Dropbox no longer has 1 file it synced with this phone. It is still here. Put it back or remove it in Settings.",
+    expect(describeProblem({ kind: "all-deleted", count: 1, notes: 1, set: "s" }).text).toBe(
+      "Dropbox no longer has 1 note it synced with this phone. It is still here. Put it back or remove it in Settings.",
     );
+    // Pictures waiting with the notes are not counted as notes.
+    const mixed = { kind: "all-deleted", count: 90, notes: 88, set: "s" } as const;
+    expect(describeProblem(mixed).text).toContain("88 notes and 2 other files");
+    expect(describeProblem({ ...mixed, notes: 0 }).text).toContain("90 files");
     expect(describeProblem({ kind: "signed-out" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "other-account" }).action).toBe("sign-in");
     expect(describeProblem({ kind: "dropbox-full" }).action).toBe("retry");

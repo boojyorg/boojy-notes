@@ -51,19 +51,22 @@ export function syncAction(sync: PhoneSync): MenuItem | null {
 }
 
 /**
- * The two answers to one side holding none of the synced files, while that is
+ * The two answers to one side having lost the synced files, or most, while that is
  * so (`all-deleted`, `all-missing`): they stand in the place of Try again,
  * which would only ask once more.
  */
 export function heldActions(
   sync: PhoneSync,
-  /** Asks before the removal, saying where from and how many files; resolves true to go on. */
-  confirmRemove: (from: "phone" | "dropbox", count: number) => Promise<boolean>,
+  /** Asks before the removal, saying where from and how much; resolves true to go on. */
+  confirmRemove: (
+    from: "phone" | "dropbox",
+    held: { count: number; notes: number },
+  ) => Promise<boolean>,
 ): MenuItem[] {
   for (const problem of sync.status.problems) {
     if (problem.kind !== "all-deleted" && problem.kind !== "all-missing") continue;
     // The set on show: what is confirmed is that one, whatever a pass finds meanwhile.
-    const { kind, count, set } = problem;
+    const { kind, set } = problem;
     const here = kind === "all-deleted";
     const answer = (say: HeldAnswer) =>
       sync.answerHeld(here ? { allDeleted: say } : { allMissing: say });
@@ -78,7 +81,7 @@ export function heldActions(
         testId: "sync-remove",
         danger: true,
         action: async () => {
-          if (await confirmRemove(here ? "phone" : "dropbox", count)) answer({ remove: set });
+          if (await confirmRemove(here ? "phone" : "dropbox", problem)) answer({ remove: set });
         },
       },
     ];

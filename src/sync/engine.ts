@@ -40,12 +40,13 @@ export type Attention =
   /** A name or path Dropbox won't take at all. */
   | { kind: "refused"; path: string }
   /**
-   * Dropbox has none of the synced files any more: `count` wait on the phone
-   * for an answer. `set` stands for exactly which files, in which version.
+   * Dropbox has none of the synced files any more, or has lost most of the
+   * notes: `count` files, `notes` of them notes, wait on the phone for an
+   * answer. `set` stands for exactly which files, in which version.
    */
-  | { kind: "all-deleted"; count: number; set: string }
-  /** The phone has none of the synced notes any more: the same of files waiting in Dropbox. */
-  | { kind: "all-missing"; count: number; set: string };
+  | { kind: "all-deleted"; count: number; notes: number; set: string }
+  /** The phone has: the same of files waiting in Dropbox. */
+  | { kind: "all-missing"; count: number; notes: number; set: string };
 
 /**
  * The person's answer to `all-deleted` or `all-missing`: copy the files back
@@ -67,6 +68,9 @@ export interface HeldAnswers {
  * there is no such number: even the only synced note is asked about.
  */
 export const ASK_BEFORE_REMOVING = 2;
+
+/** This many notes, when they are also more than half of those synced, are never deleted unasked. */
+export const ASK_FROM_NOTES = 10;
 
 export interface PassResult {
   /** Something changed while the pass ran, or a condition failed: run another pass. */
@@ -93,9 +97,11 @@ export interface PassDeps extends HeldAnswers {
 /** Files recorded without a save of their own, before the record is saved for them all. */
 export const SAVE_EVERY = 25;
 
+const isNote = (path: string) => path.endsWith(".md");
+
 /** Notes first, then A to Z: a first sync fills the list before the pictures arrive. */
 const notesFirst = (a: string, b: string) =>
-  Number(!a.endsWith(".md")) - Number(!b.endsWith(".md")) || (a < b ? -1 : a > b ? 1 : 0);
+  Number(!isNote(a)) - Number(!isNote(b)) || (a < b ? -1 : a > b ? 1 : 0);
 
 interface LocalFile {
   path: string;
@@ -259,6 +265,9 @@ class Pass {
    * - **The phone holds none of the synced notes** (`all-missing`): its folder
    *   emptied, or removed and made again under its old name, by another app.
    *   Pictures left behind are no sign that the notes were meant to go.
+   *
+   * Or lost most of: more than half the synced notes, and `ASK_FROM_NOTES` at
+   * least. A file moved is not lost (`movedOn`).
    */
   private async heldForAnswer(keys: Set<string>) {
     const { synced, remote } = this.record;
@@ -267,12 +276,21 @@ class Pass {
     const judged = [...keys].filter(
       (key) => key !== PINS_FILE && !!synced[key] && !isIgnored(key) && !this.skip.has(key),
     );
-    const notes = judged.filter((key) => key.endsWith(".md"));
+    const notes = judged.filter(isNote);
+    const movedThere = this.movedOn(
+      judged.filter((key) => !remote[key]),
+      Object.entries(remote).filter(([key]) => !synced[key]),
+    );
+    const movedHere = this.movedOn(
+      judged.filter((key) => !this.files.has(key)),
+      [...this.files].filter(([key]) => !synced[key]),
+    );
     const deleted = await this.hold("all-deleted", "held", {
       judged,
       emptied: !judged.some((key) => remote[key]),
       /** Gone from Dropbox, unchanged here: what the ordinary rules remove. */
-      doomed: (key) => !remote[key] && this.files.get(key)?.hash === synced[key].hash,
+      doomed: (key) =>
+        !remote[key] && !movedThere.has(key) && this.files.get(key)?.hash === synced[key].hash,
       askFrom: ASK_BEFORE_REMOVING,
       answer: this.answers.allDeleted,
     });
@@ -280,11 +298,33 @@ class Pass {
       judged,
       emptied: !(notes.length ? notes : judged).some((key) => this.files.has(key)),
       /** Gone from the phone, unchanged in Dropbox: what the ordinary rules delete there. */
-      doomed: (key) => !this.files.has(key) && remote[key]?.hash === synced[key].hash,
+      doomed: (key) =>
+        !this.files.has(key) && !movedHere.has(key) && remote[key]?.hash === synced[key].hash,
       askFrom: 1,
       answer: this.answers.allMissing,
     });
     return new Set([...deleted, ...missing]);
+  }
+
+  /**
+   * Of the files `gone` from one side, those it holds elsewhere: a file new to
+   * the record with the same contents (or id, in Dropbox) stands for one of
+   * them. The rename steps follow most moves; this is for the rest, told as a
+   * delete and a new file, or of notes that share their words.
+   */
+  private movedOn(gone: string[], fresh: [string, { hash: string; id?: string }][]) {
+    const ids = new Set(fresh.map(([, file]) => file.id));
+    const copies = new Map<string, number>();
+    for (const [, { hash }] of fresh) copies.set(hash, (copies.get(hash) ?? 0) + 1);
+    const moved = new Set<string>();
+    for (const key of gone.sort()) {
+      const { id, hash } = this.record.synced[key];
+      const left = copies.get(hash) ?? 0;
+      if (!left && !ids.has(id)) continue;
+      if (left) copies.set(hash, left - 1);
+      moved.add(key);
+    }
+    return moved;
   }
 
   /**
@@ -316,7 +356,12 @@ class Pass {
     const given = asked.length ? side.answer : undefined;
     const stale = typeof given === "object" && given.remove !== (await this.setOf(asked));
     const answer = stale ? undefined : given;
-    const found = side.emptied ? gone.filter((key) => !asked.includes(key)) : [];
+    // Judged with those still waiting, and without those just answered for.
+    const open = answer ? gone.filter((key) => !asked.includes(key)) : gone;
+    const known = side.judged.filter((key) => isNote(key) && !(answer && asked.includes(key)));
+    const lost = open.filter(isNote).length;
+    const most = lost >= ASK_FROM_NOTES && lost * 2 > known.length;
+    const found = side.emptied || most ? gone.filter((key) => !asked.includes(key)) : [];
     if (answer === "keep") {
       for (const key of asked) delete synced[key];
       // A list of pins begun on an emptied phone joins Dropbox's, not replaces it.
@@ -335,7 +380,8 @@ class Pass {
     // First of what is held back: it is the one that stops notes syncing at all.
     if (waiting.length) {
       const set = await this.setOf(waiting);
-      this.result.attention.unshift({ kind, count: waiting.length, set });
+      const count = waiting.length;
+      this.result.attention.unshift({ kind, count, notes: waiting.filter(isNote).length, set });
     }
     return waiting;
   }

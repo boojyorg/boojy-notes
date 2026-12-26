@@ -351,12 +351,12 @@ describe("Settings on the phone", () => {
       status: {
         ...SYNCED,
         state: "problem",
-        problems: [{ kind: "all-deleted", count: 36, set: "shown" }],
+        problems: [{ kind: "all-deleted", count: 36, notes: 36, set: "shown" }],
       },
     });
     const confirm = vi.fn(async () => false);
     show(asked, undefined, { confirm });
-    expect(screen.getByText(/Dropbox no longer has 36 files/)).toBeTruthy();
+    expect(screen.getByText(/Dropbox no longer has 36 notes/)).toBeTruthy();
     const items = menuOf("main");
     expect(items.slice(0, 3)).toEqual([
       "Put back in Dropbox",
@@ -370,7 +370,7 @@ describe("Settings on the phone", () => {
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Remove 36 files from this phone?" });
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Remove 36 notes from this phone?" });
     expect(asked.answerHeld).toHaveBeenCalledTimes(1);
 
     confirm.mockResolvedValue(true);
@@ -386,12 +386,12 @@ describe("Settings on the phone", () => {
       status: {
         ...SYNCED,
         state: "problem",
-        problems: [{ kind: "all-missing", count: 36, set: "shown" }],
+        problems: [{ kind: "all-missing", count: 36, notes: 36, set: "shown" }],
       },
     });
     const confirm = vi.fn(async () => false);
     show(asked, undefined, { confirm });
-    expect(screen.getByText(/This phone no longer has 36 files/)).toBeTruthy();
+    expect(screen.getByText(/This phone no longer has 36 notes/)).toBeTruthy();
     expect(menuOf("main").slice(0, 3)).toEqual([
       "Bring back to this phone",
       "Delete from Dropbox",
@@ -404,7 +404,7 @@ describe("Settings on the phone", () => {
     fireEvent.click(screen.getByTestId("location-more-main"));
     fireEvent.click(screen.getByTestId("sync-remove"));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Delete 36 files from Dropbox?" });
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: "Delete 36 notes from Dropbox?" });
     expect(asked.answerHeld).toHaveBeenCalledTimes(1);
 
     confirm.mockResolvedValue(true);
@@ -418,7 +418,11 @@ describe("Settings on the phone", () => {
   // A pass behind the open confirmation finds one more: the yes was to the two on show.
   it("answers for the files the confirmation showed, not for what a pass has found since", async () => {
     const status = (count: number, set: string): Partial<PhoneSync> => ({
-      status: { ...SYNCED, state: "problem", problems: [{ kind: "all-missing", count, set }] },
+      status: {
+        ...SYNCED,
+        state: "problem",
+        problems: [{ kind: "all-missing", count, notes: count, set }],
+      },
     });
     let say: (yes: boolean) => void = () => {};
     const confirm = vi.fn(() => new Promise<boolean>((resolve) => (say = resolve)));
@@ -428,20 +432,22 @@ describe("Settings on the phone", () => {
     fireEvent.click(screen.getByTestId("sync-remove"));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     now(sync({ ...status(3, "A, B and C"), answerHeld: two.answerHeld }));
-    expect(screen.getByText(/This phone no longer has 3 files/)).toBeTruthy();
+    expect(screen.getByText(/This phone no longer has 3 notes/)).toBeTruthy();
     say(true);
     await waitFor(() =>
       expect(two.answerHeld).toHaveBeenCalledWith({ allMissing: { remove: "A and B" } }),
     );
   });
 
-  it("speaks of one file as one", () => {
-    expect(removeHeldPrompt("dropbox", 1)).toMatchObject({
-      title: "Delete 1 file from Dropbox?",
+  it("speaks of one note as one", () => {
+    expect(removeHeldPrompt("dropbox", { count: 1, notes: 1 })).toMatchObject({
+      title: "Delete 1 note from Dropbox?",
       message:
         "This phone no longer has it. It will also go from your computer and any other device that syncs with this folder.",
     });
-    expect(removeHeldPrompt("phone", 1).title).toBe("Remove 1 file from this phone?");
+    expect(removeHeldPrompt("phone", { count: 1, notes: 1 }).title).toBe(
+      "Remove 1 note from this phone?",
+    );
   });
 
   // A sign-in that has gone must be mended before either answer can act.
@@ -451,7 +457,10 @@ describe("Settings on the phone", () => {
         status: {
           ...SYNCED,
           state: "problem",
-          problems: [{ kind: "signed-out" }, { kind: "all-deleted", count: 36, set: "shown" }],
+          problems: [
+            { kind: "signed-out" },
+            { kind: "all-deleted", count: 36, notes: 36, set: "shown" },
+          ],
         },
       }),
     );

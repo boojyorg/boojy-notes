@@ -588,7 +588,7 @@ describe("interruptions: the app killed at each point", () => {
       env.phone.type("New.md", "typed while it asks");
       await env.settle();
       env.dropbox.macDelete("New.md");
-      const joined = [{ kind: "all-deleted", count: 4, set: expect.any(String) }];
+      const joined = [{ kind: "all-deleted", count: 4, notes: 4, set: expect.any(String) }];
       expect((await env.settle()).attention).toEqual(joined);
       expect((await env.pass({ allDeleted: { remove: confirming } })).attention).toEqual(joined);
       expect(env.phone.paths()).toEqual(["A.md", "Ideas/B.md", "Ideas/C.md", "New.md"]);
@@ -650,7 +650,9 @@ describe("interruptions: the app killed at each point", () => {
   describe("when the phone has none of the synced notes any more", () => {
     const NOTES = { "A.md": "a", "Ideas/B.md": "b", "Ideas/C.md": "c" };
     const PATHS = Object.keys(NOTES);
-    const asking = (count: number) => [{ kind: "all-missing", count, set: expect.any(String) }];
+    const asking = (count: number) => [
+      { kind: "all-missing", count, notes: count, set: expect.any(String) },
+    ];
     /** Every file deleted in the Files app; the folder itself still stands. */
     const emptied = async (notes: Record<string, string> = NOTES) => {
       const env = await started(notes);
@@ -874,6 +876,165 @@ describe("interruptions: the app killed at each point", () => {
       }
       expect((await env.settle()).attention).toEqual([]);
       expect(env.dropbox.paths()).toEqual(PATHS.map((path) => `Moved/${path}`));
+    });
+  });
+
+  describe("when more than half the synced notes would go, and at least ten", () => {
+    const many = (n: number) =>
+      Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [`N${String(i).padStart(2, "0")}.md`, `text ${i}`]),
+      );
+    const PATHS = Object.keys(many(20));
+    const [KEPT, GONE] = [PATHS.slice(0, 8), PATHS.slice(8)];
+    type Env = ReturnType<typeof setup>;
+    /** The same from each side: who loses the notes, who still holds them, and the answers. */
+    const SIDES = [
+      {
+        name: "deleted in Dropbox",
+        kind: "all-deleted",
+        lose: (env: Env, path: string) => env.dropbox.macDelete(path),
+        holds: (env: Env) => env.phone.paths(),
+        lost: (env: Env) => env.dropbox.paths(),
+        answer: (env: Env, say: "keep" | "remove") => env.sync(say),
+      },
+      {
+        name: "gone from the phone",
+        kind: "all-missing",
+        lose: (env: Env, path: string) => void env.phone.files.delete(path),
+        holds: (env: Env) => env.dropbox.paths(),
+        lost: (env: Env) => env.phone.paths(),
+        answer: (env: Env, say: "keep" | "remove") => env.answerMissing(say),
+      },
+    ] as const;
+
+    for (const side of SIDES)
+      describe(side.name, () => {
+        const lost = async (paths = GONE, notes = many(20)) => {
+          const env = await started(notes);
+          for (const path of paths) side.lose(env, path);
+          return env;
+        };
+
+        it("asks, deleting nothing however often it syncs, while the rest syncs", async () => {
+          const env = await lost();
+          for (let i = 0; i < 3; i++) {
+            expect((await env.settle()).attention).toMatchObject([
+              { kind: side.kind, count: 12, notes: 12 },
+            ]);
+          }
+          expect(side.holds(env)).toEqual(PATHS);
+          env.phone.type("New.md", "written while it asks");
+          await env.dropbox.macWrite(KEPT[0], "edited on the PC");
+          expect((await env.settle()).attention).toMatchObject([{ kind: side.kind, count: 12 }]);
+          expect(env.dropbox.read("New.md")).toBe("written while it asks");
+          expect(env.phone.text(KEPT[0])).toBe("edited on the PC");
+          expect(side.holds(env)).toEqual([...PATHS, "New.md"].sort());
+        });
+
+        it("lets them go when told to, and doesn't ask again", async () => {
+          const env = await lost();
+          await env.settle();
+          await side.answer(env, "remove");
+          expect((await env.settle()).attention).toEqual([]);
+          expect(env.phone.paths()).toEqual(KEPT);
+          expect(env.dropbox.paths()).toEqual(KEPT);
+        });
+
+        it("copies them back when told to, and doesn't ask again", async () => {
+          const env = await lost();
+          await env.settle();
+          await side.answer(env, "keep");
+          for (let i = 0; i < 2; i++) expect((await env.settle()).attention).toEqual([]);
+          expectBoth(env, many(20));
+        });
+
+        it("goes on asking though it is no longer more than half", async () => {
+          const env = await lost();
+          await env.settle();
+          for (let i = 0; i < 10; i++) env.phone.type(`New ${i}.md`, `new ${i}`);
+          expect((await env.settle()).attention).toMatchObject([{ kind: side.kind, count: 12 }]);
+          expect(side.holds(env)).toEqual(expect.arrayContaining(GONE));
+        });
+
+        it("takes in a note deleted while it asks", async () => {
+          const env = await lost();
+          await env.settle();
+          side.lose(env, KEPT[0]);
+          expect((await env.settle()).attention).toMatchObject([{ kind: side.kind, count: 13 }]);
+          expect(side.holds(env)).toEqual(PATHS);
+        });
+
+        it("deletes unasked exactly half, and nine of ten", async () => {
+          const half = await lost(PATHS.slice(10));
+          expect((await half.settle()).attention).toEqual([]);
+          expect(side.holds(half)).toEqual(PATHS.slice(0, 10));
+          const nine = await lost(PATHS.slice(1, 10), many(10));
+          expect((await nine.settle()).attention).toEqual([]);
+          expect(side.holds(nine)).toEqual(PATHS.slice(0, 1));
+        });
+
+        it("counts notes alone, not pictures", async () => {
+          const pictures = Array.from({ length: 12 }, (_, i) => `attachments/p${i}.png`);
+          const env = await lost(pictures, {
+            ...many(3),
+            ...Object.fromEntries(pictures.map((p) => [p, p])),
+          });
+          expect((await env.settle()).attention).toEqual([]);
+          expect(side.holds(env)).toEqual(Object.keys(many(3)));
+        });
+
+        it("holds the pictures deleted with the notes, and says how many are notes", async () => {
+          const env = await lost([...GONE, "attachments/p.png"], {
+            ...many(20),
+            "attachments/p.png": "p",
+          });
+          expect((await env.settle()).attention).toMatchObject([
+            { kind: side.kind, count: 13, notes: 12 },
+          ]);
+          expect(side.holds(env)).toContain("attachments/p.png");
+        });
+      });
+
+    describe("a move is no delete", () => {
+      const moved = [...KEPT, ...GONE.map((p) => `Archive/${p}`)].sort();
+
+      it("made on the PC, or on the phone", async () => {
+        const pc = await started(many(20));
+        for (const path of GONE) pc.dropbox.macMove(path, `Archive/${path}`);
+        expect((await pc.settle()).attention).toEqual([]);
+        expect(pc.phone.paths()).toEqual(moved);
+        const phone = await started(many(20));
+        for (const path of GONE) await phone.phone.rename(path, `Archive/${path}`);
+        expect((await phone.settle()).attention).toEqual([]);
+        expect(phone.dropbox.paths()).toEqual(moved);
+      });
+
+      it("told by Dropbox as a delete and a new file", async () => {
+        const env = await started(many(20));
+        for (const path of GONE) {
+          env.dropbox.macDelete(path);
+          await env.dropbox.macWrite(`Archive/${path}`, many(20)[path]);
+        }
+        expect((await env.settle()).attention).toEqual([]);
+        expect(env.phone.paths()).toEqual(moved);
+        expect(env.dropbox.paths()).toEqual(moved);
+      });
+
+      it("of notes that all hold the same words, moved on the phone", async () => {
+        const same = Object.fromEntries(PATHS.map((p) => [p, ""]));
+        const env = await started(same);
+        for (const path of PATHS) await env.phone.rename(path, `Archive/${path}`);
+        expect((await env.settle()).attention).toEqual([]);
+        expect(env.dropbox.paths()).toEqual(PATHS.map((p) => `Archive/${p}`));
+      });
+
+      it("but one copy left stands for one note, not for all with its words", async () => {
+        const same = Object.fromEntries(PATHS.map((p) => [p, ""]));
+        const env = await started(same);
+        for (const path of GONE) env.phone.files.delete(path);
+        env.phone.type("Copy.md", "");
+        expect((await env.settle()).attention).toMatchObject([{ kind: "all-missing", count: 11 }]);
+      });
     });
   });
 

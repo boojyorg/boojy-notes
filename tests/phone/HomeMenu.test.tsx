@@ -208,7 +208,7 @@ describe("sync in a few words", () => {
       syncLine({
         ...SYNCED,
         state: "problem",
-        problems: [{ kind: "all-deleted", count: 12, set: "shown" }],
+        problems: [{ kind: "all-deleted", count: 12, notes: 12, set: "shown" }],
       }),
     ).toBe("See Settings to fix");
     expect(syncLine(SYNCED)).toBe("Synced");
