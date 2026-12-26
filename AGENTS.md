@@ -152,7 +152,8 @@ the version, and the tag `v<version>` on its green merge commit publishes it (CI
 release runs the docs pass: shipped items leave `docs/BACKLOG.md` for
 `CHANGELOG.md`; re-read the README Status and the backlog's Direction; bump the backlog's
 last-reviewed date; update the Notes row in the suite `README.md` and `VISION.md`; run
-`/suite-sync`.
+`/suite-sync`. Then clear up: merged local branches, old installers in `release/`, finished
+agent handovers.
 
 ## Conventions
 
