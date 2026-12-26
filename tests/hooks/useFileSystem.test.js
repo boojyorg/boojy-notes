@@ -744,6 +744,62 @@ describe("useFileSystem — outside edits", () => {
     return { ...hook, links, setNoteData, onError, syncGeneration, generationBefore };
   }
 
+  // Until the window says it holds a version, `write-note` refuses a save over
+  // it: said too early, or for a text it did not take, an outside edit is lost.
+  describe("says which versions it has taken", () => {
+    const withVersion = (n) => ({ ...n, _version: "v-disk" });
+    let versionsTaken;
+    beforeEach(() => {
+      versionsTaken = vi.fn();
+      window.electronAPI.versionsTaken = versionsTaken;
+    });
+
+    it("a clean note's new text, once it is in note state, kept without the version", async () => {
+      const { links } = await renderWith();
+      links.applyExternalNote.mockImplementation(() =>
+        expect(versionsTaken).not.toHaveBeenCalled(),
+      );
+      await act(async () => fileChanged(withVersion(betaOutside)));
+      expect(links.applyExternalNote.mock.calls[0][0]).not.toHaveProperty("_version");
+      expect(versionsTaken).toHaveBeenCalledExactlyOnceWith([["n2", "v-disk"]]);
+    });
+
+    it("a text it already holds", async () => {
+      const { links } = await renderWith();
+      await act(async () => fileChanged(withVersion(alpha)));
+      expect(links.applyExternalNote).not.toHaveBeenCalled();
+      expect(versionsTaken).toHaveBeenCalledExactlyOnceWith([["n1", "v-disk"]]);
+    });
+
+    it("with edits of its own, only when they are safe in the conflicted copy", async () => {
+      let written;
+      writeNote.mockImplementation(() => new Promise((resolve) => (written = resolve)));
+      await renderWith({ unflushed: ["n1"], latest: { n1: alphaMine, n2: beta } });
+      await act(async () => fileChanged(withVersion(alphaOutside)));
+      expect(writeNote).toHaveBeenCalledTimes(1);
+      expect(versionsTaken).not.toHaveBeenCalled();
+      const title = writeNote.mock.calls[0][0].title;
+      await act(async () => written({ filePath: `/notes/${title}.md`, title }));
+      expect(versionsTaken).toHaveBeenCalledExactlyOnceWith([["n1", "v-disk"]]);
+    });
+
+    it("never, for a note the re-read after a delete keeps over the disk's text", async () => {
+      let fileDeleted;
+      window.electronAPI.onFileDeleted = vi.fn((handler) => {
+        fileDeleted = handler;
+        return () => {};
+      });
+      await renderWith({ unflushed: ["n1"], latest: { n1: alphaMine, n2: beta } });
+      readAllNotes.mockResolvedValue({
+        n1: withVersion(alphaOutside),
+        n2: withVersion(betaOutside),
+      });
+      versionsTaken.mockClear();
+      await act(async () => fileDeleted({ filePath: "/notes/Gone.md" }));
+      expect(versionsTaken).toHaveBeenCalledExactlyOnceWith([["n2", "v-disk"]]);
+    });
+  });
+
   it("takes an outside change to another note through the one external path, without repainting the editor", async () => {
     const { links, setNoteData, syncGeneration, generationBefore } = await renderWith();
     await act(async () => fileChanged(betaOutside));

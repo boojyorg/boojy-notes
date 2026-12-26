@@ -3,6 +3,31 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
+ * With `replacing` (a note's save), the text the caller found at `filePath`,
+ * or null for none, is looked for again the moment before each try at the
+ * rename: writing the temp file takes milliseconds, and a rename that has to
+ * wait for a sync client on Windows up to 0.6 s, long enough for another app
+ * to save or rename the file. What it changed is left alone and this is
+ * thrown. No system call compares and renames in one step, so a change
+ * between that look and the rename, microseconds later, is still written over.
+ */
+export class ChangedWhileWriting extends Error {
+  constructor(filePath: string) {
+    super(`The file changed while it was being written: ${filePath}`);
+  }
+}
+
+/** The file's text, or null when there is none to read. */
+function textAt(filePath: string): string | null {
+  try {
+    return fs.readFileSync(filePath, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
  * Crash-safe write: write to a temp file, fsync it, then rename over the
  * target. Rename is atomic on the same volume, so a crash mid-write leaves the
  * previous file intact instead of a truncated one. The fsync before the rename
@@ -39,7 +64,11 @@ import path from "node:path";
 export const tempPathFor = (filePath: string): string =>
   path.join(path.dirname(filePath), `.~${path.basename(filePath)}.tmp`);
 
-export function writeFileAtomic(filePath: string, data: string, modeFrom = filePath): void {
+export function writeFileAtomic(
+  filePath: string,
+  data: string,
+  { modeFrom = filePath, replacing }: { modeFrom?: string; replacing?: string | null } = {},
+): void {
   const sameTarget = modeFrom === filePath;
   filePath = throughSymlink(filePath);
   if (sameTarget) modeFrom = filePath;
@@ -66,7 +95,10 @@ export function writeFileAtomic(filePath: string, data: string, modeFrom = fileP
     if (!written) fs.rmSync(tmpPath, { force: true });
   }
   try {
-    renameWithRetry(tmpPath, filePath);
+    renameWithRetry(tmpPath, filePath, process.platform, () => {
+      if (replacing !== undefined && textAt(filePath) !== replacing)
+        throw new ChangedWhileWriting(filePath);
+    });
   } catch (error) {
     // Nothing reached the note; the temp file must not outlive the attempt.
     fs.rmSync(tmpPath, { force: true });
@@ -96,9 +128,15 @@ const RETRY_DELAYS_MS = [10, 20, 40, 80, 160, 320];
  * they let go. Elsewhere those codes are real and fail at once. The wait
  * blocks, as the write does; about 0.6 s at most, then the error stands.
  */
-export function renameWithRetry(from: string, to: string, platform = process.platform): void {
+export function renameWithRetry(
+  from: string,
+  to: string,
+  platform = process.platform,
+  beforeEach?: () => void,
+): void {
   for (let attempt = 0; ; attempt++) {
     try {
+      beforeEach?.();
       fs.renameSync(from, to);
       return;
     } catch (error) {

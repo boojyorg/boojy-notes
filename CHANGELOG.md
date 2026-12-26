@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **An edit from another device is no longer written over while you type** — If Dropbox, or another app, changed the note you were typing in at just the wrong moment, your next save could go over that change without a word. The surest way to meet it was another note being deleted at the same time. Both versions are now kept: the other device's under the note's own name, yours beside it as a "conflicted copy", as when the app notices the change in time. The same gap is closed for a note opened from outside your storage locations and for notes kept in a folder on Android.
+
 ### Android (in testing)
 
 - **The phone asks before deleting every note from Dropbox** — If the notes folder on a phone was emptied, or deleted and made again under the same name, while the app was closed, the next sync took that as every note deleted and removed them all from Dropbox. It now leaves Dropbox as it is and says that this phone no longer has the files. In Settings, the location's menu offers "Bring back to this phone" and "Delete from Dropbox". It asks whenever none of the synced notes are left on the phone, so also after you delete the only one yourself. Notes deleted a few at a time still sync as before.

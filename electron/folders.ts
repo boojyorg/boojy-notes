@@ -267,7 +267,7 @@ export function duplicateFolder(
   walkNoteFiles(targetAbs, (filePath: string) => {
     const note = parseNoteFile(filePath, notesDir);
     if (!note) return;
-    const { _filePath, ...rest } = note;
+    const { _filePath, _version, ...rest } = note as typeof note & { _version?: string };
     notes.push(rest);
   });
   saveIndex(notesDir);

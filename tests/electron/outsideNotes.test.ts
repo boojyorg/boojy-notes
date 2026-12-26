@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
@@ -32,6 +33,13 @@ const sent: [string, unknown][] = [];
 registerOutsideNoteIPC(
   () => ({ webContents: { send: (ch: string, v: unknown) => sent.push([ch, v]) } }) as never,
 );
+
+// Kept now: the mock's calls are cleared before each test.
+const versionsTaken = vi
+  .mocked(ipcMain.handle)
+  .mock.calls.find(([channel]) => channel === "versions-taken")?.[1];
+/** The window's answer once it has taken a version. */
+const taken = (id: string, version: unknown) => versionsTaken?.({} as never, [[id, version]]);
 
 let dir: string;
 /** What the window was sent about `id`: this module's notes outlive one test. */
@@ -67,6 +75,10 @@ describe("outside notes", () => {
     const result = writeOutsideNote({ ...note, content: { ...note.content } });
     expect(result).toMatchObject({ stale: true, note: { id: note.id } });
     expect(fs.readFileSync(file("Draft.md"), "utf8")).toBe("Theirs.\n");
+    // Handed over is not taken: only the window's answer lets a save through.
+    expect(writeOutsideNote(note)).toMatchObject({ stale: true });
+    taken(note.id, (result as { note: { _version: string } }).note._version);
+    expect(writeOutsideNote(note)).toMatchObject({ title: "Draft" });
   });
 
   it("renames within its folder, taking a free name on a clash", () => {
@@ -95,6 +107,7 @@ describe("outside notes", () => {
     expect(about(note.id)).toHaveLength(1);
     expect(about(note.id)[0][0]).toBe("file-changed");
     expect(about(note.id)[0][1]).toMatchObject({ id: note.id, title: "Watched" });
+    taken(note.id, (about(note.id)[0][1] as { _version: string })._version);
     checkOutsideNotes();
     expect(about(note.id)).toHaveLength(1);
   });
