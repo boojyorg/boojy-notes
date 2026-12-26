@@ -122,11 +122,46 @@ test("typing inside a comment converts nothing, offers nothing, and keeps its by
   const c = comments(h.page).first();
   const box = (await c.boundingBox())!;
   await h.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const focus = () =>
+    h.page.evaluate(() => {
+      const a = document.activeElement;
+      const s = getSelection();
+      return `${a?.tagName}/${a?.getAttribute("role")}/${a?.getAttribute("aria-label")} sel=${s?.anchorNode?.textContent}@${s?.anchorOffset} hasFocus=${document.hasFocus()}`;
+    });
+  const clicked = await focus();
   await h.page.keyboard.type(" **b** #ta [[N");
   await expect(c.locator("strong")).toHaveCount(0);
   await expect(h.page.getByRole("listbox")).toHaveCount(0);
   await expect(comments(h.page)).toHaveCount(1);
   await sleep(SETTLE_MS);
+  const ORIGINAL = "x %%abc%% y\n";
+  const disk = file();
+  const screen = await blocks.first().innerText();
+  const now = (await c.boundingBox())!;
+  let late: number | null = 0;
+  if (disk === ORIGINAL) {
+    const from = Date.now();
+    late = null;
+    while (Date.now() - from < 8000) {
+      if (file() !== ORIGINAL) {
+        late = Date.now() - from;
+        break;
+      }
+      await sleep(50);
+    }
+  }
+  console.log(
+    "DIAG",
+    JSON.stringify({
+      saved: disk !== ORIGINAL,
+      screen,
+      disk,
+      late,
+      moved: [now.x - box.x, now.y - box.y],
+      clicked,
+      end: await focus(),
+    }),
+  );
   expect(file()).toMatch(/^x %%ab? \*\*b\*\* #ta \[\[Nb?c%% y\n$/);
   expect(await blocks.count()).toBeGreaterThan(0);
 });

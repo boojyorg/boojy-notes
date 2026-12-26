@@ -1,249 +1,78 @@
-name: CI
-
+# TEMPORARY DIAGNOSTIC, never merged. It stands in ci.yml because only a
+# workflow master knows can be dispatched; run by hand on this branch alone:
+#   gh workflow run ci.yml --ref diag/windows-comment-machines
+# comments.spec "typing inside a comment", with its neighbours, 10 times on each of eight machines, no retries.
+name: DIAG Windows comment typing
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
-    # ready_for_review: a draft runs nothing until it is marked ready.
-    types: [opened, synchronize, reopened, ready_for_review]
-  # A draft that needs CI (a diagnostic run): `gh workflow run ci.yml --ref <branch>`.
   workflow_dispatch:
-
-# Read-only: CI checks code and never writes to the repository.
 permissions:
   contents: read
-
-# A new push to a PR cancels that PR's run still in flight; its result would
-# describe a commit nobody is looking at. Master runs are never cancelled, so
-# every merge keeps a result of its own (each takes a group of its own: one
-# shared group would queue them, and a queued run is dropped for a newer one).
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
-
-# Independent jobs run side by side, so the wall clock follows the slowest
-# (an Electron shard) rather than their sum. Measured 2026-09-06 on
-# the serial layout: checks and unit tests ~70 s, web E2E ~15 s, Electron ~180 s
-# with two workers; serially that was ~270 s of a ~4.5 min job. Each job
-# installs for itself (a cache hit, ~10 s); nothing is passed between them.
-#
-# The Free plan runs 20 jobs at once across the account, 5 of them macOS, and
-# the Mac jobs are the slowest: a second run overlapping this one queued for
-# up to 12 minutes. So a draft PR runs nothing, and the Windows and macOS unit
-# tests ride on their first Electron shard instead of taking a machine each.
-# The `ci` job at the end is the one status branch protection requires; it
-# only reports whether every job above succeeded.
-
 jobs:
-  checks:
-    name: checks, types, unit tests
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          # Node 22 (LTS): Node 24 hangs `playwright install --with-deps` on the
-          # GitHub runner image. Actions themselves run on Node 24 via @v6.
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Audit
-        run: pnpm audit --audit-level high
-      - name: Lint and format check
-        run: pnpm check
-      - name: Type check
-        run: pnpm typecheck
-      - name: Test
-        run: pnpm test:coverage
-      - name: Build
-        run: pnpm exec vite build --mode web
-
-  web-e2e:
-    name: web E2E
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      # `playwright install --with-deps` has stalled CI twice, both times in its
-      # apt half — and the apt half buys us nothing. Every shared library Chromium
-      # links against is already present on the ubuntu-latest image (all 25 report
-      # "is already the newest version"); the only thing apt actually fetches is
-      # ~21MB of CJK/Cyrillic/Thai fonts, off a mirror that has been serving at
-      # ~100kB/s. This suite renders none of them — no visual snapshots, no
-      # non-Latin fixtures — so install the browser and skip apt entirely. If a
-      # future runner image does drop a library, Chromium fails to launch naming
-      # the missing dependency: seconds, and legible, rather than a silent hang.
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-playwright-
-      - name: Install Playwright browser
-        timeout-minutes: 10
-        run: |
-          for attempt in 1 2 3; do
-            timeout -k 10 300 pnpm exec playwright install chromium && exit 0
-            echo "::warning::playwright install chromium attempt $attempt failed or stalled; retrying"
-            sleep 10
-          done
-          exit 1
-      # The web server builds the web bundle itself (playwright.config.js).
-      - name: E2E tests
-        timeout-minutes: 15
-        run: pnpm test:e2e
-      # A red run keeps what it saw: the HTML report, and each failure's error
-      # context (the page's accessibility snapshot) and trace.
-      - name: Keep the report of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-e2e-report
-          path: |
-            playwright-report/web
-            test-results/web
-          retention-days: 14
-
-  # The Electron suite is split across six runners (Playwright's --shard,
-  # by test), two workers each: it is most of CI's wall clock, and it waits on
-  # the app's own debounces rather than the CPU, so more machines is the lever
-  # and a faster one is not. Each shard builds for itself (~5 s).
-  electron-e2e:
-    name: Electron E2E (${{ matrix.shard }}/6)
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      # The real desktop app against a throwaway vault. Needs a display: the
-      # harness starts an Xvfb per worker (two windows on one shared display
-      # stole each other's focus and pointer, the bulk of the flakes) and shows
-      # the window there (a hidden one ticks no animation frames, which stalled
-      # every Playwright action: 672 s → 267 s, 2026-09-14). Builds its own
-      # dist and dist-electron, and drives the electron binary from
-      # node_modules, so no Playwright browser download.
-      - name: Build
-        run: pnpm exec vite build
-      # The suite fetches Chromium's spelling dictionary from Google before
-      # its first test (`DICTIONARY` in harness.ts), and a failed fetch failed
-      # the whole shard. Kept between runs, the network is asked only once.
-      - name: Keep the spelling dictionary
-        uses: actions/cache@v6
-        with:
-          path: /tmp/boojy-e2e-dictionaries
-          key: spelling-dictionary-en-us-10-1
-      - name: Electron core-journey tests
-        timeout-minutes: 15
-        run: pnpm exec playwright test -c playwright.electron.config.ts --shard=${{ matrix.shard }}/6
-      - name: Keep the report of a failed shard
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: electron-e2e-report-${{ matrix.shard }}
-          path: |
-            playwright-report/electron
-            test-results/electron
-          retention-days: 14
-
-  # The same suite on Windows and macOS. Linux above is the fast, broad
-  # pass; these catch what only a real system does: the OS Trash (Linux CI
-  # has none), Windows' file names, locks and window strip, a Mac's case-only
-  # rename and `cp -p` save. No Xvfb here: each runner has a desktop.
-  electron-desktop:
-    name: Electron E2E (${{ matrix.os == 'windows-latest' && 'Windows' || 'macOS' }} ${{ matrix.shard }}/${{ matrix.shards }})
-    if: github.event.pull_request.draft != true
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+  stress:
+    name: ${{ matrix.id }} x10
+    runs-on: windows-latest
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, shard: 1, shards: 4 }
-          - { os: windows-latest, shard: 2, shards: 4 }
-          - { os: windows-latest, shard: 3, shards: 4 }
-          - { os: windows-latest, shard: 4, shards: 4 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
+          - { id: M1, spec: comments.spec, grep: "comment" }
+          - { id: M2, spec: comments.spec, grep: "comment" }
+          - { id: M3, spec: comments.spec, grep: "comment" }
+          - { id: M4, spec: comments.spec, grep: "comment" }
+          - { id: M5, spec: comments.spec, grep: "comment" }
+          - { id: M6, spec: comments.spec, grep: "comment" }
+          - { id: M7, spec: comments.spec, grep: "comment" }
+          - { id: M8, spec: comments.spec, grep: "comment" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      SPEC: ${{ matrix.spec }}
+      GREP: ${{ matrix.grep }}
+      BOOJY_DIAG: "1"
+      PLAYWRIGHT_HTML_OPEN: never
+      PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/electron
+      PLAYWRIGHT_JSON_OUTPUT_FILE: results.json
     steps:
       - uses: actions/checkout@v6
+        with: { fetch-depth: 2, persist-credentials: false }
+      - name: Only the workflow, harness and spec differ from master
+        run: |
+          test "$(git rev-parse HEAD~1)" = fdb832d8a57f577dad329e9a5410e409022abf8d
+          git diff --name-only HEAD~1 | tee changed.txt
+          test "$(sort changed.txt | tr '\n' ' ')" = ".github/workflows/ci.yml e2e/electron/comments.spec.ts "
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build
-        run: pnpm exec vite build
-      # The runner's real pointer rests mid-screen, over the app's window, and
-      # its events cut across the tests' own hovers (the grip's chip never came).
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build
       - name: Park the pointer in a corner
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms
           [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(0, 0)
-      - name: Electron core-journey tests
-        timeout-minutes: 20
-        run: pnpm exec playwright test -c playwright.electron.config.ts --shard=${{ matrix.shard }}/${{ matrix.shards }}
-      # The unit tests' platform branches (a path's separator, `cp -p`, a name
-      # Windows cannot hold) run nowhere else. On shard 1 rather than a runner
-      # of their own; after the Electron step, and even when it failed, so a
-      # red shard still reports both. No coverage gate: the Linux job owns it.
-      - name: Unit tests
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        timeout-minutes: 10
-        run: pnpm test
-      - name: Keep the report of a failed shard
-        if: failure()
+      - name: The whole file 10 times, no retries
+        timeout-minutes: 35
+        run: pnpm exec playwright test -c playwright.electron.config.ts "$SPEC" -g "$GREP" --repeat-each=10 --retries=0 --workers=2 --reporter=list,json,html
+      - name: Count them
+        if: ${{ !cancelled() }}
+        run: |
+          node -e '
+            const { stats } = JSON.parse(require("fs").readFileSync("results.json", "utf8"));
+            const line = `${process.argv[1]}: ${stats.expected} passed, ${stats.unexpected} failed, ${stats.flaky} flaky, ${stats.skipped} skipped`;
+            console.log(line);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n");
+            if (stats.unexpected || !stats.expected || stats.flaky || stats.skipped) process.exit(1);
+          ' "${{ matrix.id }}"
+      - name: Keep the traces, folder snapshots and report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: electron-${{ matrix.os }}-report-${{ matrix.shard }}
+          name: stress-${{ matrix.id }}
           path: |
+            results.json
             playwright-report/electron
             test-results/electron
-          retention-days: 14
-
-  # The single status branch protection requires. Runs even when a job above
-  # failed or was cancelled, and reports that as a failure of its own.
-  ci:
-    needs: [checks, web-e2e, electron-e2e, electron-desktop]
-    if: always() && github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: All jobs succeeded
-        run: |
-          echo "checks: ${{ needs.checks.result }}"
-          echo "web-e2e: ${{ needs.web-e2e.result }}"
-          echo "electron-e2e: ${{ needs.electron-e2e.result }}"
-          echo "electron-desktop: ${{ needs.electron-desktop.result }}"
-          test "${{ needs.checks.result }}" = success
-          test "${{ needs.web-e2e.result }}" = success
-          test "${{ needs.electron-e2e.result }}" = success
-          test "${{ needs.electron-desktop.result }}" = success
+          if-no-files-found: warn
+          retention-days: 30
