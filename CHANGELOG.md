@@ -4,6 +4,7 @@
 
 ### Android (in testing)
 
+- **The phone asks before a large delete too** — If more than half of your synced notes, and at least ten, have gone from the phone or from Dropbox, sync now stops and asks before deleting them from the other side. It says how many notes it is about, deletes none of them while it waits, and goes on syncing the rest. In Settings, the location's menu offers to bring them back or let them go. Notes you move, into an Archive folder for example, are not counted: they move on the other side as before.
 - **The phone asks before deleting every note from Dropbox** — If the notes folder on a phone was emptied, or deleted and made again under the same name, while the app was closed, the next sync took that as every note deleted and removed them all from Dropbox. It now leaves Dropbox as it is and says that this phone no longer has the files. In Settings, the location's menu offers "Bring back to this phone" and "Delete from Dropbox". It asks whenever none of the synced notes are left on the phone, so also after you delete the only one yourself. Notes deleted a few at a time still sync as before.
 
 ## v0.25.0 — 2026-12-25

@@ -16,7 +16,7 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import AppearanceTab from "../components/settings/AppearanceTab";
 import SettingsFooter from "../components/settings/SettingsFooter";
 import { SectionTitle } from "../components/settings/SettingsPrimitives";
-import { files, them } from "../sync/syncStatus";
+import { heldFiles, them } from "../sync/syncStatus";
 import { heldActions, syncAction, syncCount, syncLines } from "./syncWords";
 import { Z } from "../constants/zIndex";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -333,19 +333,29 @@ function Location({
   );
 }
 
+/** How much of what leaves the phone can come back. */
+const heldRestore = ({ count, notes }: { count: number; notes: number }) =>
+  count === notes
+    ? `You can restore ${them(count)} from Recently Deleted for 30 days.`
+    : "Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.";
+
 /** What letting go of files the other side no longer has asks first. */
-export function removeHeldPrompt(from: "phone" | "dropbox", count: number) {
+export function removeHeldPrompt(
+  from: "phone" | "dropbox",
+  held: { count: number; notes: number },
+) {
+  const { count } = held;
   if (from === "dropbox") {
     return {
-      title: `Delete ${files(count)} from Dropbox?`,
+      title: `Delete ${heldFiles(held)} from Dropbox?`,
       message: `This phone no longer has ${them(count)}. ${count === 1 ? "It" : "They"} will also go from your computer and any other device that syncs with this folder.`,
       confirmLabel: "Delete",
       danger: true,
     };
   }
   return {
-    title: `Remove ${files(count)} from this phone?`,
-    message: `Dropbox no longer has ${them(count)}. Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.`,
+    title: `Remove ${heldFiles(held)} from this phone?`,
+    message: `Dropbox no longer has ${them(count)}. ${heldRestore(held)}`,
     confirmLabel: "Remove",
     danger: true,
   };
@@ -432,7 +442,7 @@ export default function PhoneSettings({
   const openItems = (row: LocationRow): MenuItem[] => {
     const act = sync ? syncAction(sync) : null;
     const [keep, remove] = sync
-      ? heldActions(sync, (from, count) => confirm(removeHeldPrompt(from, count)))
+      ? heldActions(sync, (from, held) => confirm(removeHeldPrompt(from, held)))
       : [];
     const answers = keep
       ? [
