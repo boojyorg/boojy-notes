@@ -1283,6 +1283,126 @@ describe("a name Dropbox won't take", () => {
   });
 });
 
+describe("a file Dropbox won't hand over", () => {
+  const COPY_OF_B = `B ${COPY}.md`;
+  const held = [{ kind: "unavailable", path: "B.md" }];
+
+  it("holds that file back, says so, and syncs everything after it both ways", async () => {
+    const env = setup();
+    for (const n of ["A.md", "B.md", "C.md", "Pic.png"]) await env.dropbox.macWrite(n, n);
+    env.dropbox.unavailable.add("b.md");
+    env.phone.type("Mine.md", "written on the phone");
+    const result = await env.settle();
+    expect(result.attention).toEqual(held);
+    expect(env.phone.paths()).toEqual(["A.md", "C.md", "Mine.md", "Pic.png"]);
+    expect(env.dropbox.paths()).toEqual(["A.md", "B.md", "C.md", "Mine.md", "Pic.png"]);
+  });
+
+  it("asks for it again each pass, and fetches it once Dropbox lets it go", async () => {
+    const env = setup();
+    await env.dropbox.macWrite("B.md", "beta");
+    env.dropbox.unavailable.add("b.md");
+    await env.settle();
+    expect((await env.sync()).attention).toEqual(held);
+    env.dropbox.unavailable.clear();
+    expect((await env.settle()).attention).toEqual([]);
+    expectBoth(env, { "B.md": "beta" });
+  });
+
+  it("leaves the older version on the phone alone", async () => {
+    const env = await started({ "A.md": "alpha", "B.md": "old" });
+    await env.dropbox.macWrite("B.md", "new on the Mac");
+    env.dropbox.unavailable.add("b.md");
+    for (let i = 0; i < 3; i++) expect((await env.sync()).attention).toEqual(held);
+    expect(env.phone.text("B.md")).toBe("old");
+    expect(env.dropbox.read("B.md")).toBe("new on the Mac");
+  });
+
+  describe("when both sides changed it", () => {
+    const clashing = async () => {
+      const env = await started({ "A.md": "alpha", "B.md": "beta", "C.md": "gamma" });
+      env.phone.type("B.md", "phone's words");
+      await env.dropbox.macWrite("B.md", "Mac's words");
+      await env.dropbox.macWrite("C.md", "gamma, edited");
+      env.dropbox.unavailable.add("b.md");
+      return env;
+    };
+    /** Both edits are in Dropbox, the phone's under the copy's name, and nothing was deleted. */
+    const expectKept = (env: Awaited<ReturnType<typeof clashing>>) => {
+      expect(env.dropbox.read("B.md")).toBe("Mac's words");
+      expect(env.dropbox.read(COPY_OF_B)).toBe("phone's words");
+      expect(env.phone.text(COPY_OF_B)).toBe("phone's words");
+      expect(env.dropbox.paths()).toEqual(["A.md", COPY_OF_B, "B.md", "C.md"].sort());
+    };
+    const everything = {
+      "A.md": "alpha",
+      "B.md": "Mac's words",
+      [COPY_OF_B]: "phone's words",
+      "C.md": "gamma, edited",
+    };
+
+    it("sends the phone's as the copy, once, and goes on with the rest", async () => {
+      const env = await clashing();
+      for (let i = 0; i < 3; i++) expect((await env.sync()).attention).toEqual(held);
+      expectKept(env);
+      expect(env.phone.text("C.md")).toBe("gamma, edited");
+      expect(env.dropbox.calls).not.toContain("remove");
+      env.dropbox.unavailable.clear();
+      await env.settle();
+      expectBoth(env, everything);
+    });
+
+    // The name is gone from the phone, moved to the copy: never a delete to pass on,
+    // not even when Dropbox's file is back at the version last synced.
+    it("never takes the moved note for one deleted on the phone", async () => {
+      const env = await clashing();
+      await env.sync();
+      await env.dropbox.macWrite("B.md", "beta");
+      for (let i = 0; i < 3; i++) await env.sync();
+      expect(env.dropbox.read("B.md")).toBe("beta");
+      env.dropbox.unavailable.clear();
+      await env.settle();
+      expectBoth(env, { ...everything, "B.md": "beta" });
+    });
+
+    for (const [when, fail] of [
+      ["after the rename", (e) => e.phone.failAt("rename", "after")],
+      ["before the copy is sent", (e) => e.dropbox.failAt("upload", "before")],
+      ["after the copy is sent", (e) => e.dropbox.failAt("upload", "after")],
+    ] as [string, (env: Awaited<ReturnType<typeof clashing>>) => void][]) {
+      it(`cut off ${when}, finishes on the next pass with no second copy`, async () => {
+        const env = await clashing();
+        fail(env);
+        await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+        expect((await env.settle()).attention).toEqual(held);
+        expectKept(env);
+        env.dropbox.unavailable.clear();
+        await env.settle();
+        expectBoth(env, everything);
+      });
+    }
+  });
+
+  it("holds back the pinned notes the same way, keeping the phone's", async () => {
+    const env = await started({ "A.md": "alpha" });
+    env.phone.type(".boojy/pinned.json", serializePins(["A.md"]));
+    await env.dropbox.macWrite(".boojy/pinned.json", serializePins([]));
+    env.dropbox.unavailable.add(".boojy/pinned.json");
+    const result = await env.settle();
+    expect(result.attention).toEqual([{ kind: "unavailable", path: ".boojy/pinned.json" }]);
+    expect(env.phone.text(".boojy/pinned.json")).toBe(serializePins(["A.md"]));
+  });
+
+  // Not known to be about one file: carrying on could be against a Dropbox that is failing.
+  it("still stops for a failure that may be about everything", async () => {
+    const env = setup();
+    for (const n of ["A.md", "B.md", "C.md"]) await env.dropbox.macWrite(n, n);
+    env.dropbox.failAt("download", "before", { skip: 1 });
+    await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+    expect(env.phone.paths()).toEqual(["A.md"]);
+  });
+});
+
 describe("a note put back from Recently Deleted", () => {
   it("goes back up even when the app is killed before the pass records it", async () => {
     const env = await started({ "A.md": "alpha", "B.md": "beta" });

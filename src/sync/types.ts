@@ -45,7 +45,7 @@ export interface Remote {
   list(): Promise<ListPage>;
   /** The next page, or what changed since `cursor`. Throws CursorResetError. */
   listContinue(cursor: string): Promise<ListPage>;
-  /** Throws RemoteNotFoundError. */
+  /** Throws RemoteNotFoundError, RemoteUnavailableError. */
   download(path: string): Promise<{ file: RemoteFile; bytes: Uint8Array }>;
   /** Throws RemoteConflictError when the mode's condition fails, RemoteTooLargeError. */
   upload(path: string, bytes: Uint8Array, mode: WriteMode): Promise<RemoteFile>;
@@ -78,6 +78,14 @@ export class RemoteTooLargeError extends Error {
 /** Dropbox won't take this path at all (a name it disallows, a path too long). */
 export class RemoteRefusedError extends Error {
   name = "RemoteRefusedError";
+}
+
+/**
+ * Dropbox has this file but won't hand over its contents: restricted, locked,
+ * or a kind with none to download (a Google Doc). It is about the one file.
+ */
+export class RemoteUnavailableError extends Error {
+  name = "RemoteUnavailableError";
 }
 
 /** The cursor is too old to continue from; list again from the start. */

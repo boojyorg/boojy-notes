@@ -252,6 +252,10 @@ export function describeProblem(problem: SyncProblem): {
       };
     case "refused":
       return { text: `“${problem.path}” has a name Dropbox won't take. Rename it.` };
+    case "unavailable":
+      return {
+        text: `Dropbox won't let this phone download “${problem.path}”, so it may be missing or out of date here. Check it on dropbox.com.`,
+      };
     case "all-deleted":
       // No action here: the choice is two, one of them a removal, and Settings holds both.
       return {

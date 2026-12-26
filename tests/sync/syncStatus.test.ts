@@ -285,6 +285,14 @@ describe("what a problem says", () => {
     expect(action).toBeUndefined();
   });
 
+  it("names a file Dropbox won't hand over, claiming nothing of the rest", () => {
+    const { text, action } = describeProblem({ kind: "unavailable", path: "Work/Plan.md" });
+    expect(text).toBe(
+      "Dropbox won't let this phone download “Work/Plan.md”, so it may be missing or out of date here. Check it on dropbox.com.",
+    );
+    expect(action).toBeUndefined();
+  });
+
   it("offers sign-in for a dead sign-in and another account", () => {
     const emptied = describeProblem({ kind: "all-deleted", count: 36, notes: 36, set: "shown" });
     expect(emptied.text).toContain("36 notes");
