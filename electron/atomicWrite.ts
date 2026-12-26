@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { identityOf } from "./vaultFs.js";
 
 /**
  * With `replacing` (a note's save), the text the caller found at `filePath`,
@@ -60,6 +61,10 @@ function textAt(filePath: string): string | null {
  * and `cp` costs ~2 ms a save. A symlinked note is written through to its
  * target, so the link survives the save (the rename would replace it with a
  * plain file).
+ *
+ * Answers with the identity of the file it made, taken while that is still
+ * open under its temp name: once it is at `filePath`, another app can have
+ * moved or replaced it, and the path would answer nothing, or another file.
  */
 export const tempPathFor = (filePath: string): string =>
   path.join(path.dirname(filePath), `.~${path.basename(filePath)}.tmp`);
@@ -68,7 +73,7 @@ export function writeFileAtomic(
   filePath: string,
   data: string,
   { modeFrom = filePath, replacing }: { modeFrom?: string; replacing?: string | null } = {},
-): void {
+): string {
   const sameTarget = modeFrom === filePath;
   filePath = throughSymlink(filePath);
   if (sameTarget) modeFrom = filePath;
@@ -76,6 +81,7 @@ export function writeFileAtomic(
   const mode = existingMode(modeFrom);
   fs.rmSync(tmpPath, { force: true });
   const fd = openCarrying(modeFrom, tmpPath, mode !== null);
+  let identity: string;
   let written = false;
   try {
     if (mode !== null) fs.fchmodSync(fd, mode);
@@ -88,6 +94,7 @@ export function writeFileAtomic(
       done += n;
     }
     fs.fsyncSync(fd);
+    identity = identityOf(fs.fstatSync(fd, { bigint: true }));
     written = true;
   } finally {
     fs.closeSync(fd);
@@ -116,6 +123,7 @@ export function writeFileAtomic(
   } catch {
     /* directory fsync unsupported on this platform */
   }
+  return identity;
 }
 
 const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);

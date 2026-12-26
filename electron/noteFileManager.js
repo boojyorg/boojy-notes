@@ -136,15 +136,24 @@ function ensureUniqueFilePath(filePath, ownPath = null) {
  * or normalising volume can differ from the name that was asked for. Falls
  * back to the requested basename if the volume can't answer. A symlinked
  * note is named by its link, never by the file the link points to.
+ *
+ * Only another spelling of the name asked for is believed. The system opens
+ * the file to answer, and Windows can name one deleted while it is open
+ * `$Extend\$Deleted\<hex>`, which would become the note's title.
  */
 function realBasename(filePath) {
   try {
     if (fs.lstatSync(filePath).isSymbolicLink()) return path.basename(filePath);
-    return path.basename(fs.realpathSync.native(filePath));
+    const asked = path.basename(filePath);
+    const real = path.basename(fs.realpathSync.native(filePath));
+    return spelling(real) === spelling(asked) ? real : asked;
   } catch {
     return path.basename(filePath);
   }
 }
+
+/** A name with its case and the way its accents are written left out (`ß` is `SS`). */
+const spelling = (name) => name.normalize("NFC").toUpperCase().normalize("NFC");
 
 /**
  * The absolute path `candidate` names if it lies in the vault (the root
@@ -313,9 +322,12 @@ function holds(filePath, known, text) {
   }
 }
 
-/** The app wrote `raw` to the note's file: the window holds it. A file already gone forgets it. */
-function recordWrite(id, filePath, raw) {
-  const key = fileIdentity(filePath);
+/**
+ * The app put `raw` in the note's file: the window holds it. `key` is that
+ * file's identity as known before it took its name, never the path's answer
+ * after: another app can rename or replace it the moment it lands.
+ */
+function recordWrite(id, key, raw) {
   if (key) _identity.set(id, { key, hash: hashOf(raw) });
   else _identity.delete(id);
 }
@@ -965,6 +977,8 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     // write's own echo). The directory it leaves stays, however empty.
     const hadFile = !!existingPath && fs.existsSync(existingPath);
     const renaming = hadFile && existingPath !== finalPath;
+    // Which file the note ends up as: this one renamed, or the one written.
+    let made = renaming ? fileIdentity(existingPath) : null;
     if (renaming) {
       watcher.claimUnlink(existingPath);
       try {
@@ -991,7 +1005,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     // lost its id, its version history, and a phone saw no rename.
     if (!(renaming && holds(finalPath, diskBody, bodyMd))) {
       try {
-        writeFileAtomic(finalPath, bodyMd, { replacing: onDisk });
+        made = writeFileAtomic(finalPath, bodyMd, { replacing: onDisk });
       } catch (error) {
         if (!(error instanceof ChangedWhileWriting) || attempt >= 5) throw error;
         trace("M", "write-note starts over: the file changed meanwhile", finalPath);
@@ -1007,11 +1021,12 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     const realPath = path.join(path.dirname(finalPath), realBasename(finalPath));
     _idIndex[note.id] = path.relative(notesDir, realPath);
     // The atomic write made a new inode; the note's identity is that file now.
-    // The file can be gone already, deleted outside the app the moment it
-    // landed. The write still happened, so it still answers as done: thrown,
-    // the renderer kept the note dirty and its retry wrote the deleted file
-    // back. With no identity, the watcher's unlink is the delete it is.
-    recordWrite(note.id, realPath, bodyMd);
+    // The file can be gone already, moved or deleted outside the app the
+    // moment it landed. The write still happened, so it still answers as done:
+    // thrown, the renderer kept the note dirty and its retry wrote the file
+    // back. The watcher's unlink then finds the file elsewhere (a rename), or
+    // nowhere, and is the delete it is.
+    recordWrite(note.id, made, bodyMd);
     saveIndex(notesDir);
     history.recordWrite(note.id, bodyMd);
     keepSeenSoon();

@@ -26,12 +26,14 @@ export function isDeletableOsCruft(name: string): boolean {
  */
 export function fileIdentity(p: string): string | null {
   try {
-    const st = fs.statSync(p, { bigint: true });
-    return `${st.dev}:${st.ino}`;
+    return identityOf(fs.statSync(p, { bigint: true }));
   } catch {
     return null;
   }
 }
+
+/** The identity in a stat: a path's, or an open file's own. */
+export const identityOf = (st: fs.BigIntStats): string => `${st.dev}:${st.ino}`;
 
 /** Whether two paths name the same directory entry (false if either is missing). */
 export function isSameEntry(a: string, b: string): boolean {

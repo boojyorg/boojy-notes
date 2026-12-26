@@ -42,9 +42,9 @@
 
 ## An outside rename or move is the same note
 
-Identity is the inode, read exact (`fileIdentity`), asked by `relocateNote` for an unclaimed
-unlink or a save finding its file gone. Found elsewhere, the note follows (`file-moved` →
-`adoptNoteData`), pending edits flushed there; a save carrying an old name before the window's
+Identity is the inode, read exact (`fileIdentity`; a save's, from its open temp file), asked by
+`relocateNote` for an unclaimed unlink or a save finding its file gone. Found, the note follows
+(`file-moved` → `adoptNoteData`), edits too; a save with an old name before
 `outside-move-taken` is no rename back. No match is a delete; bytes never decide. `external-rename.spec.ts`.
 
 ## An outside edit is never silently overwritten
@@ -93,8 +93,8 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 - **`write-note` is the only place that knows the final name**
   and answers every write; `useResolvedTitle` adopts it. **Don't add a sanitiser to an input.**
-- A name the app makes is sanitised, link syntax (`# ^ [ ]`) too; a name the disk holds is kept (`Why?.md`).
-  `disk-names.spec.ts`.
+- A name the app makes is sanitised, `# ^ [ ]` too; a disk's is kept (`Why?.md`),
+  respelt at most (`realBasename`). `disk-names.spec.ts`.
 - A note's own file is never its own collision (`ensureUniqueFilePath`). **The name field is the user's while focused**: answers are adopted on blur (`settleTitle`).
   `title-is-filename.spec.ts`.
 - A save keeps the mode, on macOS xattrs and birthtime; a symlink is written

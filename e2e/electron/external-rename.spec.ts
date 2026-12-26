@@ -181,6 +181,40 @@ test("a save that lands before the watcher has seen an outside rename follows th
   }
 });
 
+test("a rename the moment a save has landed is followed: one file, all the typing in it", async () => {
+  // Found with #578's fix in place: it looks for a change up to the instant
+  // the new file is swapped in. One right after left the app not knowing which
+  // file it had written, and the typing went into a second one.
+  const h = await launchApp({ "Alpha.md": "Start.\n" });
+  try {
+    await h.openNote("Alpha");
+    await h.app.evaluate(
+      (_, { from, to }) => {
+        const fs = process.getBuiltinModule("node:fs");
+        const rename = fs.renameSync;
+        fs.renameSync = (a, b) => {
+          rename(a, b);
+          if (String(b) !== from) return;
+          fs.renameSync = rename;
+          rename(from, to);
+        };
+      },
+      { from: h.vault.file("Alpha.md"), to: h.vault.file("Moved.md") },
+    );
+    await typeAtEnd(h.page, " mine");
+    await expect.poll(() => mdFiles(h.vault), { intervals: [10] }).toEqual(["Moved.md"]);
+    await h.page.keyboard.type(" again");
+    await sleep(SETTLE_MS * 2);
+    expect(mdFiles(h.vault)).toEqual(["Moved.md"]);
+    expect(h.vault.read("Moved.md")).toBe("Start. mine again\n");
+    expect(await editorTitle(h.page)).toBe("Moved");
+    expect(await sidebarNoteTitles(h.page)).toEqual(["Moved"]);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("a note renamed outside, then renamed back in the app, takes the name asked for", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha body.\n" });
   try {
