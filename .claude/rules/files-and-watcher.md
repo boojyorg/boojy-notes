@@ -8,21 +8,19 @@
   file; pending edits go back. `outside-delete.spec.ts`.
 - **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
   text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
-- **The phone's bin**: one place through a crash; sync is told of a restore. `recentlyDeleted.test.ts`.
+- **The phone's bin**: one place through a crash; sync is told of a restore; a moment
+  read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
   (`forgetSync`); outside changes found (`checkOutside`). **Kept hashes and text hold only at a
-  stamp older than its listing** (`settled`).
+  stamp older than its listing** (`settled`); kept starts look thoroughly.
   `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
   first. `moveToFolder.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
-  restart; no shared folder. `locations.test.ts`.
-- **Phone sync is optional**: nothing done till accounts match. **A side that lost the
-  synced notes, or most, asks first** (`heldForAnswer`). **Only a refusal known to be about one
-  file holds it back (`heldBack`)**; any other may be
-  about all, and stops the pass. **Sync's
-  words claim only what a pass proved**; raw errors are for the log.
-  `engine.test.ts`.
+  restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
+- **Optional phone sync** requires a binding and matching accounts. Ask before bulk deletes
+  (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
+  progress. `engine.test.ts`, `syncStatus.test.ts`.
 - Desktop confirms several files; one goes, with Undo.
 
 ## The watcher drops only events traced to the app's own operation
@@ -30,7 +28,7 @@
 **One watch for the vault** (`treeWatcher.ts`), no file open per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` claims the bytes it wrote**: a later event over those bytes is the echo; other bytes or no file end the claim.
+- **`write-note` echoes match bytes, however late**. Changed or missing files end the claim.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
   Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
@@ -40,7 +38,7 @@
 - **An offloaded note is never read unasked**: greyed by
   name, downloaded on open; a save fetches its text first. `offloaded-notes.spec.ts`.
 - **A file that can't be edited as text is listed, never hidden or written** (`unreadable`):
-  greyed, a view in its place. `unreadable-notes.spec.ts`.
+  greyed, a view in its place; a rename moves the file. `unreadable-notes.spec.ts`.
 
 ## An outside rename or move is the same note
 
@@ -62,7 +60,7 @@ unlink or a save finding its file gone. Found elsewhere, the note follows (`file
   over any other, looked at again before its rename, into `takeOutsideVersion`.
   `seen-before-taken.spec.ts`.
 - **Once conflicted, the local one never goes over the outside path**: each flush
-  retries the copy (`copyInFlight`). `external-edit.spec.ts`.
+  retries the copy (`copyInFlight`). No merging. `external-edit.spec.ts`.
 
 ## A dirty mark is cleared only by a write of the version the note holds now
 
@@ -119,5 +117,5 @@ never the host** (Chromium refuses spaces). `attachment-names.spec.ts`.
 - **What makes one**: a session's end, the text before a first edit, a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
 - **Save points stay for good; Autosaves over a month thin to a day's last.**
-- **The list is the ··· menu in place** (`VersionHistoryList`), a chosen version read-only. A restore is one commit ⌘Z undoes. `version-history.spec.ts`.
+- **The list is the ··· menu in place** (`VersionHistoryList`), a chosen version read-only. A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
 - **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.
