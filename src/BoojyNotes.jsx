@@ -929,7 +929,7 @@ export default function BoojyNotes() {
   // defined below with the selection they clear), read through a ref at drop
   // time; the hook's handlers are made once.
   const moveRef = useRef(null);
-  const { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag } = useSidebarDrag({
+  const { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag, rowTouch } = useSidebarDrag({
     noteDataRef,
     moveNotes: (ids, folder, opts) => moveRef.current?.moveNotesTo(ids, folder, opts),
     placePin: (id, before) => moveRef.current?.placePin(id, before),
@@ -991,7 +991,7 @@ export default function BoojyNotes() {
   // separate list, never a timestamp on the note (the sort's rule).
   const recentKey = notesDir || "web";
   // This location's pinned notes, and the one toggle for the menus, ⇧⌘P and
-  // File → Pin or Unpin (hooks/usePinned.ts). Not on the phone.
+  // File → Pin or Unpin (hooks/usePinned.ts).
   const { pinned, togglePin: toggleNotePin, placePin } = usePinned(notesDir || "web");
   useEffect(() => {
     if (activeNote) recordRecent(recentKey, activeNote);
@@ -1827,6 +1827,7 @@ export default function BoojyNotes() {
             createFolder={createFolder}
             createNote={createNote}
             handleSidebarPointerDown={handleSidebarPointerDown}
+            rowTouch={rowTouch}
             selectedNotes={selectedNotes}
             handleNoteClick={handleNoteClick}
             clearSelection={clearSelection}

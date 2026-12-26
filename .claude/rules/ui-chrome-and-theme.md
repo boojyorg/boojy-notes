@@ -132,7 +132,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; at most
   three glyphs), the tree; one `data-drop-zone`.
 - **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. `pinned*.spec.ts`.
-- **The row shows the storage location's name** (its folder's, or a label; code: vault). It
+- **The row shows the storage location's name** (its folder's, or a label). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, its own short menu; never renamed or dragged. The attachment store is the root's last row.
@@ -156,7 +156,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
-- **The divider is 1px; hovered or held, 2px centred**, the layout unmoved; mid-drag nothing
+- **The divider is 1px; hovered or held, 2px centred**; mid-drag nothing
   else takes the pointer. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
   popup too): a folder, or the location row (the popup's head row; empty space under the
@@ -192,10 +192,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
   (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
-  a held slide following (`keyBar.ts`). A block hold is felt once. **The top clears `STATUS_BAR_H`**.
+  a held slide following (`keyBar.ts`). A hold is felt once. **The top clears `STATUS_BAR_H`**.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
   (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
-  **Cards: the six notes edited last, one swiped row resting on a card** (`RecentCards.tsx`), any sort; Pinned under, not ordered here. **Settings: locations, ticked at the press** (`PhoneSettings`).
+  **Cards: the six notes edited last, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **Settings: locations, ticked at the press** (`PhoneSettings`).
   **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
   most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.

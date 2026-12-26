@@ -108,12 +108,10 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 
 None open.
 
-## Beta priorities for v0.25–v0.27
+## Beta priorities for v0.26–v0.27
 
 **v0.26 — Test Mum's setup with disposable notes**
 
-- [ ] On Android, drag to reorder pins and move notes and folders. Moving a pinned note
-  keeps it pinned. Ordinary rows keep their automatic sort order.
 - [ ] Investigate whether typing on Windows can overwrite a Dropbox edit to the open note
   when another note is deleted at the same time. Reproduce with a regression test and
   verify both edits survive. Explain or fix intermittent Windows failures around outside

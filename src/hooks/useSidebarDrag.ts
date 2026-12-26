@@ -22,6 +22,7 @@ import {
   updatePinReorder,
 } from "./pinDrop";
 import { setPinnedCollapsed } from "./usePinned";
+import type { RowTouch } from "../phone/useRowHold";
 import { isPhone } from "../utils/platform";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
@@ -36,6 +37,15 @@ const HOLD_MS = 400;
  *  the row being aimed at is never under it. */
 const LABEL_DX = 14;
 const LABEL_DY = 12;
+/** A finger covers what is under it: what it carries rides centred this far
+ *  above it, clear of the row being aimed at, wherever the row was held. */
+const FINGER_GAP = 28;
+/** The widest a carried row is drawn, on a screen with the room. */
+const LIFTED_MAX_W = 280;
+/** How near the screen's edge a carried row comes. */
+const SCREEN_EDGE = 8;
+/** On <body> while a finger carries something out of a folder: Home shows its way to the root. */
+const FROM_FOLDER = "data-drag-from-folder";
 /** How long the pointer rests on a closed folder before it opens: long enough
  *  that folders passed over on the way stay shut. */
 const SPRING_OPEN_MS = 550;
@@ -59,6 +69,13 @@ type DragState = {
   /** The rows dimmed while their note or folder is in the air. */
   origins: HTMLElement[];
   label: HTMLElement | null;
+  /** A finger carries it (the phone's hold), and has not moved yet. */
+  finger: boolean;
+  still: boolean;
+  /** How far in from its row's left edge a carried row stands. */
+  inset: number;
+  /** The list's scroll when the row was lifted. */
+  scrollStart: number;
   dropTarget: DropTarget | null;
   /** Where a release would pin the note, and whether the drag opened Pinned. */
   pinDrop: PinDrop | null;
@@ -152,6 +169,10 @@ export function useSidebarDrag({
     originEl: null,
     origins: [],
     label: null,
+    finger: false,
+    still: false,
+    inset: 0,
+    scrollStart: 0,
     dropTarget: null,
     pinDrop: null,
     pinTimer: null,
@@ -177,6 +198,29 @@ export function useSidebarDrag({
     label.style.transform = `translate(${x / zoom}px, ${y / zoom}px)`;
   };
 
+  /** The label where the pointer has it: under a mouse, over a finger. */
+  const followPointer = (label: HTMLElement) => {
+    const sd = sidebarDrag.current;
+    if (!sd.finger) {
+      placeLabel(label, sd.x + LABEL_DX, sd.y + LABEL_DY);
+      return;
+    }
+    const { x, y } = overFinger(label);
+    placeLabel(label, x, y);
+  };
+
+  /** A carried row's corner: centred above the finger, whole on the screen. */
+  const overFinger = (label: HTMLElement) => {
+    const sd = sidebarDrag.current;
+    const zoom = cssZoom(document.body);
+    const width = label.offsetWidth * zoom;
+    const right = window.innerWidth - width - SCREEN_EDGE;
+    return {
+      x: Math.max(SCREEN_EDGE, Math.min(sd.x - width / 2, right)),
+      y: Math.max(SCREEN_EDGE, sd.y - FINGER_GAP - label.offsetHeight * zoom),
+    };
+  };
+
   const activateSidebarDrag = (type: "note" | "folder" | "pin", id: string, el: HTMLElement) => {
     const sd = sidebarDrag.current;
     const scrollEl = sd.scrollEl;
@@ -185,6 +229,7 @@ export function useSidebarDrag({
     sd.type = type;
     sd.id = id;
     sd.originEl = el;
+    sd.scrollStart = scrollEl.scrollTop;
 
     // Prevent browser scroll during touch drag
     const treeEl = el.closest<HTMLElement>("[role='tree']");
@@ -213,14 +258,19 @@ export function useSidebarDrag({
 
     // The label: the name alone (a note row carries no glyph at rest, so
     // neither does what is lifted off it), with a count when several travel.
+    // Under a finger it is the row itself, so a folder brings its glyph.
     const name =
-      (type === "note" && noteDataRef.current?.[id]?.title) || el.textContent?.trim() || "Untitled";
+      ((type === "note" || sd.finger) && noteDataRef.current?.[id]?.title) ||
+      el.textContent?.trim() ||
+      "Untitled";
     const label = document.createElement("div");
     label.className = "sidebar-drag-label";
     // On <body> the face would be the browser's default; take the row's.
     label.style.fontFamily = getComputedStyle(el).fontFamily;
     const text = document.createElement("span");
     text.textContent = name;
+    const glyph = sd.finger && type === "folder" ? el.querySelector("svg") : null;
+    if (glyph) label.appendChild(glyph.cloneNode(true));
     label.appendChild(text);
     if (sd.draggedIds.length > 1) {
       const count = document.createElement("div");
@@ -228,8 +278,23 @@ export function useSidebarDrag({
       count.textContent = String(sd.draggedIds.length);
       label.appendChild(count);
     }
-    placeLabel(label, sd.x + LABEL_DX, sd.y + LABEL_DY);
     document.body.appendChild(label);
+    if (sd.finger) {
+      label.classList.add("is-lifted");
+      const zoom = cssZoom(document.body);
+      label.style.maxWidth = `min(${LIFTED_MAX_W}px, ${(window.innerWidth - 2 * SCREEN_EDGE) / zoom}px)`;
+      // It rises from its row, its words over the row's own. The rise is CSS
+      // (`translate`) on top of the place the finger gives it (`transform`),
+      // so the finger never waits for it.
+      const row = el.getBoundingClientRect();
+      const pad = Number.parseFloat(getComputedStyle(label).paddingLeft) || 0;
+      const words = (el.firstElementChild ?? el).getBoundingClientRect().left;
+      sd.inset = words - row.left - pad * zoom;
+      const to = overFinger(label);
+      label.style.setProperty("--lift-x", `${(row.left + sd.inset - to.x) / zoom}px`);
+      label.style.setProperty("--lift-y", `${(row.top - to.y) / zoom}px`);
+    }
+    followPointer(label);
     sd.label = label;
 
     document.body.classList.add("block-dragging", "row-dragging");
@@ -259,14 +324,26 @@ export function useSidebarDrag({
       if (!sd.active) return;
       const dt = Math.min(now - last, 50) / 1000;
       last = now;
+      // Held and not yet carried: near an edge, the list must not run off
+      // under a finger that may only want the row's menu.
+      if (sd.still) {
+        sd.frame = requestAnimationFrame(tick);
+        return;
+      }
       const rect = scrollEl.getBoundingClientRect();
       // The sidebar's location row sticks to its scroller's top: the rows
-      // begin under it.
-      const head = scrollEl.querySelector("[data-drop-root]");
+      // begin under it. The phone's scrolls away, and the bar that stands in
+      // for it is over the list, when it shows.
+      const head = sd.finger
+        ? scrollEl.parentElement?.querySelector('[data-drop-root="bar"]')
+        : scrollEl.querySelector("[data-drop-root]");
       const top = head ? Math.max(rect.top, head.getBoundingClientRect().bottom) : rect.top;
+      // A finger that overshoots the top goes on scrolling, unless the bar is
+      // there to be aimed at.
+      const y = sd.finger && top === rect.top ? Math.max(sd.y, top) : sd.y;
       const speed =
-        !sd.reordering && sd.x >= rect.left && sd.x <= rect.right
-          ? edgeScrollSpeed(sd.y, top, rect.bottom)
+        (!sd.reordering || sd.finger) && sd.x >= rect.left && sd.x <= rect.right
+          ? edgeScrollSpeed(y, top, rect.bottom)
           : 0;
       // Whole pixels only, the rest carried: a slow scroll must not stall on
       // a fraction that rounds to nothing every frame.
@@ -285,6 +362,9 @@ export function useSidebarDrag({
   /** Whether the pointer, over `at`, is in the list's empty space under its last row. */
   const underRows = (at: Element | null) => {
     const sd = sidebarDrag.current;
+    // On the phone a pin has no such place: the name it would light may have
+    // scrolled away (and the bar is not for pins), and nothing moves unshown.
+    if (sd.finger && sd.type === "pin") return false;
     if (!at || !sd.scrollEl?.contains(at) || at.closest(ROWS)) return false;
     const rows = sd.scrollEl.querySelectorAll(ROWS);
     const last = rows[rows.length - 1];
@@ -370,7 +450,10 @@ export function useSidebarDrag({
     if (!sd.active) return;
     // A pin among the pins lights nothing, its own row showing the
     // place; carried out of Pinned it is its note, and a folder takes it.
-    sd.reordering = sd.type === "pin" && updatePinReorder(sd.x, sd.y);
+    const scrolled = sd.scrollEl
+      ? (sd.scrollEl.scrollTop - sd.scrollStart) * cssZoom(sd.scrollEl)
+      : 0;
+    sd.reordering = sd.type === "pin" && updatePinReorder(sd.x, sd.y, scrolled);
     if (sd.type !== "pin") updatePinDrop();
     const target = sd.reordering || sd.pinDrop ? null : targetAtPointer();
     if (target?.el === sd.dropTarget?.el) return;
@@ -417,8 +500,9 @@ export function useSidebarDrag({
     updateDropTarget();
     const target = sd.dropTarget;
     // The pointerup that ends a drag is followed by a click on whatever is
-    // under the pointer — very often the row we lifted from. Swallow it.
-    suppressNextClick();
+    // under the pointer — very often the row we lifted from. Swallow it. (A finger's
+    // touchend is refused instead, so no click follows.)
+    if (!sd.finger) suppressNextClick();
 
     const pin = sd.pinDrop;
     // A pin released in a new place is reordered there, the rows redrawn in
@@ -486,6 +570,7 @@ export function useSidebarDrag({
     const label = sd.label;
     const origin = sd.originEl;
     const origins = sd.origins;
+    const inset = sd.inset;
     sd.label = null;
     sd.origins = [];
     closeSprung(null);
@@ -505,7 +590,7 @@ export function useSidebarDrag({
     }
     const rect = origin.getBoundingClientRect();
     label.classList.add("is-home");
-    placeLabel(label, rect.left, rect.top);
+    placeLabel(label, rect.left + inset, rect.top);
     setTimeout(land, currentSettleMs());
   };
 
@@ -523,6 +608,10 @@ export function useSidebarDrag({
     sd.pinDrop = null;
     sd.pinSprung = false;
     sd.reordering = false;
+    sd.finger = false;
+    sd.still = false;
+    sd.inset = 0;
+    document.body.removeAttribute(FROM_FOLDER);
     showPinLine(null);
     endPinReorder(false);
     for (const row of sd.origins) row.removeAttribute("data-drag-origin");
@@ -551,16 +640,67 @@ export function useSidebarDrag({
     if (sd.holdTimer) clearTimeout(sd.holdTimer);
     sd.holdTimer = null;
     if (sd.active) {
-      suppressNextClick();
+      if (!sd.finger) suppressNextClick();
       sendHome();
       return;
     }
     cleanupSidebarDrag();
   };
 
+  /** What a row is to a drag, and where: the scroller is the row's own, or the sidebar's. */
+  const takeRow = (rowEl: HTMLElement, x: number, y: number) => {
+    const { noteId, pinnedId, folderPath } = rowEl.dataset;
+    const sd = sidebarDrag.current;
+    sd.scrollEl = rowEl.closest<HTMLElement>("[data-drag-scroller]") || sidebarScrollRef.current;
+    sd.startX = sd.x = x;
+    sd.startY = sd.y = y;
+    const type: "note" | "pin" | "folder" = noteId ? "note" : pinnedId ? "pin" : "folder";
+    return { type, id: noteId || pinnedId || folderPath || "" };
+  };
+
+  const follow = (x: number, y: number) => {
+    const sd = sidebarDrag.current;
+    sd.x = x;
+    sd.y = y;
+    if (sd.label) followPointer(sd.label);
+    updateDropTarget();
+  };
+
+  /** The same drag, driven by the phone's hold on a row (phone/useRowHold.ts). */
+  const rowTouch: RowTouch = {
+    lift: (row, x, y) => {
+      const sd = sidebarDrag.current;
+      const { type, id } = takeRow(row, x, y);
+      sd.finger = true;
+      sd.still = true;
+      activateSidebarDrag(type, id, row);
+    },
+    move: (x, y) => {
+      const sd = sidebarDrag.current;
+      // Escape (the phone's Back) may have ended it under the finger.
+      if (!sd.active) return;
+      if (sd.still) {
+        sd.still = false;
+        const notes = noteDataRef.current ?? {};
+        const nested =
+          sd.type === "folder"
+            ? parentFolder(sd.id ?? "") !== null
+            : sd.type === "note" && sd.draggedIds.some((id) => !!notes[id]?.folder);
+        if (nested) document.body.setAttribute(FROM_FOLDER, "");
+      }
+      follow(x, y);
+    },
+    drop: () => finalizeSidebarDrag(),
+    cancel: () => cancelSidebarDrag(),
+    putDown: () => {
+      if (!sidebarDrag.current.active) return false;
+      cleanupSidebarDrag();
+      return true;
+    },
+  };
+
   const handleSidebarPointerDown = (e: RowPress) => {
-    // On the phone a finger dragging the list scrolls it; a note moves by its
-    // long-press menu's Move to….
+    // The phone's finger scrolls, taps or holds: `rowTouch`.
     if (isPhone) return;
     if (e.button !== 0) return;
     const pressed = e.target as HTMLElement;
@@ -576,16 +716,8 @@ export function useSidebarDrag({
     // Prevent browser scroll takeover on touch devices
     if (e.pointerType === "touch") e.preventDefault?.();
 
-    const noteId = rowEl.dataset.noteId;
-    const pinId = rowEl.dataset.pinnedId;
-    const type = noteId ? "note" : pinId ? "pin" : "folder";
-    const id = noteId || pinId || rowEl.dataset.folderPath || "";
-
     const sd = sidebarDrag.current;
-    // The scroller the drag lives in: the row's own, or the sidebar's.
-    sd.scrollEl = rowEl.closest<HTMLElement>("[data-drag-scroller]") || sidebarScrollRef.current;
-    sd.startX = sd.x = e.clientX;
-    sd.startY = sd.y = e.clientY;
+    const { type, id } = takeRow(rowEl, e.clientX, e.clientY);
 
     const touch = e.pointerType === "touch";
     if (touch) {
@@ -596,13 +728,6 @@ export function useSidebarDrag({
     }
     let pending = !touch;
 
-    const follow = (ev: PointerEvent) => {
-      sd.x = ev.clientX;
-      sd.y = ev.clientY;
-      if (sd.label) placeLabel(sd.label, sd.x + LABEL_DX, sd.y + LABEL_DY);
-      updateDropTarget();
-    };
-
     const onMove = (ev: PointerEvent) => {
       const travelled = Math.hypot(ev.clientX - sd.startX, ev.clientY - sd.startY);
       if (pending) {
@@ -610,7 +735,7 @@ export function useSidebarDrag({
         if (travelled <= DRAG_THRESHOLD) return;
         pending = false;
         activateSidebarDrag(type, id, rowEl);
-        follow(ev);
+        follow(ev.clientX, ev.clientY);
         return;
       }
       if (sd.holdTimer && !sd.active) {
@@ -623,7 +748,7 @@ export function useSidebarDrag({
         }
         return;
       }
-      if (sd.active) follow(ev);
+      if (sd.active) follow(ev.clientX, ev.clientY);
     };
     const onUp = () => {
       if (sd.holdTimer) clearTimeout(sd.holdTimer);
@@ -641,5 +766,5 @@ export function useSidebarDrag({
   // Deps deliberately not exhaustive: cleanupSidebarDrag is stable (no deps), safe to omit
   useEffect(() => () => cleanupSidebarDrag(), []);
 
-  return { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag };
+  return { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag, rowTouch };
 }
