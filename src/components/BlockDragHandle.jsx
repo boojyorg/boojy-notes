@@ -233,15 +233,17 @@ export default function BlockDragHandle({
       return null;
     };
 
+    let pointerY = 0;
     const onMove = (e) => {
       pointerIn.current = true;
+      // Before the frame check: a move while one waits is where the pointer now is.
+      pointerY = e.clientY;
       if (document.body.classList.contains("block-dragging")) return;
       if (hoveringHandle.current) return;
       if (rafRef.current) return;
-      const { clientY } = e;
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = null;
-        const next = locate(clientY) ?? pinnedPos();
+        const next = locate(pointerY) ?? pinnedPos();
         setPos((prev) =>
           prev && next && prev.blockId === next.blockId && prev.top === next.top ? prev : next,
         );

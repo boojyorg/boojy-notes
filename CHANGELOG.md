@@ -8,6 +8,7 @@
 - **A note renamed in another app just as it was saved stays one note** — If a sync app, or you in Finder or File Explorer, renamed a note's file in the instant after Boojy Notes saved it, the app lost track of the file and what you typed next went into a second note. It now follows the file to its new name.
 - **Windows: a note no longer takes a string of letters and digits as its name** — If a note's file was deleted or replaced in the instant after a save, the note could stay in the sidebar with a name like "00480000000FFA407F2C5BAD". It now leaves the list, or shows the other version, as it should.
 - **Notes deleted while Boojy Notes was closed can be brought back** — A note deleted on your phone, or in another app, while Boojy Notes was closed on the computer used to be gone from the list at the next start, with nothing said. It now appears in Recently Deleted about ten seconds after you open the app, and Restore puts it back with the text it last had here, even if you never edited it on this computer. A note that was only renamed or moved is not listed, and nothing is listed when the whole folder is missing or empty. For this the app keeps a copy of each note's latest text in its own data on your computer, from the first time it opens with this version.
+- **The drag grip stands beside the line you point at** — On a busy or slow computer, the grip could show beside the line your pointer had just left, until you moved again.
 
 ### Android (in testing)
 
