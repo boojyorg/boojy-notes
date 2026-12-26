@@ -246,3 +246,25 @@ test("an embed holding a callout keeps its grip at the embed's start", async () 
     await g.close();
   }
 });
+
+// The first move of a frame was the one it drew: on a slow machine the pointer
+// came to rest on Two while the grip stood beside One, until it moved again.
+test("the grip stands where the pointer came to rest, however late the frame", async () => {
+  const g = await launchApp({ "List.md": "- One\n- Two\n- Three\n" });
+  try {
+    await g.openNote("List");
+    const blocks = g.page.locator("[data-editor] > [data-block-id]");
+    const one = (await blocks.nth(0).boundingBox())!;
+    const two = (await blocks.nth(1).boundingBox())!;
+    const id = await blocks.nth(1).getAttribute("data-block-id");
+    await g.page.evaluate(() => {
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => window.setTimeout(() => frame(cb), 400);
+    });
+    await g.page.mouse.move(one.x + 40, one.y + 12);
+    await g.page.mouse.move(two.x + 40, two.y + 12);
+    await expect(grip(g.page)).toHaveAttribute("data-target-block", id!);
+  } finally {
+    await g.close();
+  }
+});
