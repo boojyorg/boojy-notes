@@ -7,7 +7,7 @@ import {
   SAVE_EVERY,
   syncPass,
 } from "../../src/sync/engine";
-import { RemoteNotFoundError } from "../../src/sync/types";
+import { RemoteFolderMissingError, RemoteNotFoundError } from "../../src/sync/types";
 import { parsePins, serializePins } from "../../src/utils/pinned";
 import { Crash, FakeDropbox, FakeLocal } from "./fakes";
 
@@ -526,9 +526,21 @@ describe("interruptions: the app killed at each point", () => {
     const env = await started({ "A.md": "a", "B.md": "b" });
     env.dropbox.rootExists = false;
     env.dropbox.expireCursors();
-    await expect(env.sync()).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(env.sync()).rejects.toBeInstanceOf(RemoteFolderMissingError);
     expect(env.dropbox.rootExists).toBe(false);
     expect(env.phone.paths()).toEqual(["A.md", "B.md"]);
+  });
+
+  it("says the same when Dropbox's change feed is what can't find the folder", async () => {
+    const env = await started({ "A.md": "a" });
+    env.dropbox.before("listContinue", () => {
+      throw new RemoteNotFoundError("path/not_found/..");
+    });
+    await expect(env.sync()).rejects.toBeInstanceOf(RemoteFolderMissingError);
+    expect(env.phone.paths()).toEqual(["A.md"]);
+    // Back in Dropbox, it syncs on as before.
+    await env.settle();
+    expectBoth(env, { "A.md": "a" });
   });
 
   describe("when Dropbox has none of the synced files any more", () => {

@@ -70,6 +70,11 @@ export class RemoteNotFoundError extends Error {
   name = "RemoteNotFoundError";
 }
 
+/** The folder the notes have synced with is not in Dropbox any more: renamed, moved or deleted. */
+export class RemoteFolderMissingError extends RemoteNotFoundError {
+  name = "RemoteFolderMissingError";
+}
+
 /** Dropbox won't take a file this big in one upload (150 MB). */
 export class RemoteTooLargeError extends Error {
   name = "RemoteTooLargeError";

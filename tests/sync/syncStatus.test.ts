@@ -9,6 +9,7 @@ import {
   problemsKey,
   SyncProblemError,
 } from "../../src/sync/syncStatus";
+import { RemoteFolderMissingError, RemoteNotFoundError } from "../../src/sync/types";
 
 const done = (over: Partial<PassResult> = {}): PassResult => ({
   again: false,
@@ -167,6 +168,22 @@ describe("sync's state", () => {
     expect(sync.status().state).toBe("synced");
   });
 
+  it("never counts a pass that held a file back as the last sync", () => {
+    let at = 1000;
+    const sync = createSyncStatus({ now: () => at });
+    sync.connected("Personal");
+    sync.finished(done());
+    at = 2000;
+    sync.finished(done({ attention: [{ kind: "unavailable", path: "B.md" }] }));
+    // The file is no longer held, but work is left when the network goes.
+    sync.finished(done({ again: true }));
+    sync.failed(offline());
+    expect(sync.status()).toMatchObject({ state: "offline", lastSynced: 1000 });
+    at = 3000;
+    sync.finished(done());
+    expect(sync.status()).toMatchObject({ state: "synced", lastSynced: 3000 });
+  });
+
   it("keeps a stopping problem until a pass settles", () => {
     const sync = settled();
     sync.started();
@@ -204,6 +221,19 @@ describe("sync's state", () => {
     sync.started();
     sync.failed(new Error("odd"));
     expect(sync.status().problems).toEqual([{ kind: "failing", message: "odd" }]);
+  });
+
+  it("says at once that the folder is missing, and which, until a pass settles", () => {
+    const sync = settled();
+    sync.started();
+    sync.failed(new RemoteFolderMissingError("path/not_found/.."));
+    expect(sync.status()).toMatchObject({
+      state: "problem",
+      problems: [{ kind: "folder-missing", folder: "Personal" }],
+    });
+    sync.started();
+    sync.finished(done());
+    expect(sync.status()).toMatchObject({ state: "synced", problems: [] });
   });
 
   it("starts the count again after a pass gets through", () => {
@@ -258,6 +288,12 @@ describe("what a failure means", () => {
     expect(failureMeaning(new TypeError("x is undefined"))).toEqual({ other: "x is undefined" });
   });
 
+  it("takes no other missing thing for the folder", () => {
+    expect(failureMeaning(new RemoteNotFoundError("from_lookup/not_found/"))).toEqual({
+      other: "from_lookup/not_found/",
+    });
+  });
+
   it("reads a full phone", () => {
     expect(failureMeaning(new Error("ENOSPC: no space left on device"))).toEqual({
       problem: { kind: "phone-full" },
@@ -291,6 +327,27 @@ describe("what a problem says", () => {
       "Dropbox won't let this phone download “Work/Plan.md”, so it may be missing or out of date here. Check it on dropbox.com.",
     );
     expect(action).toBeUndefined();
+  });
+
+  it("names the missing folder and how to mend it, which no retry can", () => {
+    const { text, action } = describeProblem({ kind: "folder-missing", folder: "Personal" });
+    expect(text).toBe(
+      "Dropbox can't find “Personal”, the folder these notes sync with. It may have been renamed, moved or deleted. Put it back or give it its old name on dropbox.com, then try again.",
+    );
+    expect(action).toBeUndefined();
+    // The app's own folder, bound as "".
+    expect(describeProblem({ kind: "folder-missing", folder: "" }).text).toContain("“Boojy Notes”");
+  });
+
+  it("keeps an unknown failure's own words out, and promises nothing", () => {
+    const { text, action } = describeProblem({
+      kind: "failing",
+      message: "Dropbox 409: path/x/..",
+    });
+    expect(text).toBe(
+      "Sync keeps failing, so changes may not be reaching your other devices. Try again, or close and reopen Boojy Notes.",
+    );
+    expect(action).toBe("retry");
   });
 
   it("offers sign-in for a dead sign-in and another account", () => {

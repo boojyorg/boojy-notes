@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SyncStatus } from "../../src/sync/syncStatus";
+import { DropboxHttpError } from "../../src/sync/dropboxClient";
+import { SyncProblemError, type SyncStatus } from "../../src/sync/syncStatus";
 
 let api: Record<string, unknown> = {};
 vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
@@ -117,6 +118,21 @@ describe("sync's state on Home", () => {
     expect(showToast.mock.calls[1]).toEqual(["Synced again", "done", { key: "sync" }]);
   });
 
+  // A pass may clear a file and still ask for another: nothing is known to be synced yet.
+  it("says synced again only once it is", () => {
+    const { sync, set } = fakeSync(status("synced"));
+    api = { sync };
+    const showToast = vi.fn();
+    renderHook(() => useSyncStatus({ showToast }));
+    set(status("problem", [{ kind: "refused", path: "a?.md" }]));
+    set(status("syncing"));
+    set(status("offline"));
+    expect(showToast).toHaveBeenCalledTimes(1);
+    set(status("synced"));
+    expect(showToast).toHaveBeenLastCalledWith("Synced again", "done", { key: "sync" });
+    expect(showToast).toHaveBeenCalledTimes(2);
+  });
+
   it("names a held-back file and offers no button that can't help", () => {
     const { sync, set } = fakeSync(status("synced"));
     api = { sync };
@@ -176,13 +192,60 @@ describe("connecting and disconnecting from Home", () => {
     );
     await act(() => result.current?.connect());
     expect(showToast).not.toHaveBeenCalled();
-    sync.connect.mockRejectedValueOnce(new Error("Dropbox is down"));
+    sync.connect.mockRejectedValueOnce(new DropboxHttpError(400, '{"error":"x"}', null));
     await act(() => result.current?.connect());
     expect(showToast).toHaveBeenCalledWith(
-      "Couldn't connect to Dropbox: Dropbox is down",
+      "Couldn't connect to Dropbox. Please try again.",
       "warning",
       { key: "sync" },
     );
+  });
+
+  // The button that asks for a new sign-in takes its warning away: without a word, it looks mended.
+  it.each([
+    ["no network", new TypeError("Failed to fetch"), /can't be reached.*internet connection/],
+    [
+      "a code Dropbox won't take",
+      new DropboxHttpError(400, '{"error":"invalid_grant"}', null),
+      /^Couldn't sign in to Dropbox\. Please try again\.$/,
+    ],
+    ["a full phone", new Error("ENOSPC: no space left"), /out of storage/],
+    [
+      "another account",
+      new SyncProblemError({ kind: "other-account" }),
+      /different Dropbox account/,
+    ],
+  ])("says so when signing in again fails: %s", async (_, error, words) => {
+    const { sync } = fakeSync(status("problem", [{ kind: "signed-out" }]));
+    api = { sync };
+    const showToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast }));
+    showToast.mockClear();
+    for (let tries = 1; tries <= 2; tries++) {
+      sync.signInAgain.mockRejectedValueOnce(error);
+      await act(() => result.current?.signInAgain());
+      expect(showToast).toHaveBeenCalledTimes(tries);
+    }
+    const [text, kind, options] = showToast.mock.calls[1];
+    expect(text).toMatch(words);
+    expect(text).not.toMatch(/invalid_grant|fetch|ENOSPC|safe/);
+    expect(kind).toBe("warning");
+    expect(options).toMatchObject({ key: "sync", action: { label: "Sign in again" } });
+    options.action.run();
+    expect(sync.signInAgain).toHaveBeenCalledTimes(3);
+  });
+
+  it("says nothing when signing in again is cancelled", async () => {
+    const { sync } = fakeSync(status("problem", [{ kind: "signed-out" }]));
+    api = { sync };
+    const showToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast }));
+    showToast.mockClear();
+    sync.signInAgain.mockRejectedValueOnce(
+      Object.assign(new Error("the page was closed"), { name: "SignInCancelled" }),
+    );
+    await act(() => result.current?.signInAgain());
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("says the notes stay on the phone after a disconnect", async () => {
