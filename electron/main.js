@@ -4,7 +4,7 @@ import { app, BrowserWindow, protocol, net, nativeTheme, ipcMain, shell } from "
 import path from "node:path";
 import { WINDOW_MIN_W, WINDOW_STRIP_H } from "../src/constants/layout.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { registerNoteFileIPC, vaultAttachment } from "./noteFileManager.js";
+import { keepSeen, registerNoteFileIPC, vaultAttachment } from "./noteFileManager.js";
 import { endAllSessions, onDeletedChanged, registerHistoryIPC } from "./history.js";
 import { registerOSTrashIPC } from "./osTrash.js";
 import { registerFolderIPC } from "./folders.js";
@@ -396,4 +396,7 @@ app.on("before-quit", () => {
   closeWatcher();
 });
 
-app.on("will-quit", () => endAllSessions());
+app.on("will-quit", () => {
+  endAllSessions();
+  keepSeen();
+});

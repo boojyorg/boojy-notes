@@ -3,10 +3,11 @@
 ## Delete follows the platform
 
 - Notes go to the OS Trash; **Recently Deleted is the recovery surface**: text
-  and history kept 30 days, read-only; restored in place (folder remade, `-2` on a clash, same id). `recently-deleted.spec.ts`. A folder's directory goes
-  once only OS cruft is left.
+  and history kept 30 days, read-only; restored in place (`-2` on a clash, same id). `recently-deleted.spec.ts`. A folder goes with its last real file.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
+- **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
+  text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
@@ -27,7 +28,7 @@
 **One watch for the vault** (`treeWatcher.ts`), no file open per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` claims the bytes it wrote**: a later event whose file holds those bytes is the echo, however late; the claim ends at other bytes or no file.
+- **`write-note` claims the bytes it wrote**: a later event over those bytes is the echo, however late; other bytes or no file end the claim.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
   Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
@@ -68,7 +69,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 ## Folders are directories
 
-- Every subdirectory shows, even empty, but dot-directories and `attachments`.
+- Every directory shows, even empty, but dot ones and `attachments`.
 - **The main process alone names folders** (`folders.ts`): sanitises and de-duplicates
   a new last segment, keeps a moved folder's disk name, never escapes the vault
   (`resolveVaultDir`), answers with the final path.
@@ -76,7 +77,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - **A missing chosen vault is never recreated**; writes refuse.
 - **Storage locations** (`vaults.ts`): `open-vault` takes only a listed, present path.
   Remove never touches the folder; **Rename is a label (`vaultLabels`), never the folder's
-  name**: other apps may point at it.
+  name**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
@@ -106,16 +107,15 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest path, ties A–Z. Every action takes the path the block found; a paste, a name no file has.
+the note's folder, then by name, shortest path, ties A–Z. Actions take the path the block found; a paste, a name no file has.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
 never the host** (Chromium refuses spaces). `attachment-names.spec.ts`.
 
 ## Version history keeps what the file held
 
-- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's state; kept outside the vault.
-- **What makes one**: a session's end, a note's text before its first edit, and before a large
-  delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; nothing unchanged twice.
-- **Save points are kept for good; Autosaves over a month thin to a day's last.**
-- **The list is the ··· menu in place** (`VersionHistoryList`); a chosen version is read-only. A restore keeps the note's text first (`Before restore`) and is one commit, so ⌘Z undoes it. `version-history.spec.ts`.
-- **A note renamed while the app was closed keeps its id** if it holds the text its history
-  last kept. `version-store.spec.ts`, `history.test.ts`.
+- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's; kept outside the vault.
+- **What makes one**: a session's end, the text before a first edit, a large
+  delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
+- **Save points stay for good; Autosaves over a month thin to a day's last.**
+- **The list is the ··· menu in place** (`VersionHistoryList`), a chosen version read-only. A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
+- **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.

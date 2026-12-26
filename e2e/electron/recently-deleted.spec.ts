@@ -201,3 +201,35 @@ test("a click shows a deleted note read-only; typing asks; Restore opens it; Esc
     await h.close();
   }
 });
+
+// Boojy closed on the laptop while the phone deletes notes: its next start
+// found them gone and said nothing, and nothing here could bring them back.
+test("notes deleted while the app was closed are listed at the next start, and one comes back", async () => {
+  const h = await launchApp({
+    "Keep.md": "Keep.\n",
+    "Phone.md": "Written on the phone.\n",
+    "Moved.md": "Only moved.\n",
+    "Work/Plan.md": "The plan.\n",
+  });
+  try {
+    await h.openNote("Keep");
+    await h.quit();
+    fs.rmSync(h.vault.file("Phone.md"));
+    fs.rmSync(h.vault.file("Work/Plan.md"));
+    fs.mkdirSync(h.vault.file("Archive"));
+    fs.renameSync(h.vault.file("Moved.md"), h.vault.file("Archive/Moved.md"));
+    await h.restart();
+    await binRow(h).click();
+    // Judged once the folder has been quiet a while; the open list follows.
+    await expect(bin(h).getByRole("option")).toHaveCount(2, { timeout: 15_000 });
+    await expect(bin(h)).toContainText("Phone");
+    await expect(bin(h)).toContainText("Plan");
+    await bin(h).getByRole("option").filter({ hasText: "Phone" }).hover();
+    await bin(h).getByRole("button", { name: "Restore “Phone”" }).click();
+    await waitForFile(h.vault.file("Phone.md"), (t) => t === "Written on the phone.\n");
+    await expect(bin(h).getByRole("option")).toHaveCount(1);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});

@@ -13,6 +13,7 @@ import {
   pinsFollowIndex,
   readPins,
 } from "./pinned.js";
+import * as away from "./awayNotes.js";
 import * as history from "./history.js";
 import { attachmentRef } from "../src/utils/attachmentPath.js";
 import { attachmentAdded, locateAttachment, nameTaken } from "./attachmentIndex.js";
@@ -439,14 +440,24 @@ const _outsideMoves = new Map(); // noteId → [{ title, folder }]
 
 // ─── Parse a single note file ───
 
-// While the vault loads: the history hash of each note whose indexed file is
-// missing, so a file renamed while the app was closed keeps its id.
-const _adoptable = new Map(); // hash → noteId
-
 /** The id the index holds for a vault-relative path, or null. */
 function indexedIdAt(relPath) {
   for (const [noteId, p] of Object.entries(_idIndex)) if (p === relPath) return noteId;
   return null;
+}
+
+/**
+ * The id for the file at `relPath`: the index's, that of a note missing since
+ * the app last ran whose file this is (its versions follow it), or a new one.
+ * `raw` is its text, null when it can't be read.
+ */
+function noteIdAt(relPath, raw = null) {
+  const id =
+    indexedIdAt(relPath) ?? away.claim(relPath, raw === null ? null : history.hashText(raw));
+  if (id) return id;
+  const fresh = `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  away.met(fresh);
+  return fresh;
 }
 
 /**
@@ -458,7 +469,7 @@ function offloadedNote(filePath, notesDir, stat) {
   const relPath = path.relative(notesDir, filePath);
   const relDir = path.relative(notesDir, path.dirname(filePath));
   const title = path.basename(filePath, ".md");
-  const id = indexedIdAt(relPath) ?? `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = noteIdAt(relPath);
   _idIndex[id] = relPath;
   // Offloading keeps the version the window holds, so a save still compares
   // against it (it downloads the file to do so); a note never read has none.
@@ -519,7 +530,7 @@ function unreadableNote(filePath, notesDir, stat, reason, bytes = null) {
   const relPath = path.relative(notesDir, filePath);
   const relDir = path.relative(notesDir, path.dirname(filePath));
   const title = path.basename(filePath, ".md");
-  const id = indexedIdAt(relPath) ?? `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = noteIdAt(relPath);
   _idIndex[id] = relPath;
   const version = bytes ? hashOf(bytes.toString("utf-8")) : null;
   recordRead(id, filePath, version);
@@ -568,17 +579,7 @@ function parseNoteFile(filePath, notesDir, offloaded = false) {
     const folder = relDir ? relDir.split(path.sep).join("/") : null;
     const title = path.basename(filePath, ".md");
 
-    // The id the index holds for this path, else a new one.
-    let id = indexedIdAt(relPath);
-    // A note renamed or moved while the app was closed: its indexed path is
-    // gone and this file holds exactly the text its history last kept, so it
-    // is that note, and its versions follow it.
-    if (!id && _adoptable.size) {
-      const hash = history.hashText(raw);
-      id = _adoptable.get(hash) ?? null;
-      if (id) _adoptable.delete(hash);
-    }
-    if (!id) id = `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = noteIdAt(relPath, raw);
 
     // Update index
     _idIndex[id] = relPath;
@@ -589,6 +590,7 @@ function parseNoteFile(filePath, notesDir, offloaded = false) {
     // written must not keep the note itself from being listed.
     try {
       history.observe(id, raw);
+      keepSeenSoon();
     } catch (error) {
       console.warn("History could not record a note", relPath, String(error));
     }
@@ -643,6 +645,7 @@ function keepGoneNotes(notesDir) {
     if (fs.existsSync(filePath) || relocateNote(filePath, notesDir)) continue;
     const rel = relPath.split(path.sep).join("/");
     history.noteDeleted(id, rel);
+    away.deleted(id, relPath);
     _gone.set(rel, id);
   }
 }
@@ -656,25 +659,20 @@ function goneNoteAt(rel) {
 
 function readAllNotes(notesDir) {
   const notes = {};
+  const first = _readVault !== notesDir;
+  if (first && _readVault) keepSeen();
   if (!fs.existsSync(notesDir)) return notes;
 
-  if (_readVault === notesDir) keepGoneNotes(notesDir);
-  else _gone.clear();
+  if (first) _gone.clear();
+  else keepGoneNotes(notesDir);
   _readVault = notesDir;
   loadIndex(notesDir);
   _outsideMoves.clear();
   history.openVault(notesDir);
+  if (first) away.begin(notesDir, () => _idIndex);
   // A save the app died in the middle of: its temp file, gone if superseded,
   // otherwise kept as a recovered note the walk below lists.
   recoverLeftoverTemps(notesDir);
-
-  // Notes whose indexed file is gone, by the text their history last kept.
-  _adoptable.clear();
-  for (const [id, relPath] of Object.entries(_idIndex)) {
-    if (fs.existsSync(path.join(notesDir, relPath))) continue;
-    const hash = history.latestHash(id);
-    if (hash) _adoptable.set(hash, id);
-  }
 
   // Offloaded notes are found in one batch before anything is read.
   const filePaths = [];
@@ -684,7 +682,6 @@ function readAllNotes(notesDir) {
     const note = parseNoteFile(filePath, notesDir, offloaded.has(filePath));
     if (note) notes[note.id] = note;
   }
-  _adoptable.clear();
 
   // Clean stale index entries
   for (const [id, relPath] of Object.entries(_idIndex)) {
@@ -695,7 +692,28 @@ function readAllNotes(notesDir) {
   }
 
   saveIndex(notesDir);
+  if (first) away.settleSoon();
   return notes;
+}
+
+/** Every note's last text, kept for a delete made while the app is closed (history.ts). */
+const keepSeen = (limit) => {
+  try {
+    return history.keepSeen(_idIndex, { undecided: away.undecided(), limit });
+  } catch (error) {
+    trace("M", "last texts not kept", String(error));
+    return false;
+  }
+};
+
+let _seenTimer = null;
+/** The same a little after a read or a change, a few notes at a time: a first run writes them all. */
+function keepSeenSoon(ms = 3000) {
+  clearTimeout(_seenTimer);
+  _seenTimer = setTimeout(() => {
+    if (keepSeen(50)) keepSeenSoon(20);
+  }, ms);
+  _seenTimer.unref?.();
 }
 
 // ─── Register IPC handlers ───
@@ -996,6 +1014,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     recordWrite(note.id, realPath, bodyMd);
     saveIndex(notesDir);
     history.recordWrite(note.id, bodyMd);
+    keepSeenSoon();
 
     trace(
       "M",
@@ -1287,6 +1306,7 @@ export {
   saveIndex,
   parseNoteFile,
   versionsTaken,
+  keepSeen,
   readAllNotes,
   walkNoteFiles,
   registerNoteFileIPC,

@@ -5,6 +5,7 @@
 ### Fixes
 
 - **An edit from another device is no longer written over while you type** — If Dropbox, or another app, changed the note you were typing in at just the wrong moment, your next save could go over that change without a word. The surest way to meet it was another note being deleted at the same time. Both versions are now kept: the other device's under the note's own name, yours beside it as a "conflicted copy", as when the app notices the change in time. The same gap is closed for a note opened from outside your storage locations and for notes kept in a folder on Android.
+- **Notes deleted while Boojy Notes was closed can be brought back** — A note deleted on your phone, or in another app, while Boojy Notes was closed on the computer used to be gone from the list at the next start, with nothing said. It now appears in Recently Deleted about ten seconds after you open the app, and Restore puts it back with the text it last had here, even if you never edited it on this computer. A note that was only renamed or moved is not listed, and nothing is listed when the whole folder is missing or empty. For this the app keeps a copy of each note's latest text in its own data on your computer, from the first time it opens with this version.
 
 ### Android (in testing)
 

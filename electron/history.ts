@@ -28,6 +28,10 @@ import { vaultKey } from "./vaultFs.js";
 // - ⌘S: a save point, the one kind the user makes.
 // Autosaves older than a month thin to one a day; save points are kept for
 // good. A deleted note's history outlives it by 30 days (Recently Deleted).
+//
+// Beside the versions, `seen.json` names the last text seen in every note and
+// its path: no version, and never shown, but what Recently Deleted gives back
+// of a note deleted while the app was closed (awayNotes.ts).
 
 export interface Version {
   id: string;
@@ -85,6 +89,10 @@ let _clock: () => number = () => Date.now();
 let _vaultDir: string | null = null;
 const _logs = new Map<string, NoteLog>();
 const _heads = new Map<string, Head>();
+/** id → the last text seen in the note, as an object's hash, and its path then. */
+let _seen: Record<string, { hash: string; path: string }> = {};
+/** `seen.json` as it stands on disk. */
+let _seenJson = "{}";
 
 export const hashText = (text: string): string =>
   crypto.createHash("sha256").update(text).digest("hex");
@@ -181,6 +189,78 @@ function append(id: string, op: Op): void {
   fs.appendFileSync(file, `${JSON.stringify(op)}\n`);
   _logs.set(id, foldLog([...serialise(readLog(id)), JSON.stringify(op)]));
 }
+
+// ─── The last text seen ───
+
+const seenPath = () => {
+  const dir = storeDir();
+  return dir && path.join(dir, "seen.json");
+};
+
+function loadSeen(): void {
+  _seen = {};
+  _seenJson = "{}";
+  try {
+    const json = fs.readFileSync(seenPath() ?? "", "utf-8");
+    _seen = JSON.parse(json);
+    _seenJson = json;
+  } catch {
+    /* none kept yet */
+  }
+}
+
+/**
+ * Keeps the text of every note in `index` (id → path) as last read or
+ * written, and forgets notes neither there nor in `undecided`. A note being
+ * written in waits for its session's end. At most `limit` texts are written;
+ * answers whether some are left.
+ */
+export function keepSeen(
+  index: Record<string, string>,
+  {
+    undecided = {},
+    limit = Number.POSITIVE_INFINITY,
+  }: { undecided?: Record<string, string>; limit?: number } = {},
+): boolean {
+  const file = seenPath();
+  if (!file) return false;
+  const next: typeof _seen = {};
+  for (const [id, at] of Object.entries({ ...undecided, ...index })) {
+    const hash = _seen[id]?.hash ?? (id in undecided ? lastHash(id) : null);
+    if (hash && !readLog(id).off) next[id] = { hash, path: at };
+  }
+  let left = limit;
+  for (const [id, head] of _heads) {
+    if (!(id in index) || head.session || next[id]?.hash === head.hash || readLog(id).off) continue;
+    if (left-- <= 0) break;
+    next[id] = { hash: putObject(head.text), path: index[id] };
+  }
+  _seen = next;
+  // The file lists every note, so it is written once the last text is.
+  if (left < 0) return true;
+  const json = JSON.stringify(next);
+  if (json !== _seenJson) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomic(file, json);
+    _seenJson = json;
+  }
+  return false;
+}
+
+export const seenPaths = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(_seen).map(([id, s]) => [id, s.path]));
+
+/** The note's text as this session last read or wrote it, or null. */
+export const textNow = (id: string): string | null => _heads.get(id)?.text ?? null;
+
+/** The newest text kept of a note: the last seen, else its newest version's. */
+export const lastHash = (id: string): string | null => _seen[id]?.hash ?? latest(id)?.hash ?? null;
+export function lastText(id: string): string | null {
+  const hash = lastHash(id);
+  return hash && getObject(hash);
+}
+
+export const isDeleted = (id: string): boolean => readLog(id).deletedAt !== null;
 
 /** A log as the ops that rebuild it: the compact form thinning writes. */
 function serialise(log: NoteLog): string[] {
@@ -444,6 +524,7 @@ export function setOff(id: string, off: boolean, keep = true): void {
   if (off) {
     if (!keep) {
       // Deleted means gone from disk now, not at the next launch's tidy.
+      delete _seen[id];
       rewriteLog(id, {
         versions: [],
         off: true,
@@ -458,10 +539,11 @@ export function setOff(id: string, off: boolean, keep = true): void {
 /** The note went to the Trash from `path`: its last state is kept, and so is its history for 30 days. */
 export function noteDeleted(id: string, path?: string): void {
   endSession(id);
-  const head = _heads.get(id);
   // Its last state, even untouched this session: Recently Deleted brings back this.
-  if (head) autosave(id, head.text, "base");
+  const text = textNow(id) ?? lastText(id);
+  if (text !== null) autosave(id, text, "base");
   _heads.delete(id);
+  delete _seen[id];
   if (readLog(id).versions.length) append(id, { op: "deleted", at: _clock(), path });
   changed();
 }
@@ -528,11 +610,6 @@ export function purgeDeleted(id: string): boolean {
   return true;
 }
 
-/** The newest version's hash, for recognising a note renamed while the app was closed. */
-export function latestHash(id: string): string | null {
-  return latest(id)?.hash ?? null;
-}
-
 // ─── The vault ───
 
 /**
@@ -546,6 +623,7 @@ export function openVault(notesDir: string): void {
   _heads.clear();
   _logs.clear();
   _vaultDir = notesDir;
+  loadSeen();
   try {
     tidy();
   } catch (error) {
@@ -572,7 +650,7 @@ function tidy(): void {
   const dir = storeDir();
   if (!dir || !fs.existsSync(dir)) return;
   const now = _clock();
-  const kept = new Set<string>();
+  const kept = new Set(Object.values(_seen).map((s) => s.hash));
   const notesDir = path.join(dir, "notes");
   for (const file of fs.existsSync(notesDir) ? fs.readdirSync(notesDir) : []) {
     if (!file.endsWith(".jsonl")) continue;
