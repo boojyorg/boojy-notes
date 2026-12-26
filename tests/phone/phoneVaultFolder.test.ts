@@ -402,6 +402,19 @@ describe("what another app changes in the folder", () => {
     expect(await save).toMatchObject({ stale: true });
   });
 
+  // The window re-reads every note after an outside delete. Counted as seen,
+  // the edit that read finds would be written over by a save of older text.
+  it("tells the editor of an edit a re-read of every note finds, before it answers", async () => {
+    const { fake, vault, events, idOf } = await watched({ "A.md": "one", "B.md": "two" });
+    fake.outside.put("A.md", bytes("theirs"));
+    const reread = vault.api.readAllNotes().then(() => events.push("answered"));
+    const save = vault.api.writeNote(note(idOf("A"), "A", "mine"));
+    await reread;
+    expect(events).toEqual([`changed ${idOf("A")} A`, "answered"]);
+    expect(await save).toMatchObject({ stale: true });
+    expect(new TextDecoder().decode(fake.snapshot().get("A.md") as Uint8Array)).toBe("theirs");
+  });
+
   it("lets a save through between the thorough look's batches", async () => {
     const seed: Record<string, string> = {};
     for (let i = 0; i < 250; i++) seed[`Note ${i}.md`] = `text ${i}`;

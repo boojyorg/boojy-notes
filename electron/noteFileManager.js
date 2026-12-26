@@ -3,7 +3,7 @@ import { trace } from "./trace.js";
 import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
-import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
+import { ChangedWhileWriting, renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import { recoverLeftoverTemps } from "./leftoverTemps.js";
 import {
   changePinFile,
@@ -291,11 +291,15 @@ function getIdIndex() {
 // pending edits would be written afresh under the old name beside the renamed
 // one. The disk's own identity for a file is its inode:
 // a rename or move within the volume keeps it, and nothing else in the vault
-// has it. It is recorded here for every note the app reads or writes, with
-// the hash of the bytes it read or wrote, in memory only: pending edits never
-// outlive the session, so nothing needs to survive one. The record is
-// consulted in exactly one place, `relocateNote`, when an indexed path is
-// reported gone.
+// has it. It is recorded here for every note the app reads or writes, in
+// memory only: pending edits never outlive the session, so nothing needs to
+// survive one. `relocateNote` consults it when an indexed path is reported gone.
+//
+// Beside it, `hash` is the version of the text the *window* holds: the one it
+// was first given, wrote, or said it has taken (`versionsTaken`). A read here
+// is not that. Counted as seen, a read of an outside edit let a save of the
+// older text, already on its way or kept through the re-read after a delete,
+// go over the edit with nothing said.
 const _identity = new Map(); // id → { key: fileIdentity, hash }
 const hashOf = (text) => crypto.createHash("sha1").update(text).digest("hex");
 
@@ -308,11 +312,26 @@ function holds(filePath, known, text) {
   }
 }
 
-/** The note's file and the bytes the app last saw in it; a file already gone forgets it. */
-function recordIdentity(id, filePath, raw) {
+/** The app wrote `raw` to the note's file: the window holds it. A file already gone forgets it. */
+function recordWrite(id, filePath, raw) {
   const key = fileIdentity(filePath);
   if (key) _identity.set(id, { key, hash: hashOf(raw) });
   else _identity.delete(id);
+}
+
+/** The note's file was read: which file it is, and its version only if the window has none yet. */
+function recordRead(id, filePath, hash) {
+  const key = fileIdentity(filePath);
+  if (key) _identity.set(id, { key, hash: _identity.get(id)?.hash ?? hash });
+  else _identity.delete(id);
+}
+
+/** The window has taken these versions (`_version`) of its notes: a save may go over them now. */
+function versionsTaken(versions) {
+  for (const [id, hash] of versions) {
+    const identity = _identity.get(id);
+    if (identity) _identity.set(id, { ...identity, hash });
+  }
 }
 
 /**
@@ -342,7 +361,7 @@ function walkNoteFiles(dir, visit) {
  * the inode (a real delete, or a move done as copy and delete, which the
  * caller treats as the delete it looks like). On a match the index follows,
  * and the note is parsed at its new path. `sameBytes` says whether the file
- * still holds exactly the bytes the app last read or wrote, so the watcher
+ * still holds exactly the version the window holds, so the watcher
  * can take the `add` the rename produces for the nothing-new it is. Another
  * note indexed at the new path (`mv -f` over it) has lost its file to this
  * one; its entry is dropped and its id returned as `displaced`.
@@ -400,12 +419,6 @@ function relocateNote(filePath, notesDir) {
   _idIndex[id] = newRelPath;
   const note = parseNoteFile(newPath, notesDir, offloaded);
   if (!note) return null;
-  // Moved and changed: a save is still checked against the bytes the app last
-  // saw, so it is refused as the outside change it is, never written over it.
-  if (!sameBytes) {
-    const seen = _identity.get(id);
-    if (seen) _identity.set(id, { ...seen, hash: identity.hash });
-  }
   saveIndex(notesDir);
   return { note, raw, sameBytes, displaced };
 }
@@ -447,9 +460,9 @@ function offloadedNote(filePath, notesDir, stat) {
   const title = path.basename(filePath, ".md");
   const id = indexedIdAt(relPath) ?? `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   _idIndex[id] = relPath;
-  // Offloading keeps the bytes the app last saw, so a save still compares
-  // against them (it downloads the file to do so); a note never read has none.
-  _identity.set(id, { key: fileIdentity(filePath), hash: _identity.get(id)?.hash ?? null });
+  // Offloading keeps the version the window holds, so a save still compares
+  // against it (it downloads the file to do so); a note never read has none.
+  recordRead(id, filePath, null);
   return {
     id,
     title,
@@ -508,10 +521,8 @@ function unreadableNote(filePath, notesDir, stat, reason, bytes = null) {
   const title = path.basename(filePath, ".md");
   const id = indexedIdAt(relPath) ?? `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   _idIndex[id] = relPath;
-  _identity.set(id, {
-    key: fileIdentity(filePath),
-    hash: bytes ? hashOf(bytes.toString("utf-8")) : null,
-  });
+  const version = bytes ? hashOf(bytes.toString("utf-8")) : null;
+  recordRead(id, filePath, version);
   _unreadable.add(id);
   trace("M", "unreadable note", relPath, reason);
   return {
@@ -521,6 +532,7 @@ function unreadableNote(filePath, notesDir, stat, reason, bytes = null) {
     content: { title, blocks: [] },
     lastModified: Math.round(stat.mtimeMs),
     unreadable: reason,
+    ...(version ? { _version: version } : null),
     _filePath: filePath,
   };
 }
@@ -571,7 +583,8 @@ function parseNoteFile(filePath, notesDir, offloaded = false) {
     // Update index
     _idIndex[id] = relPath;
     _unreadable.delete(id);
-    recordIdentity(id, filePath, raw);
+    const version = hashOf(raw);
+    recordRead(id, filePath, version);
     // History is a copy, kept outside the vault: a userData that cannot be
     // written must not keep the note itself from being listed.
     try {
@@ -599,6 +612,8 @@ function parseNoteFile(filePath, notesDir, offloaded = false) {
       // types/notes.ts and read by search.js as a tiebreak since long before
       // anything populated it. One stat on a file already being read.
       lastModified: Math.round(stat.mtimeMs),
+      // What the window answers with once it has taken this text (`versionsTaken`).
+      _version: version,
       _filePath: filePath,
     };
   } catch (error) {
@@ -748,7 +763,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     const note = parseNoteFile(filePath, notesDir);
     if (!note) return null;
     saveIndex(notesDir);
-    const { _filePath, ...found } = note;
+    const { _filePath, _version, ...found } = note;
     return { id: found.id, note: found };
   });
 
@@ -795,6 +810,8 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
       if (!note.offloaded) return writeNote(note, diskBody);
       const n = parseNoteFile(filePath, notesDir);
       if (!n) throw new Error("The offloaded note could not be read");
+      // The text about to be written is this one, not the window's.
+      if (n._version) versionsTaken([[note.id, n._version]]);
       return writeNote({ ...note, content: { ...n.content, title: note.title } }, diskBody);
     });
   });
@@ -823,8 +840,12 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     return result;
   }
 
-  /** `diskBody`: the file's text when a download has just read it. */
-  function writeNote(written, diskBody) {
+  /**
+   * `diskBody`: the file's text when a download has just read it. `attempt`: a
+   * file that changed while the save was being written has it start over, and
+   * be judged by what is there now; one that never holds still fails the save.
+   */
+  function writeNote(written, diskBody, attempt = 1) {
     const notesDir = getNotesDir();
     assertVaultPresent(notesDir);
     let note = written;
@@ -873,20 +894,22 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
       }
     }
 
-    // A save never lands over bytes the app has not seen. The note's file can
-    // change under it between the last read or write and this save: an edit
-    // in another app inside the write debounce, or one the watcher has yet to
-    // report (it waits for the file to settle for 300 ms). Written over, the
-    // outside edit would be lost, its event dropped as this save's echo. So
-    // the bytes on disk are compared with the ones last seen, and a mismatch
+    // A save never lands over a version the window has not taken. The note's
+    // file can change under it: an edit in another app inside the write
+    // debounce, one the watcher has yet to report (it waits for the file to
+    // settle for 300 ms), or one this process has read and the window has not
+    // yet heard of or kept its own text over. Written over, the outside edit
+    // would be lost, its event dropped as this save's echo. So the bytes on
+    // disk are compared with the version the window holds, and a mismatch
     // refuses the write, moves nothing, and hands the renderer the disk
     // version as the outside change it is; the renderer keeps both, exactly as it does for a
-    // change the watcher reports first. Reading the file records it as seen,
-    // so the write that follows the conflict copy goes through.
+    // change the watcher reports first, and says it has taken it
+    // (`versionsTaken`). A note with no text in the window is only ever moved.
     const identity = _identity.get(note.id);
-    if (existingPath && identity?.hash && fs.existsSync(existingPath)) {
-      const onDisk = diskBody ?? fs.readFileSync(existingPath, "utf-8");
-      if (hashOf(onDisk) !== identity.hash) {
+    let onDisk = null;
+    if (existingPath && !note.unreadable && fs.existsSync(existingPath)) {
+      onDisk = diskBody ?? fs.readFileSync(existingPath, "utf-8");
+      if (identity?.hash && hashOf(onDisk) !== identity.hash) {
         trace("M", "write-note refused: file changed on disk", existingRelPath);
         return { stale: true, note: parseNoteFile(existingPath, notesDir) };
       }
@@ -948,7 +971,15 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     // the same bytes swaps a new file in under the new name, and a sync client
     // takes that for a new file and the old one deleted: in Dropbox the note
     // lost its id, its version history, and a phone saw no rename.
-    if (!(renaming && holds(finalPath, diskBody, bodyMd))) writeFileAtomic(finalPath, bodyMd);
+    if (!(renaming && holds(finalPath, diskBody, bodyMd))) {
+      try {
+        writeFileAtomic(finalPath, bodyMd, { replacing: onDisk });
+      } catch (error) {
+        if (!(error instanceof ChangedWhileWriting) || attempt >= 5) throw error;
+        trace("M", "write-note starts over: the file changed meanwhile", finalPath);
+        return writeNote(written, null, attempt + 1);
+      }
+    }
     // Claimed after the write: a claim describes bytes that are on disk. The
     // handler is synchronous, so no watcher event can arrive in between.
     watcher.claimWrite(finalPath, bodyMd);
@@ -962,7 +993,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     // landed. The write still happened, so it still answers as done: thrown,
     // the renderer kept the note dirty and its retry wrote the deleted file
     // back. With no identity, the watcher's unlink is the delete it is.
-    recordIdentity(note.id, realPath, bodyMd);
+    recordWrite(note.id, realPath, bodyMd);
     saveIndex(notesDir);
     history.recordWrite(note.id, bodyMd);
 
@@ -1255,6 +1286,7 @@ export {
   loadIndex,
   saveIndex,
   parseNoteFile,
+  versionsTaken,
   readAllNotes,
   walkNoteFiles,
   registerNoteFileIPC,

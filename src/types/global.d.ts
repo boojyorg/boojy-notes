@@ -79,8 +79,8 @@ declare global {
       /** `title` is the basename the file actually got, which the title adopts. */
       /**
        * Writes the note and answers with the name the file got. Refused, and
-       * nothing written, when the file changed since the app last read or
-       * wrote it: `stale` carries the disk version as an outside change.
+       * nothing written, when the file is not the version the window last
+       * took or wrote: `stale` carries the disk version as an outside change.
        */
       writeNote: (note: Note) => Promise<
         | {
@@ -228,6 +228,11 @@ declare global {
       onFileMoved: (callback: (note: Note) => void) => Unsubscribe;
       /** The window has taken up a note's new name after an outside move. */
       outsideMoveTaken: (noteId: string) => Promise<void>;
+      /**
+       * The window now holds these versions of its notes, as [id, `_version`]:
+       * until it says so, a save over text the main process has read is refused.
+       */
+      versionsTaken: (versions: [id: string, version: string][]) => Promise<void>;
 
       // Quit/close flush handshake
       onAppWillClose: (callback: () => void) => Unsubscribe;

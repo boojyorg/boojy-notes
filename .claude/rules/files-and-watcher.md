@@ -44,21 +44,22 @@
 Identity is the inode, read exact (`fileIdentity`), asked by `relocateNote` for an unclaimed
 unlink or a save finding its file gone. Found elsewhere, the note follows (`file-moved` →
 `adoptNoteData`), pending edits flushed there; a save carrying an old name before the window's
-`outside-move-taken` is no rename back. No match is a delete. Bytes never decide identity. `external-rename.spec.ts`.
+`outside-move-taken` is no rename back. No match is a delete; bytes never decide. `external-rename.spec.ts`.
 
 ## An outside edit is never silently overwritten
 
-- Everything from disk goes through `applyExternalNote`; "same" is judged by the writer
-  (`persistedEquals`). None pending: taken at once.
+- Everything from disk goes through `applyExternalNote`; the writer judges "same"
+  (`persistedEquals`).
 - **A note from disk keeps its block ids** (`keepBlockIds`): only what changed remounts, the
-  caret is painted back (a removed block's, to its successor); a formula's source in a
-  changed block closes. `outside-edit-view.spec.ts`.
-- **Pending edits: keep both.** The local version is written first as `Title (conflicted copy
-  YYYY-MM-DD)`; the disk version adopted only once that succeeds.
-- **`write-note` refuses a stale save** (bytes not the last seen);
-  refusal and watcher both land in `takeOutsideVersion`.
-- **Once conflicted, the local version never goes over the outside path**: every flush writes
-  the copy until one succeeds (`copyInFlight`). No merging. `external-edit.spec.ts`.
+  caret is painted back (a removed block's, to its successor). `outside-edit-view.spec.ts`.
+- **Pending edits: keep both.** The local one goes first to `Title (conflicted copy
+  YYYY-MM-DD)`, then the disk's is adopted.
+- **Only the window says which version it holds** (`versionsTaken`, once in state): a read
+  acknowledges nothing, or a save covers an edit nobody saw. `write-note` refuses (`stale`)
+  over any other, looked at again before its rename, into `takeOutsideVersion`.
+  `seen-before-taken.spec.ts`.
+- **Once conflicted, the local one never goes over the outside path**: each flush
+  retries the copy (`copyInFlight`). No merging. `external-edit.spec.ts`.
 
 ## A dirty mark is cleared only by a write of the version the note holds now
 
@@ -99,7 +100,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
   through. `file-mode.spec.ts`.
 - **A rename moves the file first**, then the index, then the text: one file at every instant,
   its id kept through a crash. **Unchanged text is not rewritten**: a sync client takes the
-  swapped-in file for a new one. A leftover `.~Name.md.tmp` goes if superseded, else becomes a
+  swapped-in file for a new one. A leftover temp file goes if superseded, else is a
   `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
 
 ## Attachments

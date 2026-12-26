@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ipcMain, type BrowserWindow } from "electron";
 import { applyEol, blocksToMarkdown, detectEol, markdownToBlocks } from "../src/utils/markdown.js";
-import { renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
+import { ChangedWhileWriting, renameWithRetry, writeFileAtomic } from "./atomicWrite.js";
 import {
   ensureUniqueFilePath,
   hashOf,
@@ -10,6 +10,7 @@ import {
   noteText,
   realBasename,
   sanitizeFilename,
+  versionsTaken,
 } from "./noteFileManager.js";
 import { trace } from "./trace.js";
 import { fileIdentity, isSameEntry } from "./vaultFs.js";
@@ -21,13 +22,13 @@ import { fileIdentity, isSameEntry } from "./vaultFs.js";
  * for the session only, by its real path.
  *
  * The rules a location's note keeps, kept here on their own:
- * - a save never lands over bytes the app has not seen (`stale`, as
+ * - a save never lands over a version the window has not taken (`stale`, as
  *   `write-note`), and a conflict copy is written beside the file;
  * - a rename moves the file within its own folder, named as a note is;
  * - the file's folder is watched alone, not recursively, for the file only:
  *   an editor's replace-style save, a rename in that folder (followed by the
- *   inode) and a delete all reach the window. The bytes last read or written
- *   are the app's own: an event that finds them is its own save's echo.
+ *   inode) and a delete all reach the window. An event that finds the version
+ *   the window holds is its own save's echo.
  */
 
 /**
@@ -37,6 +38,7 @@ import { fileIdentity, isSameEntry } from "./vaultFs.js";
  */
 type Entry = {
   path: string;
+  /** The version the window holds: a read is not the window taking it. */
   hash: string | null;
   /** `fileIdentity`: exact, never the plain stat's rounded numbers. */
   identity: string | null;
@@ -52,6 +54,8 @@ export type OutsideNote = {
   outside: string;
   content: { title: string; blocks: unknown[]; eol?: string };
   lastModified: number;
+  /** What the window answers with once it has taken this text. */
+  _version?: string;
 };
 
 const SETTLE_MS = 300;
@@ -69,10 +73,10 @@ const realPath = (p: string) => {
 
 const idFor = (real: string) => [...entries].find(([, e]) => e.path === real)?.[0] ?? null;
 
-function record(id: string, filePath: string, text: string | null) {
+function record(id: string, filePath: string, hash: string) {
   entries.set(id, {
     path: filePath,
-    hash: text === null ? null : hashOf(text),
+    hash,
     identity: fileIdentity(filePath),
     movedFrom: entries.get(id)?.movedFrom,
   });
@@ -121,8 +125,8 @@ function readNote(id: string, filePath: string): OutsideNote | "unreadable" | nu
   }
   const raw = noteText(bytes);
   if (raw === null) return "unreadable";
-  // Read is seen: a save after this compares the disk with these bytes.
-  record(id, filePath, raw);
+  const version = hashOf(raw);
+  record(id, filePath, entries.get(id)?.hash ?? version);
   const title = path.basename(filePath, path.extname(filePath));
   const content: OutsideNote["content"] = { title, blocks: markdownToBlocks(raw) };
   if (detectEol(raw) === "\r\n") content.eol = "\r\n";
@@ -133,6 +137,7 @@ function readNote(id: string, filePath: string): OutsideNote | "unreadable" | nu
     outside: path.dirname(filePath),
     content,
     lastModified: Math.round(fs.statSync(filePath).mtimeMs),
+    _version: version,
   };
 }
 
@@ -252,7 +257,10 @@ export function openOutsideNote(filePath: string) {
  * or (an id the app has not opened) a new file in an open note's folder, as a
  * conflict copy is.
  */
-export function writeOutsideNote(note: OutsideNote) {
+export function writeOutsideNote(
+  note: OutsideNote,
+  attempt = 1,
+): { filePath: string; title: string } | { stale: true; note: OutsideNote | null } {
   const entry = entries.get(note.id);
   const dir = entry ? path.dirname(entry.path) : note.outside;
   if (!entry && !(typeof dir === "string" && isOpenFolder(dir)))
@@ -262,8 +270,8 @@ export function writeOutsideNote(note: OutsideNote) {
   if (entry && !fs.existsSync(entry.path)) followRename(note.id, entry);
   const existing = entry?.path ?? null;
 
+  let onDisk: string | null = null;
   if (existing && entry?.hash && fs.existsSync(existing)) {
-    let onDisk: string | null = null;
     try {
       onDisk = noteText(fs.readFileSync(existing));
     } catch {}
@@ -295,9 +303,18 @@ export function writeOutsideNote(note: OutsideNote) {
       same = noteText(fs.readFileSync(finalPath)) === body;
     } catch {}
   }
-  if (!same) writeFileAtomic(finalPath, body);
+  if (!same) {
+    try {
+      writeFileAtomic(finalPath, body, { replacing: onDisk });
+    } catch (error) {
+      if (!(error instanceof ChangedWhileWriting) || attempt >= 5) throw error;
+      // Renamed already, the entry must name the file it is now.
+      if (entry && renaming) entry.path = finalPath;
+      return writeOutsideNote(note, attempt + 1);
+    }
+  }
   const real = path.join(path.dirname(finalPath), realBasename(finalPath));
-  record(note.id, real, body);
+  record(note.id, real, hashOf(body));
   trace("M", "write-outside-note", real, `${body.length}b`);
   return { filePath: real, title: path.basename(real, ".md") };
 }
@@ -308,6 +325,15 @@ export function registerOutsideNoteIPC(getMainWindow: () => BrowserWindow | null
     typeof filePath === "string" ? openOutsideNote(filePath) : { error: "missing" },
   );
   ipcMain.handle("write-outside-note", (_event, note: OutsideNote) => writeOutsideNote(note));
+  // The window says which versions of its notes it has taken, a location's or outside.
+  ipcMain.handle("versions-taken", (_event, versions: unknown) => {
+    if (!Array.isArray(versions)) return;
+    versionsTaken(versions);
+    for (const [id, hash] of versions) {
+      const entry = entries.get(id);
+      if (entry) entry.hash = hash;
+    }
+  });
   ipcMain.handle("check-outside-notes", () => checkOutsideNotes());
   // The window let a gone note go: nothing of it is looked for again.
   ipcMain.handle("forget-outside-note", (_event, id: unknown) => {

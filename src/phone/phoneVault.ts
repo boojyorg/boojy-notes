@@ -744,8 +744,12 @@ export function createPhoneVault(
         const changed = notePaths.filter((rel) => !keptAt(rel));
         const read = new Map((await readFiles(changed)).map((bytes, i) => [changed[i], bytes]));
         const texts: Record<string, KeptText> = {};
+        // Notes the editor holds whose files another app has changed since.
+        const elsewhere: PhoneNote[] = [];
         for (const rel of notePaths) {
           const known = keptAt(rel);
+          const heldId = idAt(rel);
+          const held = heldId ? seen.get(heldId) : undefined;
           const mtime = mtimes.get(rel) ?? 0;
           const note = await parse(
             rel,
@@ -754,6 +758,7 @@ export function createPhoneVault(
               : { bytes: read.get(rel) ?? null, mtime },
           );
           if (note) notes[note.id] = note;
+          if (note && held !== undefined && held !== seen.get(note.id)) elsewhere.push(note);
           sight(rel);
           const stamp = stamps.get(abs(rel));
           const text = note && !note.unreadable ? seen.get(note.id) : undefined;
@@ -779,6 +784,12 @@ export function createPhoneVault(
         // Written only when the file holds something else: never twice the
         // same (four round trips), and a write that failed is tried again.
         if (JSON.stringify(idx) !== savedIndex) await saveIndex();
+        // Said as any outside change is, before the answer: an edit waiting to
+        // be saved is kept beside it, and a save already asked for is refused.
+        for (const note of elsewhere) {
+          changedAt.set(note.id, ++clock);
+          emit(listeners.changed, note);
+        }
         return notes;
       }),
 

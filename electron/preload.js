@@ -158,6 +158,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   onFileDeleted: subscribe("file-deleted"),
   outsideMoveTaken: (noteId) => ipcRenderer.invoke("outside-move-taken", noteId),
+  versionsTaken: (versions) => ipcRenderer.invoke("versions-taken", versions),
 
   // A note renamed or moved outside the app: the same note, as the disk now
   // holds it (its new title and folder).

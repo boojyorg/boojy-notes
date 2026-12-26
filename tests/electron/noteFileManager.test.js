@@ -12,9 +12,16 @@ vi.mock("electron", () => ({
   nativeImage: {},
 }));
 
-const { readAllNotes, setIndexDir, indexPath, getIdIndex, loadIndex, saveIndex } = await import(
-  "../../electron/noteFileManager.js"
-);
+const {
+  readAllNotes,
+  setIndexDir,
+  indexPath,
+  getIdIndex,
+  loadIndex,
+  saveIndex,
+  parseNoteFile,
+  versionsTaken,
+} = await import("../../electron/noteFileManager.js");
 
 let notesDir;
 let indexDir;
@@ -229,7 +236,8 @@ describe("write-note — the returned title is the basename on disk", () => {
   // watcher reports an outside write only once the file has settled, so a
   // save inside that window wrote over it and the event was then dropped as
   // the save's own echo. The write is refused and the disk version handed
-  // back as the outside change it is; once seen, the next write goes through.
+  // back as the outside change it is; once the window says it has taken that
+  // version, the next write goes through.
   it("refuses to write over a file that changed since the app last saw it, and hands back the disk version", () => {
     const alpha = path.join(notesDir, "Alpha.md");
     writeNote(note("n-stale", "Alpha", null, "Alpha body."));
@@ -244,11 +252,47 @@ describe("write-note — the returned title is the basename on disk", () => {
     ]);
     expect(fs.readFileSync(alpha, "utf-8")).toBe("Alpha body.\nTheirs, from outside.\n");
 
-    // The disk version has been seen now: a write is a write again.
+    // Handed over is not taken: the window may still be keeping its own text.
+    expect(writeNote(note("n-stale", "Alpha", null, "Alpha body. mine")).stale).toBe(true);
+    versionsTaken([["n-stale", refused.note._version]]);
     const written = writeNote(note("n-stale", "Alpha", null, "Alpha body. mine"));
     expect(written.stale).toBeUndefined();
     expect(written.title).toBe("Alpha");
     expect(fs.readFileSync(alpha, "utf-8")).toBe("Alpha body. mine");
+  });
+
+  // Counted as seen, a read of an outside edit let a save of the older text go
+  // over it with nothing said (2026-12-26).
+  it("no read of its own counts as the window taking an outside edit", () => {
+    const alpha = path.join(notesDir, "Alpha.md");
+    writeNote(note("n-read", "Alpha", null, "Mine."));
+    fs.writeFileSync(alpha, "Theirs.\n", "utf-8");
+    const reread = readAllNotes(notesDir)["n-read"]; // the re-read after an outside delete
+    const watched = parseNoteFile(alpha, notesDir); // the watcher's
+    expect(watched._version).toBe(reread._version);
+
+    expect(writeNote(note("n-read", "Alpha", null, "Mine. More.")).stale).toBe(true);
+    expect(fs.readFileSync(alpha, "utf-8")).toBe("Theirs.\n");
+
+    // An edit made after the version taken is refused in its turn.
+    versionsTaken([["n-read", reread._version]]);
+    fs.writeFileSync(alpha, "Theirs again.\n", "utf-8");
+    readAllNotes(notesDir);
+    expect(writeNote(note("n-read", "Alpha", null, "Theirs. More.")).stale).toBe(true);
+    expect(fs.readFileSync(alpha, "utf-8")).toBe("Theirs again.\n");
+  });
+
+  it("an edit landing while the save is written is refused, not written over", () => {
+    const alpha = path.join(notesDir, "Alpha.md");
+    writeNote(note("n-mid", "Alpha", null, "Mine."));
+    const fsync = vi.spyOn(fs, "fsyncSync").mockImplementationOnce(() => {
+      fs.writeFileSync(alpha, "Theirs.\n", "utf-8");
+    });
+    const result = writeNote(note("n-mid", "Alpha", null, "Mine. More."));
+    fsync.mockRestore();
+    expect(result.stale).toBe(true);
+    expect(fs.readFileSync(alpha, "utf-8")).toBe("Theirs.\n");
+    expect(fs.readdirSync(notesDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
   it("a rename away from a file that changed since is refused too, and nothing moves", () => {

@@ -34,6 +34,24 @@ export function persistedEquals(a, b) {
 /** A note's save: its location's writer, or, for a note outside every location, its own. */
 const writeOf = (api, note) => (note.outside ? api.writeOutsideNote(note) : api.writeNote(note));
 
+/** A note as the window keeps it: without what the main process sent beside its text. The same object when there is nothing to leave out (a flush compares notes by identity). */
+const bare = (sent) => {
+  if (!("_version" in sent) && !("_filePath" in sent)) return sent;
+  const { _filePath, _version, ...note } = sent;
+  return note;
+};
+
+/**
+ * Tells the main process that the window holds these versions from disk. Until
+ * then a save is refused (`stale`), so an outside edit it has read and the
+ * window has not taken is never written over. Said only once the text is in
+ * note state, or is what is there already.
+ */
+const sayTaken = (notes) => {
+  const versions = notes.filter((n) => n?._version).map((n) => [n.id, n._version]);
+  if (versions.length > 0) getAPI()?.versionsTaken?.(versions);
+};
+
 /** The name a note's unsaved version is kept under when the file changed outside the app. */
 export function conflictCopyTitle(title, date = new Date()) {
   return `${title || "Untitled"} (conflicted copy ${localDay(date)})`;
@@ -143,16 +161,19 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   // work dirty itself.
   // A note already here keeps its block ids (`withKeptBlockIds`), so the open
   // note's unchanged blocks are not remounted and its caret stays.
+  // What is taken is told to the main process (`versionsTaken`); a note kept
+  // over the disk's text carries no `_version`, so it stays refused a save.
   const takeFromDisk = useCallback((next) => {
     isExternalUpdate.current = true;
     const links = editorLinksRef.current;
     const here = links.latestNoteDataRef?.current ?? noteDataRef.current;
     const kept = {};
-    for (const [id, n] of Object.entries(next)) kept[id] = withKeptBlockIds(here[id], n);
+    for (const [id, n] of Object.entries(next)) kept[id] = withKeptBlockIds(here[id], bare(n));
     // A note opened from outside every location is in no location's read:
     // it stays through a reload, a switch and the rebuild after a delete.
     for (const [id, n] of Object.entries(here)) if (n?.outside && !(id in kept)) kept[id] = n;
     links.replaceNoteData(kept);
+    sayTaken(Object.values(next));
   }, []);
   // Work to run once the next flush has finished: after pending writes and
   // Trash moves. Removing a folder's directory waits on this, so it can only
@@ -380,7 +401,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         const copy = snapshot(latest, copyTitle);
         dirtyNotes.current.delete(id);
         externalIds.current.add(id);
-        links.applyExternalNote(disk);
+        links.applyExternalNote(bare(disk));
+        sayTaken([disk]);
         links.adoptNoteData((prev) => ({ ...prev, [copyId]: copy }));
         // The editor repaints, and moves to the copy, only when the note is
         // the one on screen; a note the user has left keeps its copy as a row.
@@ -410,11 +432,12 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
       const active = links.activeNoteRef.current === fromDisk.id;
       const here =
         links.latestNoteDataRef?.current?.[fromDisk.id] ?? noteDataRef.current[fromDisk.id];
-      const external = withKeptBlockIds(here, fromDisk);
+      const external = withKeptBlockIds(here, bare(fromDisk));
       if (active) links.onOpenNoteFromDisk?.(here, external);
       dirtyNotes.current.delete(external.id);
       externalIds.current.add(external.id);
       links.applyExternalNote(external);
+      sayTaken([fromDisk]);
       if (syncGeneration && active) syncGeneration.current++;
       ensureFolder(external.folder);
     },
@@ -444,7 +467,9 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         !!local &&
         !local._draft &&
         !local.unreadable &&
-        (dirtyNotes.current.has(external.id) || !!links?.unflushedNotes?.current?.has(external.id));
+        (conflicted.current.has(external.id) ||
+          dirtyNotes.current.has(external.id) ||
+          !!links?.unflushedNotes?.current?.has(external.id));
       // A note a sync client took off this Mac arrives by name only. A new
       // one is listed; one the app holds keeps its text (search still finds
       // it) and is only marked, so opening it downloads the current version.
@@ -476,7 +501,10 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         "diskBlocks",
         external.content?.blocks?.length ?? 0,
       );
-      if (same) return Promise.resolve(false);
+      if (same) {
+        sayTaken([external]);
+        return Promise.resolve(false);
+      }
       if (pending && links?.applyExternalNote && links?.adoptNoteData) {
         // Dropped now, not after the copy is written: a debounced flush firing
         // during that write would otherwise put the local bytes over the
@@ -536,8 +564,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
               trace("write refused", noteId, "file changed on disk");
               // An outside note's file that is no longer text stays as it is; the edits wait here.
               if (!written.note) continue;
-              const { _filePath, ...external } = written.note;
-              await takeOutsideVersion(external);
+              await takeOutsideVersion(written.note);
               continue;
             }
             trace(
@@ -549,8 +576,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
             writeRecovered(noteId);
             // An offloaded note was downloaded to be written: it holds its text now.
             if (written?.downloaded) {
-              const { _filePath, ...downloaded } = written.downloaded;
-              applyExternal(downloaded);
+              applyExternal(written.downloaded);
             }
             if (typeof written?.title === "string" && written.title !== note.title)
               editorLinksRef.current?.onTitleResolved?.(noteId, note, written.title);
@@ -667,9 +693,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   const downloadOffloaded = useCallback(
     async (id) => {
       if (!isElectron) return false;
-      const downloaded = await window.electronAPI.downloadNote(id);
-      if (!downloaded) return false;
-      const { _filePath, ...external } = downloaded;
+      const external = await window.electronAPI.downloadNote(id);
+      if (!external) return false;
       const links = editorLinksRef.current;
       const local = links?.latestNoteDataRef?.current?.[id] ?? noteDataRef.current[id];
       if (!local) return true;
@@ -685,6 +710,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         const { offloaded: _, ...rest } = n;
         return { ...prev, [id]: { ...rest, content: { ...external.content, title: n.title } } };
       });
+      sayTaken([external]);
       if (syncGeneration && links.activeNoteRef.current === id) syncGeneration.current++;
       return true;
     },
@@ -700,8 +726,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
       if (!isElectron) return;
       const note = await window.electronAPI.downloadNote(id);
       if (!note) return;
-      const { _filePath, ...external } = note;
-      takeOutsideVersion(external);
+      takeOutsideVersion(note);
     },
     [takeOutsideVersion],
   );
@@ -727,9 +752,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
 
     const unsubChange = api.onFileChanged((note) => {
       if (!note?.id) return;
-      // Strip internal _filePath from the note before setting state
-      const { _filePath, ...external } = note;
-      takeOutsideVersion(external);
+      takeOutsideVersion(note);
     });
 
     // A note renamed or moved outside the app is the same note under a new
@@ -744,9 +767,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     // and nothing is stamped as edited here. Read as a delete instead, the
     // flush would recreate the old file beside the new one.
     const unsubMove = api.onFileMoved
-      ? api.onFileMoved((note) => {
-          if (!note?.id) return;
-          const { _filePath, ...external } = note;
+      ? api.onFileMoved((external) => {
+          if (!external?.id) return;
           const id = external.id;
           const links = editorLinksRef.current;
           const local = links?.latestNoteDataRef?.current?.[id] ?? noteDataRef.current[id];
@@ -824,10 +846,12 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
           // Disk is the base, but what exists only here survives the rebuild:
           // drafts, and every note with edits not yet written, whether its
           // write is scheduled (dirty) or its keystrokes are still inside
-          // the text commit (unflushed). Those are taken from the keystroke
+          // the text commit (unflushed), or whose conflict copy is on its way.
+          // Those are taken from the keystroke
           // ref, the newest version, and marked dirty, so the ordinary flush
           // writes them; a note deleted outside while its edits were unsaved
-          // is therefore written back rather than lost. A note the user has
+          // is therefore written back rather than lost, and one also edited
+          // outside is refused its save and kept as both. A note the user has
           // deleted here whose Trash move is still pending stays deleted.
           const links = editorLinksRef.current;
           const latest = links.latestNoteDataRef.current;
@@ -836,7 +860,11 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
           const kept = [];
           for (const [id, n] of Object.entries(noteDataRef.current)) {
             if (n._draft) next[id] = n;
-            else if (dirtyNotes.current.has(id) || links.unflushedNotes.current.has(id)) {
+            else if (
+              dirtyNotes.current.has(id) ||
+              links.unflushedNotes.current.has(id) ||
+              conflicted.current.has(id)
+            ) {
               next[id] = latest[id] ?? n;
               kept.push(id);
             }
