@@ -33,11 +33,13 @@ async function editJustBeforeReread(h: AppHandle, file: string, text: string, de
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
         ._invokeHandlers;
       const read = handlers.get("read-all-notes")!;
-      const g = globalThis as unknown as { reread: Promise<void> };
+      const g = globalThis as unknown as { reread: Promise<void>; replaced: string };
       g.reread = new Promise((done) => {
         handlers.set("read-all-notes", async (...args) => {
           handlers.set("read-all-notes", read);
-          process.getBuiltinModule("node:fs").writeFileSync(file, text);
+          const f = process.getBuiltinModule("node:fs");
+          g.replaced = f.readFileSync(file, "utf8"); // DIAG: what the outside edit went over
+          f.writeFileSync(file, text);
           const notes = await read(...args);
           done();
           if (delay) await new Promise((r) => setTimeout(r, delay));
@@ -48,6 +50,25 @@ async function editJustBeforeReread(h: AppHandle, file: string, text: string, de
     { file, text, delay },
   );
   return () => h.app.evaluate(() => (globalThis as unknown as { reread: Promise<void> }).reread);
+}
+
+/**
+ * DIAG: ` mine` is in the editor, and its save held, before the delete that
+ * sets off the re-read, so the re-read always meets an edit still pending.
+ * Checked from both sides: the editor had the words, the file did not.
+ */
+async function typeThenDeleteOther(h: AppHandle, reread: () => Promise<void>, saved: string) {
+  const release = await holdSaves(h);
+  await typeAtEnd(h.page, " mine");
+  expect(await editorText(h.page), "typed before the delete").toContain(`${saved} mine`);
+  fs.unlinkSync(h.vault.file("Other.md"));
+  await reread();
+  const replaced = await h.app.evaluate(
+    () => (globalThis as unknown as { replaced: string }).replaced,
+  );
+  expect(replaced, "still unsaved when the outside edit was made").toBe(`${saved}\n`);
+  await sleep(40); // the window has the answer; the watcher waits 300 ms for Essay
+  await release();
 }
 
 /** Both versions are on disk, and both still open with their text after a restart. */
@@ -71,11 +92,7 @@ test("A1: another note deleted outside, the open one edited outside, then the ap
   try {
     await h.openNote("Essay");
     const reread = await editJustBeforeReread(h, h.vault.file("Essay.md"), THEIRS);
-    fs.unlinkSync(h.vault.file("Other.md"));
-    await sleep(150);
-    await typeAtEnd(h.page, " mine");
-    await reread();
-    await sleep(40); // the window has the answer; the watcher waits 300 ms for Essay
+    await typeThenDeleteOther(h, reread, "Start.");
     await h.page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await sleep(SETTLE_MS * 2);
     await expectBoth(h, "Start. mine\n");
@@ -107,11 +124,7 @@ test("A3: the same after an earlier save this session, when Version History woul
     await typeAtEnd(h.page, " saved");
     await sleep(SETTLE_MS);
     const reread = await editJustBeforeReread(h, h.vault.file("Essay.md"), THEIRS);
-    fs.unlinkSync(h.vault.file("Other.md"));
-    await sleep(150);
-    await typeAtEnd(h.page, " mine");
-    await reread();
-    await sleep(40);
+    await typeThenDeleteOther(h, reread, "Start. saved");
     await h.page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await sleep(SETTLE_MS * 2);
     await expectBoth(h, "Start. saved mine\n");

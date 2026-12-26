@@ -1,7 +1,8 @@
 # TEMPORARY DIAGNOSTIC, never merged. It stands in ci.yml because only a
 # workflow master knows can be dispatched; run by hand on this branch alone:
 #   gh workflow run ci.yml --ref diag/windows-save-stress
-# Ten save-moment scenarios, 50 times each on Windows, no retries.
+# A1 and A3 again, 50 times each on Windows, no retries, the typing always
+# before the delete (run 51949812191 had all ten).
 name: DIAG Windows save stress
 on:
   workflow_dispatch:
@@ -17,15 +18,7 @@ jobs:
       matrix:
         include:
           - { id: A1, spec: seen-before-taken, grep: "A1: another note deleted outside" }
-          - { id: A2, spec: seen-before-taken, grep: "A2: the same, only typing" }
           - { id: A3, spec: seen-before-taken, grep: "A3: the same after an earlier save" }
-          - { id: B, spec: seen-before-taken, grep: "B: no delete at all" }
-          - { id: C1, spec: seen-before-taken, grep: "C1: the file edited outside" }
-          - { id: C2, spec: seen-before-taken, grep: "C2: the file renamed outside" }
-          - { id: typing-through-rename, spec: repaint-spaces, grep: "typing through an outside rename loses no space" }
-          - { id: rename-as-save-lands, spec: external-rename, grep: "a rename the moment a save has landed is followed" }
-          - { id: simulated-deleted-name, spec: watcher-ownership, grep: "a note deleted while a save reads its name back leaves" }
-          - { id: blocked-conflict-copy, spec: external-edit, grep: "when the conflict copy cannot be written, blur and quit" }
     defaults:
       run:
         shell: bash
@@ -38,12 +31,12 @@ jobs:
       PLAYWRIGHT_JSON_OUTPUT_FILE: results.json
     steps:
       - uses: actions/checkout@v6
-        with: { fetch-depth: 2, persist-credentials: false }
-      - name: Only the workflow and the test harness differ from master
+        with: { fetch-depth: 3, persist-credentials: false }
+      - name: Only the workflow, harness and spec differ from master
         run: |
-          test "$(git rev-parse HEAD~1)" = b598f83ff9d9e9dbae097917f743f389243c4b68
-          git diff --name-only HEAD~1 | tee changed.txt
-          test "$(sort changed.txt | tr '\n' ' ')" = ".github/workflows/ci.yml e2e/electron/harness.ts "
+          test "$(git rev-parse HEAD~2)" = b598f83ff9d9e9dbae097917f743f389243c4b68
+          git diff --name-only HEAD~2 | tee changed.txt
+          test "$(sort changed.txt | tr '\n' ' ')" = ".github/workflows/ci.yml e2e/electron/harness.ts e2e/electron/seen-before-taken.spec.ts "
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with: { node-version: 22, cache: pnpm }
