@@ -14,60 +14,77 @@ import {
   type FolderStyle,
   type FolderStyleChoice,
 } from "../utils/folderStyles";
+import { POINTER_FOCUS } from "../utils/focusRing";
 import { isPhone } from "../utils/platform";
 import { NAV_BAR_H } from "../utils/uiScale";
 import { baseName } from "../utils/vaultPath";
 import { folderInk } from "./FolderGlyph";
-import { CheckIcon, FolderIcon } from "./Icons";
+import { FolderIcon, ICON_STROKE_PICKER } from "./Icons";
 import { type MenuAnchor, menuSurface } from "./Menu";
 import { SCRIM } from "./settings/SettingsPrimitives";
-import { Tooltip, useTooltip } from "./Tooltip";
 
 const COLUMNS = { colour: FOLDER_COLOURS.length, icon: 6 };
 type Group = keyof FolderStyle;
 
-/** One swatch or icon: named by its chip on the desktop, by its label to a reader. */
+/**
+ * One swatch or icon, named for a reader alone. The button is the whole cell,
+ * so a press has no gaps to fall in; what shows its state is the square tile
+ * centred in it (`.folder-style-tile` in GlobalStyles).
+ */
 function Choice({
   label,
   checked,
+  tile,
   onChoose,
   children,
 }: {
   label: string;
   checked: boolean;
+  /** The tile's side, less where a narrow phone's cell is. */
+  tile: number;
   onChoose: () => void;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const tip = useTooltip();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a swatch or a glyph, drawn as the app draws its controls
     <button
-      ref={ref}
       type="button"
       role="radio"
       aria-checked={checked}
       aria-label={label}
       // One Tab stop a group, on what is chosen; the arrows reach the rest.
       tabIndex={checked ? 0 : -1}
-      className="folder-style-choice press"
-      onClick={onChoose}
+      className="folder-style-choice"
+      onClick={(e) => {
+        // A click on what the keys had focused leaves no ring behind (focusRing.ts).
+        if (e.detail) e.currentTarget.setAttribute(POINTER_FOCUS, "");
+        onChoose();
+      }}
       style={{
         height: isPhone ? TOUCH : 32,
         padding: 0,
         border: 0,
-        borderRadius: MENU_ROW_RADIUS,
+        background: "none",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         cursor: "pointer",
       }}
-      {...tip.handlers}
     >
-      {children}
-      {tip.shown && !isPhone && (
-        <Tooltip label={label} anchor={ref.current} testId="chrome-tooltip" />
-      )}
+      <span
+        className="folder-style-tile"
+        style={{
+          width: "100%",
+          maxWidth: tile,
+          aspectRatio: "1",
+          borderRadius: MENU_ROW_RADIUS,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {children}
+      </span>
     </button>
   );
 }
@@ -78,8 +95,8 @@ function Choice({
  * so both can be changed; a press outside, Escape or Back closes it. A popover
  * where the menu stood on the desktop, a sheet at the foot of the phone.
  *
- * What is chosen is told by more than its colour: a tick in the swatch, a
- * frame round the icon. The icons wear the chosen colour, since the sheet may
+ * What is chosen stands on a grey square, a step past the hover's, so it is
+ * told by more than its colour. The icons wear the chosen colour, since the sheet may
  * cover the folder's own row. The arrows move between choices and Enter or
  * Space chooses: choosing as they move would write the file at every step.
  */
@@ -95,7 +112,7 @@ export default function FolderStylePicker({
   onClose: () => void;
 }) {
   const { theme } = useTheme();
-  const { BG, TEXT } = theme;
+  const { TEXT } = theme;
   const style = useContext(FolderStylesContext).get(path);
   // A choice this version doesn't know is drawn as the default, and shown as it.
   const icon = FOLDER_ICONS.find(({ id }) => id && id === style?.icon)?.id ?? null;
@@ -209,6 +226,7 @@ export default function FolderStylePicker({
               key={label}
               label={label}
               checked={id === colour}
+              tile={isPhone ? TOUCH : 28}
               onChoose={() => onChoose({ colour: id })}
             >
               <span
@@ -217,14 +235,8 @@ export default function FolderStylePicker({
                   height: dot,
                   borderRadius: "50%",
                   background: folderInk(theme, id) ?? TEXT.secondary,
-                  color: BG.elevated,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
                 }}
-              >
-                {id === colour && <CheckIcon size={isPhone ? 18 : 13} />}
-              </span>
+              />
             </Choice>
           )),
         )}
@@ -236,23 +248,15 @@ export default function FolderStylePicker({
               key={label}
               label={label}
               checked={id === icon}
+              tile={isPhone ? TOUCH : 32}
               onChoose={() => onChoose({ icon: id })}
             >
-              <span
-                style={{
-                  width: isPhone ? TOUCH : 32,
-                  height: isPhone ? TOUCH : 32,
-                  boxSizing: "border-box",
-                  borderRadius: MENU_ROW_RADIUS,
-                  boxShadow: id === icon ? `inset 0 0 0 1.5px ${TEXT.primary}` : undefined,
-                  color: folderInk(theme, colour) ?? TEXT.secondary,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <FolderIcon name={id ?? undefined} size={isPhone ? 22 : 17} />
-              </span>
+              <FolderIcon
+                name={id ?? undefined}
+                size={isPhone ? 22 : 17}
+                color={folderInk(theme, colour) ?? TEXT.secondary}
+                strokeWidth={ICON_STROKE_PICKER}
+              />
             </Choice>
           )),
         )}

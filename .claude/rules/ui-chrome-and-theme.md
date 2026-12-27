@@ -44,7 +44,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
 
 `Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
 (but `FindBar`, the task tick). Two sizes (list, navigation) and two
-strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). Hit boxes are
+strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
 
 ## Window chrome
@@ -92,7 +92,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 (`MOTION_*`) moves popovers, dialogs, toasts, ticks and presses; never a spring.
 
 - **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`, inert); mounted, it would keep its focus trap and keys. Its root
-  is `position: fixed`. A menu is measured at its resting `scale` (`useMenuPosition`).
+  is `position: fixed`.
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
   `phone-press.spec.ts`. **A desktop tree row never fades** (it would trail the
@@ -143,9 +143,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
 - The active note is never bold or accent; only structure and actions get a glyph; an unnamed note reads `Untitled`, muted.
-- **A folder's icon and colour change its glyph alone**, wherever it is drawn (`FolderGlyph`):
+- **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
-  at once. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
+  at once; the chosen square is `BG.chosen`, a step past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
+- **A row stays lit while its menu or folder picker is open.**
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
   (`rowMenuAnchor`) so a flipped menu clears the row.
@@ -190,7 +191,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## Narrow desktop and the phone
 
-- **No touch layout, no overlay sidebar** at any desktop width.
+- **No touch layout, no overlay sidebar**.
 - **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
   (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
@@ -200,4 +201,4 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   **Cards: the last six edited, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **`PhoneSettings`: locations, ticked at the press; paths in details**.
   **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
-  most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.
+  most `rhythm.measure` ems**; margins go first, then gutters.

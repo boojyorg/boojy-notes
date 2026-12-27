@@ -159,6 +159,8 @@ const ICON_INLINE = 16;
 const ICON_CONTROL = 18;
 const ICON_STROKE = 1.5;
 const ICON_STROKE_NAV = 2;
+/** A folder's icons in their picker: chosen by eye, so a touch bolder than in a row. */
+export const ICON_STROKE_PICKER = 2.25;
 
 const base = { strokeWidth: ICON_STROKE };
 /** Sidebar navigation icons run one step heavier than content icons. */
@@ -215,10 +217,11 @@ export const FolderIcon = ({
   open = false,
   color = "currentColor",
   size: sz = ICON_INLINE,
+  strokeWidth = ICON_STROKE_NAV,
 }) => {
   const given = Object.hasOwn(FOLDER_GLYPHS, name) ? FOLDER_GLYPHS[name] : null;
   const Cmp = given ?? (open ? LuFolderOpen : LuFolder);
-  return <Cmp {...navBase} size={sz} color={color} />;
+  return <Cmp strokeWidth={strokeWidth} size={sz} color={color} />;
 };
 
 /** A file that is not a note: the kind its extension names (`utils/otherFiles.ts`). */

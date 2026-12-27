@@ -66,19 +66,20 @@ describe("a folder's icon and colour", () => {
     expect(close).not.toHaveBeenCalled();
   });
 
-  it("names all 32 choices, and says which is chosen by more than its colour", () => {
+  it("names all 32 choices, and has one of each group chosen, with no hover chip", () => {
     render(<Harness initial={new Map([["Uni/Work", { icon: "star", colour: "red" }]])} />);
     const all = screen.getAllByRole("radio");
     expect(all).toHaveLength(32);
-    for (const el of all) expect(el.getAttribute("aria-label")).toBeTruthy();
-    const ticked = colours()
-      .getAllByRole("radio")
-      .filter((el) => el.querySelector("svg.lucide-check"));
-    expect(ticked.map((el) => el.getAttribute("aria-label"))).toEqual(["Red"]);
-    const framed = icons()
-      .getAllByRole("radio")
-      .filter((el) => (el.firstElementChild as HTMLElement).style.boxShadow);
-    expect(framed.map((el) => el.getAttribute("aria-label"))).toEqual(["Star"]);
+    for (const el of all) {
+      expect(el.getAttribute("aria-label")).toBeTruthy();
+      expect(el.title).toBe("");
+    }
+    expect([chosen(colours()), chosen(icons())]).toEqual([["Red"], ["Star"]]);
+    // A swatch is its colour alone; the icons are bolder here than in a row.
+    expect(colours().getByRole("radio", { name: "Red" }).querySelector("svg")).toBeNull();
+    for (const el of icons().getAllByRole("radio"))
+      expect(el.querySelector("svg")?.getAttribute("stroke-width")).toBe("2.25");
+    expect(rowGlyph().getAttribute("stroke-width")).toBe("2");
   });
 
   it("is worked from the keyboard: arrows move and never choose, Escape closes", async () => {

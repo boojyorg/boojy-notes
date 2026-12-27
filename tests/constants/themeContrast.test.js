@@ -61,11 +61,11 @@ for (const theme of [NIGHT, DAY]) {
       }
     }
 
-    // A folder's icon, in the tree, the menus and the note's popup; the ground
-    // it is ticked with, in the picker, is the menu's own.
+    // A folder's icon, in the tree, the menus and the note's popup; and on the
+    // square that marks it chosen in the picker.
     for (const [name, ink] of Object.entries(theme.folderColours)) {
       it(`a ${name} folder's icon shows on every ground`, () => {
-        for (const ground of GROUNDS)
+        for (const ground of [...GROUNDS, "chosen"])
           expect(contrast(ink, theme.BG[ground])).toBeGreaterThanOrEqual(3);
       });
     }

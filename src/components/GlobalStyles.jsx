@@ -502,8 +502,11 @@ export default function GlobalStyles() {
           transition: color var(--motion-fast);
         }
         /* A swatch or icon in a folder's picker (FolderStylePicker). */
-        .folder-style-choice { background: transparent; }
-        :where(html:not(.is-phone)) .folder-style-choice:hover { background: ${theme.BG.hover}; }
+        .folder-style-tile { background: transparent; }
+        :where(html:not(.is-phone)) .folder-style-choice:hover .folder-style-tile,
+        .folder-style-choice:active .folder-style-tile { background: ${theme.BG.hover}; }
+        .folder-style-choice[aria-checked="true"] .folder-style-tile { background: ${theme.BG.chosen}; }
+        .folder-style-choice:active svg { scale: var(--press-icon-scale); }
         .sidebar-pinned-toggle:focus-visible { color: ${theme.TEXT.primary}; }
         @media (hover: hover) {
           .sidebar-pinned-toggle:hover { color: ${theme.TEXT.primary}; }
@@ -663,6 +666,11 @@ export default function GlobalStyles() {
         }
         /* Focus a click gave keeps no ring when a lone modifier is pressed
            (utils/focusRing). After every ring rule, so it outranks them. */
+        /* Round the drawn square, not the wider cell that is pressed. */
+        .folder-style-choice:focus-visible { outline: none; }
+        .folder-style-choice:focus-visible:not([data-pointer-focus]) .folder-style-tile {
+          outline: 2px solid var(--boojy-focus-ring); outline-offset: -2px;
+        }
         [data-pointer-focus]:focus-visible { outline: none; }
         /* The press squeezes the drawn box; the hit area around it never
            transforms. On .checkbox-box itself the scale would pull the

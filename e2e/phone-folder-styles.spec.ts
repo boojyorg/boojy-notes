@@ -45,6 +45,14 @@ test("a held folder's menu opens a sheet; both choices are applied at once and k
   expect(new Set(cells.slice(0, 8).map((c) => c.top)).size).toBe(1);
   expect(new Set(cells.slice(8).map((c) => c.top)).size).toBe(4);
 
+  // The row it is about stays lit above it.
+  await expect(row(page, "Work")).toHaveClass(/is-held/);
+  // What shows a choice's state is a square, whatever its cell's shape.
+  const squares = await sheet(page)
+    .locator(".folder-style-tile")
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  for (const s of squares) expect([Math.round(s.width), Math.round(s.height)]).toEqual([44, 44]);
+
   await sheet(page).getByRole("radio", { name: "Green" }).tap();
   await sheet(page).getByRole("radio", { name: "Leaf" }).tap();
   await expect.poll(() => styles(page)).toEqual({ Work: { icon: "leaf", colour: "green" } });
@@ -54,6 +62,7 @@ test("a held folder's menu opens a sheet; both choices are applied at once and k
   // A tap above closes it, and opens nothing under the finger.
   await page.touchscreen.tap(200, 60);
   await expect(sheet(page)).toHaveCount(0);
+  await expect(row(page, "Work")).not.toHaveClass(/is-held/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The folder still opens on a tap.
   await row(page, "Work").tap();

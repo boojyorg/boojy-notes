@@ -22,6 +22,7 @@ export const NIGHT = {
     surface: "#282828", // content hover
     divider: "#313131", // border, ink @ 8% on the sidebar
     hover: "#2D2D2D", // row/menu hover + selected
+    chosen: "#3A3A3A", // the choice made in a grid whose cells also hover (a folder's icon and colour)
   },
   TEXT: {
     primary: "#E7E6E5", // 13.9:1 on the sheet; one step warm (three read cream)
@@ -152,6 +153,7 @@ export const DAY = {
     surface: "#F4F4F5", // content hover
     divider: "#E9E9E9", // border, ink @ 8%
     hover: "#ECECEC", // row/tab hover + selected
+    chosen: "#DEDEDE", // NIGHT says what for
   },
   TEXT: {
     primary: "#14110F", // 18.3:1 on ground
@@ -207,7 +209,7 @@ export const DAY = {
   folderColours: {
     red: "#D13B3B",
     orange: "#C2570C",
-    yellow: "#A67F00",
+    yellow: "#9C7700",
     green: "#2E8540",
     blue: "#2F6FD6",
     purple: "#8250DF",

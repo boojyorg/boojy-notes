@@ -1831,7 +1831,7 @@ export default function BoojyNotes() {
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
             ctxMenuNoteId={ctxMenu?.type === "note" ? ctxMenu.id : null}
-            ctxMenuFolderId={ctxMenu?.type === "folder" ? ctxMenu.id : null}
+            ctxMenuFolderId={ctxMenu?.type === "folder" ? ctxMenu.id : (stylePicker?.path ?? null)}
             renameFolder={renameFolder}
             createFolder={createFolder}
             createNote={createNote}

@@ -130,8 +130,7 @@ test("the picker from the keyboard: opened from the row's menu, chosen, and focu
     await page.keyboard.press("ArrowRight");
     await expect(choice(page, "Default")).toBeFocused();
     await page.keyboard.press("ArrowRight");
-    // Focus from the keys names the swatch, as a rest on it does.
-    await expect(page.getByTestId("chrome-tooltip")).toHaveText("Red");
+    await expect(choice(page, "Red")).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
     await expect(choice(page, "Folder")).toBeFocused();
@@ -141,6 +140,123 @@ test("the picker from the keyboard: opened from the row's menu, chosen, and focu
     await page.keyboard.press("Escape");
     await expect(picker(page)).toHaveCount(0);
     await expect(row(page, "Work")).toBeFocused();
+  } finally {
+    await h.close();
+  }
+});
+
+/** A choice's square as it is drawn: its ground, its ring, its size and how far off its cell's centre. */
+const tile = (page: Page, name: string) =>
+  choice(page, name).evaluate((el) => {
+    const square = el.firstElementChild as HTMLElement;
+    const [s, c] = [square.getBoundingClientRect(), el.getBoundingClientRect()];
+    return {
+      ground: getComputedStyle(square).backgroundColor,
+      ring: getComputedStyle(square).outlineStyle,
+      size: [Math.round(s.width), Math.round(s.height)],
+      off: Math.round(
+        Math.abs(s.x + s.width / 2 - c.x - c.width / 2) +
+          Math.abs(s.y + s.height / 2 - c.y - c.height / 2),
+      ),
+    };
+  });
+
+test("a choice's square: clear at rest, grey under the pointer, a step darker once chosen; a ring for the keys alone", async () => {
+  const h = await launchApp(FILES);
+  try {
+    const { page } = h;
+    await openPicker(page, "Work");
+    for (const [rest, chosen, side] of [
+      ["Red", "Blue", 28],
+      ["Star", "Leaf", 32],
+    ] as const) {
+      expect(await tile(page, rest)).toEqual({
+        ground: "rgba(0, 0, 0, 0)",
+        ring: "none",
+        size: [side, side],
+        off: 0,
+      });
+      await choice(page, rest).hover();
+      const hovered = (await tile(page, rest)).ground;
+      expect(hovered).not.toBe("rgba(0, 0, 0, 0)");
+      await choice(page, chosen).click();
+      await expect(choice(page, chosen)).toHaveAttribute("aria-checked", "true");
+      const { ground, ring, size, off } = await tile(page, chosen);
+      expect([hovered, "rgba(0, 0, 0, 0)"]).not.toContain(ground);
+      expect({ ring, size, off }).toEqual({ ring: "none", size: [side, side], off: 0 });
+    }
+    // Hovered for longer than a chip waits, nothing names it on screen.
+    await choice(page, "Star").hover();
+    await page.waitForTimeout(900);
+    await expect(page.getByTestId("chrome-tooltip")).toHaveCount(0);
+
+    // The keys ring what they reach; a click on that very choice takes the ring off.
+    await page.keyboard.press("ArrowRight");
+    await expect(choice(page, "Music")).toBeFocused();
+    expect((await tile(page, "Music")).ring).toBe("solid");
+    await choice(page, "Music").click();
+    expect((await tile(page, "Music")).ring).toBe("none");
+    // The whole cell is the button, beyond its square.
+    const cell = (await choice(page, "Gift").boundingBox())!;
+    await page.mouse.click(cell.x + 1, cell.y + 1);
+    await expect(choice(page, "Gift")).toHaveAttribute("aria-checked", "true");
+  } finally {
+    await h.close();
+  }
+});
+
+test("a row stays lit while its menu, or the picker it led to, is open, and no longer", async () => {
+  const h = await launchApp(FILES);
+  try {
+    const { page } = h;
+    await expandAllFolders(page);
+    const ground = (path: string) =>
+      row(page, path).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const away = () => page.mouse.move(700, 500);
+    await away();
+    const plain = await ground("Home");
+    // The note left open keeps its own pill throughout.
+    const note = (name: string) => tree(page).locator(".sidebar-note", { hasText: name });
+    await note("List").click();
+
+    for (const open of [
+      () => row(page, "Work").click({ button: "right" }),
+      async () => {
+        await row(page, "Work").hover();
+        await row(page, "Work").getByRole("button", { name: "Folder actions" }).click();
+      },
+    ]) {
+      await open();
+      await away();
+      await expect(page.getByRole("menu")).toBeVisible();
+      expect(await ground("Work")).not.toBe(plain);
+      expect(await ground("Home")).toBe(plain);
+      // Watched through the hand-over: no frame without the pill.
+      await row(page, "Work").evaluate((el) => {
+        const w = window as unknown as { __unlit: number };
+        w.__unlit = 0;
+        new MutationObserver(() => {
+          if (!el.classList.contains("is-held")) w.__unlit++;
+        }).observe(el, { attributes: true, attributeFilter: ["class"] });
+      });
+      await page.getByRole("menuitem", { name: "Icon and colour" }).click();
+      await choice(page, "Blue").click();
+      await away();
+      expect(await ground("Work")).not.toBe(plain);
+      expect(await page.evaluate(() => (window as unknown as { __unlit: number }).__unlit)).toBe(0);
+      await page.keyboard.press("Escape");
+      await expect(picker(page)).toHaveCount(0);
+      await expect.poll(() => ground("Work")).toBe(plain);
+      await expect(note("List")).toHaveClass(/is-open/);
+    }
+
+    // A note's row, by its ···.
+    await note("Brief").hover();
+    await note("Brief").getByRole("button", { name: "Note actions" }).click();
+    await away();
+    await expect(note("Brief")).toHaveClass(/is-held/);
+    await page.keyboard.press("Escape");
+    await expect(note("Brief")).not.toHaveClass(/is-held/);
   } finally {
     await h.close();
   }
