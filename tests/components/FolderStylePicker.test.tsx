@@ -92,11 +92,11 @@ describe("a folder's icon and colour", () => {
     key("End");
     expect(focused()).toBe("Pink");
     key("ArrowDown");
-    expect(focused()).toBe("Document");
+    expect(focused()).toBe("Star");
     key("ArrowDown");
-    expect(focused()).toBe("Checklist");
+    expect(focused()).toBe("Plane");
     key("ArrowLeft");
-    expect(focused()).toBe("Calendar");
+    expect(focused()).toBe("Wallet");
     key("ArrowUp");
     key("ArrowUp");
     expect(focused()).toBe("Purple");

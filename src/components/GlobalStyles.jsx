@@ -506,6 +506,8 @@ export default function GlobalStyles() {
         :where(html:not(.is-phone)) .folder-style-choice:hover .folder-style-tile,
         .folder-style-choice:active .folder-style-tile { background: ${theme.BG.hover}; }
         .folder-style-choice[aria-checked="true"] .folder-style-tile { background: ${theme.BG.chosen}; }
+        /* Smaller only where the tile is (the phone at a large interface size). */
+        .folder-style-tile svg { max-width: 70%; height: auto; }
         .folder-style-choice:active svg { scale: var(--press-icon-scale); }
         .sidebar-pinned-toggle:focus-visible { color: ${theme.TEXT.primary}; }
         @media (hover: hover) {
@@ -666,7 +668,7 @@ export default function GlobalStyles() {
         }
         /* Focus a click gave keeps no ring when a lone modifier is pressed
            (utils/focusRing). After every ring rule, so it outranks them. */
-        /* Round the drawn square, not the wider cell that is pressed. */
+        /* Round the drawn tile, not the wider cell that is pressed. */
         .folder-style-choice:focus-visible { outline: none; }
         .folder-style-choice:focus-visible:not([data-pointer-focus]) .folder-style-tile {
           outline: 2px solid var(--boojy-focus-ring); outline-offset: -2px;

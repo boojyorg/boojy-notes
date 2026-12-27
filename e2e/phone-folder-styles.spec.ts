@@ -32,27 +32,8 @@ test("a held folder's menu opens a sheet; both choices are applied at once and k
   expect(Math.round(box.x)).toBe(0);
   expect(Math.round(box.width)).toBe(412);
   expect(Math.round(box.y + box.height)).toBe(800);
-  // Every choice is a finger's size, eight and six to a row, none cut off.
-  const cells = await sheet(page)
-    .getByRole("radio")
-    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-  expect(cells).toHaveLength(32);
-  for (const c of cells) {
-    expect(c.height).toBeGreaterThanOrEqual(40);
-    expect(c.width).toBeGreaterThanOrEqual(40);
-    expect(c.right).toBeLessThanOrEqual(412);
-  }
-  expect(new Set(cells.slice(0, 8).map((c) => c.top)).size).toBe(1);
-  expect(new Set(cells.slice(8).map((c) => c.top)).size).toBe(4);
-
   // The row it is about stays lit above it.
   await expect(row(page, "Work")).toHaveClass(/is-held/);
-  // What shows a choice's state is a square, whatever its cell's shape.
-  const squares = await sheet(page)
-    .locator(".folder-style-tile")
-    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-  for (const s of squares) expect([Math.round(s.width), Math.round(s.height)]).toEqual([44, 44]);
-
   await sheet(page).getByRole("radio", { name: "Green" }).tap();
   await sheet(page).getByRole("radio", { name: "Leaf" }).tap();
   await expect.poll(() => styles(page)).toEqual({ Work: { icon: "leaf", colour: "green" } });
@@ -82,4 +63,72 @@ test("Android's Back closes the sheet alone", async ({ page }) => {
   );
   await expect(sheet(page)).toHaveCount(0);
   await expect(row(page, "Work")).toBeVisible();
+});
+
+// Eight across wherever that leaves a finger's room; the icons six to a row on
+// a narrower screen or at a larger interface size. Nothing touches or is cut off.
+for (const [width, scale, across] of [
+  [412, 100, 8],
+  [360, 100, 8],
+  [320, 100, 6],
+  [412, 150, 6],
+  [360, 200, 6],
+] as const) {
+  test.describe(`${width} wide at ${scale}%`, () => {
+    test.use({ viewport: { width, height: 800 } });
+    test(`the icons are ${across} to a row, evenly spaced`, async ({ page }) => {
+      await page.addInitScript((s) => {
+        localStorage.setItem("boojy-ui-scale-phone-rebased", "1");
+        localStorage.setItem("boojy-ui-scale", String(s));
+      }, scale);
+      await openPhone(page, FILES);
+      await openSheet(page, "Work");
+      const rects = (selector: string) =>
+        sheet(page)
+          .locator(selector)
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      const cells = await rects("[role='radio']");
+      const tiles = await rects(".folder-style-tile");
+      const drawn = await rects(".folder-style-tile > *");
+      expect(cells).toHaveLength(32);
+      const gap = 4 * 1.1 * (scale / 100);
+      for (const [i, c] of cells.entries()) {
+        expect(c.left).toBeGreaterThanOrEqual(0);
+        expect(c.right).toBeLessThanOrEqual(width);
+        expect(c.height).toBeGreaterThanOrEqual(39.9);
+        expect(c.width).toBeGreaterThanOrEqual(width === 320 ? 38 : 40);
+        const t = tiles[i];
+        expect(Math.abs(t.width - t.height)).toBeLessThan(1);
+        // The glyph or the dot stays clear of its tile's edge.
+        expect(drawn[i].width).toBeLessThan(t.width * 0.75);
+        const [at, n] = i < 8 ? [i, 8] : [i - 8, across];
+        if (at % n) expect(Math.abs(t.left - tiles[i - 1].right - gap)).toBeLessThan(1);
+        if (at >= n) expect(Math.abs(t.top - tiles[i - n].bottom - gap)).toBeLessThan(1);
+      }
+      expect(new Set(cells.slice(8).map((c) => Math.round(c.top))).size).toBe(24 / across);
+      const box = (await sheet(page).boundingBox())!;
+      expect(box.y).toBeGreaterThan(0);
+      expect(Math.round(box.y + box.height)).toBe(800);
+    });
+  });
+}
+
+test.describe("a phone on its side", () => {
+  test.use({ viewport: { width: 800, height: 360 } });
+  test("at a large interface size the sheet stays on the screen and scrolls to its last icon", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("boojy-ui-scale-phone-rebased", "1");
+      localStorage.setItem("boojy-ui-scale", "150");
+    });
+    await openPhone(page, FILES);
+    await row(page, "Work").scrollIntoViewIfNeeded();
+    await openSheet(page, "Work");
+    const box = (await sheet(page).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(Math.round(box.y + box.height)).toBe(360);
+    await sheet(page).getByRole("radio", { name: "Gift" }).tap();
+    await expect.poll(() => styles(page)).toEqual({ Work: { icon: "gift" } });
+  });
 });

@@ -145,7 +145,7 @@ test("the picker from the keyboard: opened from the row's menu, chosen, and focu
   }
 });
 
-/** A choice's square as it is drawn: its ground, its ring, its size and how far off its cell's centre. */
+/** A choice's tile as it is drawn: its ground, its ring, its size and how far off its cell's centre. */
 const tile = (page: Page, name: string) =>
   choice(page, name).evaluate((el) => {
     const square = el.firstElementChild as HTMLElement;
@@ -153,6 +153,7 @@ const tile = (page: Page, name: string) =>
     return {
       ground: getComputedStyle(square).backgroundColor,
       ring: getComputedStyle(square).outlineStyle,
+      round: getComputedStyle(square).borderRadius === "50%",
       size: [Math.round(s.width), Math.round(s.height)],
       off: Math.round(
         Math.abs(s.x + s.width / 2 - c.x - c.width / 2) +
@@ -161,18 +162,19 @@ const tile = (page: Page, name: string) =>
     };
   });
 
-test("a choice's square: clear at rest, grey under the pointer, a step darker once chosen; a ring for the keys alone", async () => {
+test("a choice's tile: clear at rest, grey under the pointer, a step darker once chosen; a ring for the keys alone", async () => {
   const h = await launchApp(FILES);
   try {
     const { page } = h;
     await openPicker(page, "Work");
     for (const [rest, chosen, side] of [
-      ["Red", "Blue", 28],
-      ["Star", "Leaf", 32],
+      ["Red", "Blue", 30],
+      ["Star", "Leaf", 30],
     ] as const) {
       expect(await tile(page, rest)).toEqual({
         ground: "rgba(0, 0, 0, 0)",
         ring: "none",
+        round: rest === "Red",
         size: [side, side],
         off: 0,
       });
@@ -200,6 +202,40 @@ test("a choice's square: clear at rest, grey under the pointer, a step darker on
     const cell = (await choice(page, "Gift").boundingBox())!;
     await page.mouse.click(cell.x + 1, cell.y + 1);
     await expect(choice(page, "Gift")).toHaveAttribute("aria-checked", "true");
+  } finally {
+    await h.close();
+  }
+});
+
+test("eight across in one grid: every tile 4px from the next, a wider gap under the swatches, at 200% too", async () => {
+  const h = await launchApp(FILES);
+  try {
+    const { page } = h;
+    for (const scale of [100, 200]) {
+      await page.evaluate((s) => localStorage.setItem("boojy-ui-scale", String(s)), scale);
+      await page.reload();
+      await openPicker(page, "Work");
+      const { tiles, box, screen } = await picker(page).evaluate((el) => ({
+        tiles: [...el.querySelectorAll(".folder-style-tile")].map((t) =>
+          t.getBoundingClientRect().toJSON(),
+        ),
+        box: el.getBoundingClientRect().toJSON(),
+        screen: [window.innerWidth, window.innerHeight],
+      }));
+      const px = (n: number) => Math.round((n * 100) / scale);
+      expect(px(box.width)).toBe(286);
+      expect(box.right).toBeLessThanOrEqual(screen[0]);
+      expect(box.bottom).toBeLessThanOrEqual(screen[1]);
+      for (const [i, t] of tiles.entries()) {
+        expect([px(t.width), px(t.height)]).toEqual([30, 30]);
+        if (i % 8) expect(px(t.left - tiles[i - 1].right)).toBe(4);
+        if (i >= 8) {
+          expect(px(t.top - tiles[i - 8].bottom)).toBe(i < 16 ? 10 : 4);
+          expect(px(t.left - tiles[i - 8].left)).toBe(0);
+        }
+      }
+      await page.keyboard.press("Escape");
+    }
   } finally {
     await h.close();
   }

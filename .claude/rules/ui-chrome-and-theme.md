@@ -145,7 +145,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - The active note is never bold or accent; only structure and actions get a glyph; an unnamed note reads `Untitled`, muted.
 - **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
-  at once; the chosen square is `BG.chosen`, a step past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
+  at once, eight across; the chosen tile is `BG.chosen`, past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
 - **A row stays lit while its menu or folder picker is open.**
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useRef } from "react";
 import { createPortal } from "react-dom";
-import { MENU_ROW_RADIUS, TOUCH } from "../constants/layout";
+import { MENU_ROW_RADIUS } from "../constants/layout";
 import { Z } from "../constants/zIndex";
 import { FolderStylesContext } from "../context/FolderStylesContext";
 import { useExitGhost } from "../hooks/useExitGhost";
@@ -8,6 +8,8 @@ import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useMenuPosition } from "../hooks/useMenuPosition";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
+import { useWindowWidth } from "../hooks/useWindowWidth";
+import { cssZoom } from "../utils/domHelpers";
 import {
   FOLDER_COLOURS,
   FOLDER_ICONS,
@@ -16,32 +18,50 @@ import {
 } from "../utils/folderStyles";
 import { POINTER_FOCUS } from "../utils/focusRing";
 import { isPhone } from "../utils/platform";
-import { NAV_BAR_H } from "../utils/uiScale";
+import { atScale, NAV_BAR_H } from "../utils/uiScale";
 import { baseName } from "../utils/vaultPath";
 import { folderInk } from "./FolderGlyph";
 import { FolderIcon, ICON_STROKE_PICKER } from "./Icons";
 import { type MenuAnchor, menuSurface } from "./Menu";
 import { SCRIM } from "./settings/SettingsPrimitives";
 
-const COLUMNS = { colour: FOLDER_COLOURS.length, icon: 6 };
 type Group = keyof FolderStyle;
+
+/** One grid for both: the swatches are its first row. */
+const COLUMNS = FOLDER_COLOURS.length;
+/** Between two tiles, across and down; each cell keeps half of it on every side. */
+const TILE_GAP = 4;
+/** The desktop's cell: a 30px tile and its gap. */
+const CELL = 34;
+/** The surface's own margin. */
+const PAD = 6;
+/** On the phone the cells share the sheet's width, up to this. */
+const PHONE_CELL_MAX = 52;
+/**
+ * The narrowest cell an icon is comfortable in, a hair under TOUCH so that a
+ * phone 360 wide still has all eight across. A narrower screen, or a larger
+ * interface size, has its icons six to a row.
+ */
+const PHONE_CELL_MIN = 39;
+/** Icons to a row on a phone `width` wide, in the app's own pixels. */
+const phoneIconColumns = (width: number) =>
+  (width - 2 * PAD) / COLUMNS >= PHONE_CELL_MIN ? COLUMNS : 6;
 
 /**
  * One swatch or icon, named for a reader alone. The button is the whole cell,
- * so a press has no gaps to fall in; what shows its state is the square tile
- * centred in it (`.folder-style-tile` in GlobalStyles).
+ * so a press has no gaps to fall in; what shows its state is the tile centred
+ * in it, round for a swatch (`.folder-style-tile` in GlobalStyles).
  */
 function Choice({
   label,
   checked,
-  tile,
+  round,
   onChoose,
   children,
 }: {
   label: string;
   checked: boolean;
-  /** The tile's side, less where a narrow phone's cell is. */
-  tile: number;
+  round?: boolean;
   onChoose: () => void;
   children: ReactNode;
 }) {
@@ -61,7 +81,11 @@ function Choice({
         onChoose();
       }}
       style={{
-        height: isPhone ? TOUCH : 32,
+        width: "100%",
+        minWidth: 0,
+        aspectRatio: "1",
+        // The narrowest screens squeeze a swatch's cell: it stays a finger tall.
+        minHeight: isPhone ? atScale("40px") : undefined,
         padding: 0,
         border: 0,
         background: "none",
@@ -74,10 +98,9 @@ function Choice({
       <span
         className="folder-style-tile"
         style={{
-          width: "100%",
-          maxWidth: tile,
+          width: `calc(100% - ${TILE_GAP}px)`,
           aspectRatio: "1",
-          borderRadius: MENU_ROW_RADIUS,
+          borderRadius: round ? "50%" : MENU_ROW_RADIUS,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -95,9 +118,9 @@ function Choice({
  * so both can be changed; a press outside, Escape or Back closes it. A popover
  * where the menu stood on the desktop, a sheet at the foot of the phone.
  *
- * What is chosen stands on a grey square, a step past the hover's, so it is
- * told by more than its colour. The icons wear the chosen colour, since the sheet may
- * cover the folder's own row. The arrows move between choices and Enter or
+ * What is chosen stands on a grey tile, a step past the hover's, so it is told
+ * by more than its colour. The icons wear the chosen colour, since the sheet
+ * may cover the folder's own row. The arrows move between choices and Enter or
  * Space chooses: choosing as they move would write the file at every step.
  */
 export default function FolderStylePicker({
@@ -126,6 +149,9 @@ export default function FolderStylePicker({
   useExitGhost(scrimRef, isPhone);
   const pos = useMenuPosition(surfaceRef, !isPhone, anchor);
 
+  const screen = useWindowWidth() / cssZoom(document.documentElement);
+  const columns = { colour: COLUMNS, icon: isPhone ? phoneIconColumns(screen) : COLUMNS };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const choices = (group: Group) => [
@@ -148,13 +174,13 @@ export default function FolderStylePicker({
     else if (step) list[i + step]?.focus();
     else {
       const down = e.key === "ArrowDown";
-      const next = list[i + (down ? 1 : -1) * COLUMNS[group]];
+      const next = list[i + (down ? 1 : -1) * columns[group]];
       const other = group === "colour" ? "icon" : "colour";
       if (next) next.focus();
       else if (down === (group === "colour")) {
         // Over the gap between the two: the choice nearest under or over this one.
-        const across = (i % COLUMNS[group]) / (COLUMNS[group] - 1);
-        choices(other)[Math.round(across * (COLUMNS[other] - 1))]?.focus();
+        const across = (i % columns[group]) / (columns[group] - 1);
+        choices(other)[Math.round(across * (columns[other] - 1))]?.focus();
       }
     }
   };
@@ -164,7 +190,12 @@ export default function FolderStylePicker({
       role="radiogroup"
       aria-label={label}
       data-choices={group}
-      style={{ display: "grid", gridTemplateColumns: `repeat(${COLUMNS[group]}, 1fr)` }}
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${columns[group]}, minmax(0, 1fr))`,
+        width: "100%",
+        maxWidth: isPhone ? COLUMNS * PHONE_CELL_MAX : undefined,
+      }}
     >
       {children}
     </div>
@@ -204,7 +235,11 @@ export default function FolderStylePicker({
           boxSizing: "border-box",
           display: "flex",
           flexDirection: "column",
-          gap: isPhone ? 12 : 6,
+          alignItems: "center",
+          gap: isPhone ? 8 : 6,
+          // A phone on its side at a large interface size: the sheet scrolls.
+          maxHeight: atScale("100vh"),
+          overflowY: "auto",
           ...(isPhone
             ? {
                 left: 0,
@@ -212,9 +247,14 @@ export default function FolderStylePicker({
                 bottom: 0,
                 border: "none",
                 borderRadius: "16px 16px 0 0",
-                padding: `16px 12px calc(12px + ${NAV_BAR_H})`,
+                padding: `12px ${PAD}px calc(12px + ${NAV_BAR_H})`,
               }
-            : { top: pos?.top, left: pos?.left, width: 244, padding: 8 }),
+            : {
+                top: pos?.top,
+                left: pos?.left,
+                width: COLUMNS * CELL + 2 * PAD + 2,
+                padding: PAD,
+              }),
           ["WebkitAppRegion" as string]: "no-drag",
         }}
       >
@@ -226,13 +266,15 @@ export default function FolderStylePicker({
               key={label}
               label={label}
               checked={id === colour}
-              tile={isPhone ? TOUCH : 28}
+              round
               onChoose={() => onChoose({ colour: id })}
             >
               <span
                 style={{
                   width: dot,
-                  height: dot,
+                  // Smaller only where the cell is (the phone at a large interface size).
+                  maxWidth: "66%",
+                  aspectRatio: "1",
                   borderRadius: "50%",
                   background: folderInk(theme, id) ?? TEXT.secondary,
                 }}
@@ -248,7 +290,6 @@ export default function FolderStylePicker({
               key={label}
               label={label}
               checked={id === icon}
-              tile={isPhone ? TOUCH : 32}
               onChoose={() => onChoose({ icon: id })}
             >
               <FolderIcon
