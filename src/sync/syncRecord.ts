@@ -1,3 +1,4 @@
+import { PINS_FILE, serializePins } from "../utils/pinned";
 import {
   CursorResetError,
   keyOf,
@@ -63,10 +64,12 @@ export interface SyncRecord {
   /** The same of files waiting in Dropbox: the phone was found to hold none of the synced notes. */
   heldThere?: string[];
   /**
-   * The pinned notes both sides held when `.boojy/pinned.json` last synced,
-   * and that file's hash: what a change on both sides is merged against
-   * (the engine's `mergePinned`). Absent before then, or if it was unreadable.
+   * The app's own files (`VAULT_FILES`) as both sides held them when each last
+   * synced, and that text's hash: what a change on both sides is merged
+   * against (the engine's `mergeVaultFile`). None before then, or if unreadable.
    */
+  bases?: Record<string, { hash: string; text: string }>;
+  /** The pins' own, in records written before the folders' icons; read once, into `bases`. */
   pins?: { hash: string; pinned: string[] };
 }
 
@@ -85,6 +88,11 @@ export async function loadRecord(local: LocalStore): Promise<SyncRecord> {
   if (!text) return empty();
   const parsed = JSON.parse(text) as SyncRecord;
   if (parsed.version !== 1) throw new Error(`Unknown sync record version ${parsed.version}`);
+  if (parsed.pins) {
+    const { hash, pinned } = parsed.pins;
+    parsed.bases = { [PINS_FILE]: { hash, text: serializePins(pinned) }, ...parsed.bases };
+    delete parsed.pins;
+  }
   return parsed;
 }
 

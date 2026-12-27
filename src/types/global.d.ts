@@ -10,6 +10,7 @@ import type { OpenRequest } from "../../electron/openRequests";
 import type { OtherFile } from "../../electron/folders";
 import type { Version } from "../../electron/history";
 import type { SpellingState } from "../../electron/spelling";
+import type { FolderStyleChoice, FolderStyleList } from "../utils/folderStyles";
 import type { VaultEntry } from "../../electron/vaults";
 import type { Note } from "./notes";
 
@@ -172,6 +173,11 @@ declare global {
       /** Pins the note before another pin, or last (`null`). */
       placePin: (noteId: string, beforeId: string | null) => Promise<string[]>;
       onPinsChanged: (callback: () => void) => () => void;
+      /** Folders' icons and colours by path (electron/folderStyles.ts). */
+      readFolderStyles: () => Promise<FolderStyleList>;
+      /** Gives a folder an icon or a colour, null for the default; answers every folder's. */
+      styleFolder: (path: string, choice: FolderStyleChoice) => Promise<FolderStyleList>;
+      onFolderStylesChanged: (callback: () => void) => () => void;
       /** Version history (electron/history.ts): a note's past, kept outside the vault. */
       history: {
         savePoint: (

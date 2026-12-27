@@ -501,6 +501,9 @@ export default function GlobalStyles() {
           color: ${theme.TEXT.muted};
           transition: color var(--motion-fast);
         }
+        /* A swatch or icon in a folder's picker (FolderStylePicker). */
+        .folder-style-choice { background: transparent; }
+        :where(html:not(.is-phone)) .folder-style-choice:hover { background: ${theme.BG.hover}; }
         .sidebar-pinned-toggle:focus-visible { color: ${theme.TEXT.primary}; }
         @media (hover: hover) {
           .sidebar-pinned-toggle:hover { color: ${theme.TEXT.primary}; }

@@ -130,6 +130,29 @@ import {
   Unlink as LuUnlink,
   Workflow as LuWorkflow,
   X as LuX,
+  BookOpen as LuBookOpen,
+  Bookmark as LuBookmark,
+  Briefcase as LuBriefcase,
+  CalendarDays as LuCalendarDays,
+  Camera as LuCamera,
+  Car as LuCar,
+  Dumbbell as LuDumbbell,
+  Gift as LuGift,
+  GraduationCap as LuGraduationCap,
+  Heart as LuHeart,
+  House as LuHouse,
+  Leaf as LuLeaf,
+  Lightbulb as LuLightbulb,
+  ListChecks as LuListChecks,
+  MapPin as LuMapPin,
+  Music as LuMusic,
+  Palette as LuPalette,
+  Plane as LuPlane,
+  ShoppingCart as LuShoppingCart,
+  Star as LuStar,
+  Utensils as LuUtensils,
+  Wallet as LuWallet,
+  Wrench as LuWrench,
 } from "lucide-react";
 
 const ICON_INLINE = 16;
@@ -160,8 +183,41 @@ export const ChevronLeftIcon = contentIcon(LuChevronLeft);
 export const FoldChevronIcon = navIcon(LuChevronDown);
 
 // ── Tree items ────────────────────────────────────────────────────────────
-export const FolderIcon = ({ open = false, color = "currentColor", size: sz = ICON_INLINE }) => {
-  const Cmp = open ? LuFolderOpen : LuFolder;
+/** The icons a folder can be given, by the name the vault keeps (`utils/folderStyles.ts`). */
+const FOLDER_GLYPHS = {
+  house: LuHouse,
+  briefcase: LuBriefcase,
+  "graduation-cap": LuGraduationCap,
+  "book-open": LuBookOpen,
+  "file-text": LuFileText,
+  heart: LuHeart,
+  star: LuStar,
+  lightbulb: LuLightbulb,
+  bookmark: LuBookmark,
+  "calendar-days": LuCalendarDays,
+  "list-checks": LuListChecks,
+  utensils: LuUtensils,
+  "shopping-cart": LuShoppingCart,
+  wallet: LuWallet,
+  plane: LuPlane,
+  car: LuCar,
+  "map-pin": LuMapPin,
+  dumbbell: LuDumbbell,
+  leaf: LuLeaf,
+  music: LuMusic,
+  camera: LuCamera,
+  wrench: LuWrench,
+  gift: LuGift,
+};
+/** `name`: the icon the folder was given; none, or one not known here, is the folder itself. */
+export const FolderIcon = ({
+  name = "",
+  open = false,
+  color = "currentColor",
+  size: sz = ICON_INLINE,
+}) => {
+  const given = Object.hasOwn(FOLDER_GLYPHS, name) ? FOLDER_GLYPHS[name] : null;
+  const Cmp = given ?? (open ? LuFolderOpen : LuFolder);
   return <Cmp {...navBase} size={sz} color={color} />;
 };
 
@@ -269,6 +325,8 @@ export const RestoreIcon = navIcon(LuRotateCcw);
 /** Version History: the ··· item, the list's header and the past-version pill. */
 export const HistoryIcon = navIcon(LuHistory);
 export const PencilIcon = navIcon(LuPencil);
+/** Icon and colour, in a folder's menu. */
+export const PaletteIcon = navIcon(LuPalette);
 export const InfoIcon = navIcon(LuInfo);
 export const CopyIcon = navIcon(LuCopy);
 /** Copy to the clipboard (a note's or blocks' Copy); Duplicate keeps the two sheets. */

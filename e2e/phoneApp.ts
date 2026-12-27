@@ -181,6 +181,13 @@ export const pinsOnPhone = (page: Page) =>
     return data ? (JSON.parse(atob(data)).pinned as string[]) : [];
   });
 
+/** A file of the vault's as the stand-in disk holds it; null when there is none. */
+export const vaultFileOnPhone = (page: Page, rel: string) =>
+  page.evaluate((at) => {
+    const data = (window as unknown as PhoneWindow).__phone.files.get(`vault/${at}`);
+    return data === undefined ? null : atob(data);
+  }, rel);
+
 /** How many times the phone was told to buzz. */
 export const holdsFelt = (page: Page) =>
   page.evaluate(() => (window as unknown as PhoneWindow).__phone.felt);

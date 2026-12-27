@@ -227,6 +227,7 @@ test("a folder's Move to… disables the folder and everything inside it, and mo
       "New note",
       "New folder",
       "Rename",
+      "Icon and colour",
       "Duplicate folder",
       "Move to…",
       "Delete folder",

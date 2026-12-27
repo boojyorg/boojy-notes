@@ -122,6 +122,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   togglePin: (noteId) => ipcRenderer.invoke("toggle-pin", noteId),
   placePin: (noteId, beforeId) => ipcRenderer.invoke("place-pin", noteId, beforeId),
   onPinsChanged: subscribe("pins-changed"),
+  // Folders' icons and colours, by path (`.boojy/folders.json`).
+  readFolderStyles: () => ipcRenderer.invoke("read-folder-styles"),
+  styleFolder: (path, choice) => ipcRenderer.invoke("style-folder", path, choice),
+  onFolderStylesChanged: subscribe("folder-styles-changed"),
   history: {
     savePoint: (noteId) => ipcRenderer.invoke("history-save-point", noteId),
     name: (noteId, versionId, name) => ipcRenderer.invoke("history-name", noteId, versionId, name),

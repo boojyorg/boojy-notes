@@ -61,7 +61,7 @@ Identity is the inode, read exact (`fileIdentity`; a save's, from its open temp 
   over any other, looked at again before its rename, into `takeOutsideVersion`.
   `seen-before-taken.spec.ts`.
 - **Once conflicted, the local one never goes over the outside path**: each flush
-  retries the copy (`copyInFlight`). No merging. `external-edit.spec.ts`.
+  retries the copy (`copyInFlight`). `external-edit.spec.ts`.
 
 ## A dirty mark is cleared only by a write of the version the note holds now
 
@@ -71,12 +71,12 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Folders are directories
 
 - Every directory shows, even empty, but dot ones and `attachments`.
-- **The main process alone names folders** (`folders.ts`): sanitises and de-duplicates
-  a new last segment, keeps a moved folder's disk name, never escapes the vault
-  (`resolveVaultDir`), answers with the final path.
+- **The main process alone names folders**: sanitises and de-duplicates
+  a new last segment, keeps a moved folder's disk name, answers with
+  the final path.
 - Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the Trash flush.
 - **A missing chosen vault is never recreated**; writes refuse.
-- **Storage locations** (`vaults.ts`): `open-vault` takes only a listed, present path.
+- **Storage locations**: `open-vault` takes only a listed, present path.
   Remove never touches the folder; **Rename is a label (`vaultLabels`), never the folder's
   name**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
@@ -84,8 +84,10 @@ mid-write is lost. `write-in-flight.spec.ts`.
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
 - **Files that are not notes** (`read-other-files`) are listed, not watched: re-read with the folders and on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
-- **Pinned notes: `.boojy/pinned.json`, paths in order**, each change applied to the file as
-  it is (`pinned.ts`). **The one hidden file synced: merged (`mergePins`), never deleted, no note to `heldForAnswer`.** `pinned.spec.ts`, `engine.test.ts`.
+- **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
+  are kept by path**, each change applied to the file as it is; the app's own renames, moves and
+  deletes carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
+  note to `heldForAnswer`.** `pinned.spec.ts`, `folder-styles.spec.ts`, `engine.test.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
   user; else the default folder waits for `complete-setup`. `vault-root.spec.ts`,
   `first-run.spec.ts`.
@@ -108,9 +110,9 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest path, ties A–Z. Actions take the path the block found; a paste, a name no file has.
+the note's folder, then by name, shortest path, ties A–Z. Actions take the path the block found; a paste, a free name.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
-never the host** (Chromium refuses spaces). `attachment-names.spec.ts`.
+never the host**. `attachment-names.spec.ts`.
 
 ## Version history keeps what the file held
 

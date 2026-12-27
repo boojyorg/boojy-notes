@@ -746,3 +746,54 @@ describe("pinned notes: the vault's own file, by the desktop's rules", () => {
     expect(await vault.api.readPins()).toEqual([]);
   });
 });
+
+describe("folders' icons and colours: the vault's own file, by the desktop's rules", () => {
+  const STYLES = ".boojy/folders.json";
+  const stylesOnDisk = async () => JSON.parse(await onDisk(STYLES)).folders;
+
+  it("follows a folder through a rename and a move, and goes with a deleted one", async () => {
+    await vault.api.writeNote(note("n1", "Brief", "b", "Work"));
+    await vault.api.createFolder("Archive");
+    expect(await vault.api.readFolderStyles()).toEqual([]);
+    const told = vi.fn();
+    vault.api.onFolderStylesChanged(told);
+    onLocalChange.mockClear();
+    await vault.api.styleFolder("Work", { icon: "briefcase" });
+    expect(await vault.api.styleFolder("Work", { colour: "blue" })).toEqual([
+      ["Work", { icon: "briefcase", colour: "blue" }],
+    ]);
+    // Told to the window, and to sync.
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(onLocalChange).toHaveBeenCalledTimes(2);
+    await vault.api.renameFolder("Work", "Jobs");
+    await vault.api.renameFolder("Jobs", "Archive/Jobs");
+    expect(await stylesOnDisk()).toEqual({ "Archive/Jobs": { icon: "briefcase", colour: "blue" } });
+    await vault.api.trashNote("n1");
+    await vault.api.deleteFolder("Archive/Jobs");
+    expect(await stylesOnDisk()).toEqual({});
+  });
+
+  it("a folder not there is given none, and a file that can't be read is left alone", async () => {
+    await vault.api.styleFolder("Missing", { icon: "star" });
+    await expect(onDisk(STYLES)).rejects.toThrow();
+    await vault.api.createFolder("Work");
+    await fs.mkdir(path.join(root, "vault", ".boojy"), { recursive: true });
+    await fs.writeFile(path.join(root, "vault", STYLES), "{ not json");
+    expect(await vault.api.readFolderStyles()).toEqual([]);
+    await vault.api.renameFolder("Work", "Jobs");
+    expect(await onDisk(STYLES)).toBe("{ not json");
+  });
+
+  it("is shown to the sync engine, and what it writes is told", async () => {
+    await vault.api.createFolder("Work");
+    await vault.api.styleFolder("Work", { icon: "star" });
+    expect((await vault.store.list()).files).toEqual([STYLES]);
+    const told = vi.fn();
+    vault.api.onFolderStylesChanged(told);
+    const next = bytes('{"version":1,"folders":{"Work":{"colour":"red"}}}');
+    const was = (await vault.store.hash?.(STYLES)) ?? null;
+    expect(await vault.store.writeIfUnchanged(STYLES, next, was)).toBe(true);
+    expect(told).toHaveBeenCalled();
+    expect(await vault.api.readFolderStyles()).toEqual([["Work", { colour: "red" }]]);
+  });
+});

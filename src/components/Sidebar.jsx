@@ -27,7 +27,6 @@ import {
   AttachmentsIcon,
   TrashIcon,
   FoldChevronIcon,
-  FolderIcon,
   OffloadedIcon,
   UnreadableIcon,
   NewFolderIcon,
@@ -57,6 +56,7 @@ import RecentCards from "../phone/RecentCards";
 import { liveRows } from "../phone/locations";
 import { syncFolderName } from "../phone/syncFolder";
 import RenameField from "./RenameField";
+import FolderGlyph from "./FolderGlyph";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
 import { isElectronMac, isPhone } from "../utils/platform";
 import { treeIndent } from "../utils/treeStep";
@@ -922,8 +922,8 @@ const Sidebar = memo(function Sidebar({
         >
           {/* No disclosure chevron — the whole row toggles, the open-folder icon
               and indented children carry the state. aria-expanded still announces
-              it. The glyph inherits the row's currentColor like the other nav icons. */}
-          <FolderIcon open={isOpen} />
+              it. A plain glyph inherits the row's currentColor like the other nav icons. */}
+          <FolderGlyph path={folderPath} open={isOpen} />
           {renamingFolder === folderPath ? (
             <RenameField
               name={folder.name}

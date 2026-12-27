@@ -78,6 +78,16 @@ export const NIGHT = {
     quote: { colour: "#9E9E9E" },
   },
   calloutGround: 0.12,
+  /** A folder's icon in the colour it was given (`utils/folderStyles.ts`): a glyph's 3:1 on every ground it sits on. */
+  folderColours: {
+    red: "#F0716B",
+    orange: "#F59A4A",
+    yellow: "#E6C04A",
+    green: "#62C073",
+    blue: "#6CA8F5",
+    purple: "#B18CF2",
+    pink: "#F08CBE",
+  },
   overlay: (a) => `rgba(255,255,255,${a})`,
   // Inline formatting colors
   inlineCode: { bg: "rgba(255,255,255,0.06)" },
@@ -193,6 +203,16 @@ export const DAY = {
     quote: { colour: "#616161" },
   },
   calloutGround: 0.2,
+  /** A folder's icon in the colour it was given; NIGHT says the rule. */
+  folderColours: {
+    red: "#D13B3B",
+    orange: "#C2570C",
+    yellow: "#A67F00",
+    green: "#2E8540",
+    blue: "#2F6FD6",
+    purple: "#8250DF",
+    pink: "#C4327C",
+  },
   overlay: (a) => `rgba(0,0,0,${a})`,
   inlineCode: { bg: "rgba(0,0,0,0.06)" },
   // One link ink for the web and for notes: the ↗ tells them apart.

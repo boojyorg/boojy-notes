@@ -61,6 +61,17 @@ for (const themeMode of ["day", "night"] as const) {
       await expectNoSeriousViolations(page);
     });
 
+    test("a folder's icon and colour", async ({ page }) => {
+      await open(page, themeMode);
+      await page.getByRole("button", { name: "New folder" }).click();
+      await page.keyboard.press("Escape");
+      await page.locator("[data-folder-path]").first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Icon and colour" }).click();
+      await page.getByRole("radio", { name: "Yellow" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoSeriousViolations(page);
+    });
+
     test("the slash menu", async ({ page }) => {
       await open(page, themeMode);
       await page.locator("[data-editor] [data-block-id]").first().click();

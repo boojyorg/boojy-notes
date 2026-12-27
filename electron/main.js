@@ -315,7 +315,9 @@ registerOSTrashIPC(getNotesDir, {
   releaseUnlink: releaseUnlinkClaim,
   unlinkDone,
 });
-registerFolderIPC(getNotesDir, { suppressTree: claimTree });
+registerFolderIPC(getNotesDir, { suppressTree: claimTree }, (channel) =>
+  getMainWindow()?.webContents.send(channel),
+);
 registerSettingsIPC(getMainWindow, restartWatcher);
 registerSpellingIPC();
 setupAutoUpdater(getMainWindow);

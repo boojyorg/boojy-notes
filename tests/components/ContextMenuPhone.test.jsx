@@ -43,6 +43,7 @@ describe("a folder's menu on the phone", () => {
       "New note",
       "New folder",
       "Rename",
+      "Icon and colour",
       "Move to…",
       "Delete folder",
     ]);

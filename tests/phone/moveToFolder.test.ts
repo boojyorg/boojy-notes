@@ -164,14 +164,16 @@ describe("the notes after a move", () => {
   });
 });
 
-describe("the pinned notes move with the notes", () => {
-  it("is copied, the one hidden file that is, and cleared from the app's storage after", async () => {
+describe("the app's own files move with the notes", () => {
+  it("the pins and the folders' icons are copied, no other hidden file is, and they are cleared from the app's storage after", async () => {
     const { priv, fake, folder } = await phone();
     await priv.write("vault/.boojy/pinned.json", bytes('{"version":1,"pinned":["Old.md"]}'));
+    await priv.write("vault/.boojy/folders.json", bytes('{"folders":{"Trips":{"icon":"plane"}}}'));
     await priv.write("vault/.boojy/other.json", bytes("{}"));
     await copyNotes(priv, "vault", folder);
     const there = fake.snapshot();
     expect(text(there.get(".boojy/pinned.json"))).toBe('{"version":1,"pinned":["Old.md"]}');
+    expect(text(there.get(".boojy/folders.json"))).toBe('{"folders":{"Trips":{"icon":"plane"}}}');
     expect(there.has(".boojy/other.json")).toBe(false);
     expect(there.has(".~Draft.md.tmp")).toBe(false);
     await clearCopied(priv, "vault", folder);
