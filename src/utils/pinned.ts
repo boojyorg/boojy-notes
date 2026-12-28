@@ -12,9 +12,11 @@ export const PINS_FILE = ".boojy/pinned.json";
 export type PinChange =
   /** Pin the note, last; or unpin it if it is pinned. */
   | { toggle: string }
+  /** Pin these notes, last; one already pinned keeps its place. */
+  | { added: string[] }
   /** Notes the app moved or renamed: each pin follows its file. */
   | { moved: [from: string, to: string][] }
-  /** Notes the app deleted. */
+  /** Notes unpinned together, or deleted by the app. */
   | { removed: string[] }
   /** Pin the note before another pin, or last (`null`, or a pin no longer there). */
   | { placed: string; before: string | null };
@@ -77,6 +79,7 @@ export function changePins(list: readonly string[], change: PinChange): string[]
       ? list.filter((path) => path !== change.toggle)
       : [...list, change.toggle];
   }
+  if ("added" in change) return [...new Set([...list, ...change.added])];
   if ("removed" in change) return list.filter((path) => !change.removed.includes(path));
   if ("placed" in change) {
     const rest = list.filter((path) => path !== change.placed);

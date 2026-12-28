@@ -720,6 +720,8 @@ const Sidebar = memo(function Sidebar({
       if (row.kind === "attachments") return;
       const r = rowEl.getBoundingClientRect();
       const anchor = rowMenuAnchor({ left: r.right - 28, right: r.right }, r);
+      // As a right-click: a note outside the selection is acted on alone.
+      if (row.kind === "note" && !selectedNotes?.has(row.id)) clearSelection?.();
       setCtxMenu({ x: anchor.left, y: anchor.bottom, anchor, type: row.kind, id: row.id });
       return;
     }
@@ -1160,6 +1162,7 @@ const Sidebar = memo(function Sidebar({
       e.preventDefault();
       const r = e.currentTarget.getBoundingClientRect();
       const anchor = rowMenuAnchor({ left: r.right - 28, right: r.right }, r);
+      clearSelection?.();
       setCtxMenu({ x: anchor.left, y: anchor.bottom, anchor, type: "note", id: nId });
       return;
     }

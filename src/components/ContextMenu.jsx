@@ -106,9 +106,10 @@ const ContextMenu = memo(function ContextMenu({
   // The Markdown view: whether it is on, and the one switch (EditorArea's).
   sourceView,
   onToggleSourceView,
-  // The location's pinned note ids, and the one toggle.
+  // The location's pinned note ids, the one toggle, and a selection's (ids, on).
   pinned = [],
   onTogglePin,
+  onSetPins,
 }) {
   const { theme } = useTheme();
   const { TEXT } = theme;
@@ -147,6 +148,10 @@ const ContextMenu = memo(function ContextMenu({
   // and its Version History is not kept, which the greyed item says.
   const outside = isHeader && outsideNote;
   const isBulk = ctxMenu.type === "note" && selectedNotes.size > 1;
+
+  // A selection is unpinned only when all of it is pinned; a mixed one is
+  // pinned, the notes already there keeping their places.
+  const selectionPinned = isBulk && [...selectedNotes].every((id) => pinned.includes(id));
 
   // Every item closes the menu and then acts. Both are state updates in one
   // event, so they render together whichever comes first.
@@ -329,10 +334,18 @@ const ContextMenu = memo(function ContextMenu({
       : [settingsItem]
     : ctxMenu.type === "note" && isBulk
       ? [
-          // The bulk menu: Move first, since it is what a selection is
-          // usually made for, and the one destructive item last, as in the
-          // single-note menu. The picker ticks the folder the notes share, or
+          // The bulk menu, in the single-note menu's order: Pin, Move, and the
+          // one destructive item last. The picker ticks the folder the notes share, or
           // nothing when they are spread over several.
+          ...(onSetPins
+            ? [
+                {
+                  label: selectionPinned ? "Unpin" : "Pin",
+                  icon: selectionPinned ? <PinOffIcon /> : <PinIcon />,
+                  action: run(() => onSetPins([...selectedNotes], !selectionPinned)),
+                },
+              ]
+            : []),
           moveItem({ kind: "notes", ids: [...selectedNotes] }),
           {
             label: `Delete ${selectedNotes.size} notes`,

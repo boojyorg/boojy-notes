@@ -778,6 +778,19 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     }
     return pinnedIds();
   });
+  // A sidebar selection, pinned or unpinned in one write. It says which, so a
+  // pin another device has just made is never undone by a toggle.
+  ipcMain.handle("set-pins", (_event, ids, on) => {
+    const rels = (Array.isArray(ids) ? ids : []).flatMap((id) =>
+      typeof id === "string" && _idIndex[id] ? pinPath(_idIndex[id]) : [],
+    );
+    if (rels.length) {
+      const notesDir = getNotesDir();
+      assertVaultPresent(notesDir);
+      changePinFile(notesDir, on ? { added: rels } : { removed: rels });
+    }
+    return pinnedIds();
+  });
   // A note opened from outside the app (openRequests.ts), by its path in the
   // open storage location: its id, and the note itself when the index has
   // not met the file yet (made a moment ago, the watcher still settling). It

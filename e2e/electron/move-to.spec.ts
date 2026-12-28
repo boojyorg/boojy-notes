@@ -201,7 +201,11 @@ test("a bulk selection spanning two folders ticks nothing; the move takes every 
     await noteRow(h.page, "Diary").click({ modifiers: [MOD] });
     await noteRow(h.page, "Timetable").click({ modifiers: [MOD] });
     await noteRow(h.page, "Timetable").click({ button: "right" });
-    await expect(menu(h.page).getByRole("menuitem")).toHaveText(["Move to…", "Delete 2 notes"]);
+    await expect(menu(h.page).getByRole("menuitem")).toHaveText([
+      "Pin",
+      "Move to…",
+      "Delete 2 notes",
+    ]);
     await menuItem(h.page, "Move to…").click();
     await expect(picker(h.page)).toHaveAttribute("aria-label", "Move 2 notes to");
     expect(await picker(h.page).locator("[aria-current]").count()).toBe(0);

@@ -121,20 +121,20 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - Tree keys on a document listener; **a press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
   folder ticked. Row body chooses, chevron expands. A folder being moved and its subtree are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
-- **Every move ends in `moveNotesTo` / `moveFolderTo`**: notes via `bulkMoveNotes`
-  (`adoptNoteData`). **The destination is shown, never announced**: revealed and
-  pill-marked in a showing sidebar, no toast; a sidebar drag skips the reveal.
+- **Every move ends in `moveNotesTo` / `moveFolderTo`**: notes via `bulkMoveNotes`.
+  **The destination is shown, never announced**: revealed and
+  marked in a showing sidebar, no toast; a sidebar drag skips the reveal.
 
 ## Sidebar
 
-- Above the scroller: the window row (wordmark, Search, toggle), the `New note` pill (the one
-  labelled action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; at most
-  three glyphs), the tree; one `data-drop-zone`.
-- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. `pinned*.spec.ts`.
+- Above the scroller: the window row, the `New note` pill (the one labelled
+  action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; three
+  glyphs), the tree; one `data-drop-zone`.
+- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. A selection pins as one, or unpins if all are (`setPins`). `pinned*.spec.ts`.
 - **The row shows the storage location's name** (its folder's, or a label). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
-- **A file that is not a note** follows its folder's notes, type tagged right, its own short menu; never renamed or dragged. The attachment store is the root's last row.
+- **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
 - The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG; hovered,
   its N alone lights (`litMark`). `chrome-tooltips.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title

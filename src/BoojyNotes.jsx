@@ -995,7 +995,7 @@ export default function BoojyNotes() {
   const recentKey = notesDir || "web";
   // This location's pinned notes, and the one toggle for the menus, ⇧⌘P and
   // File → Pin or Unpin (hooks/usePinned.ts).
-  const { pinned, togglePin: toggleNotePin, placePin } = usePinned(notesDir || "web");
+  const { pinned, togglePin: toggleNotePin, setPins, placePin } = usePinned(notesDir || "web");
   // Its folders' icons and colours, and the folder whose picker is open
   // ({ path, anchor }: where its menu stood).
   const { folderStyles, styleFolder } = useFolderStyles(notesDir || "web", (message) =>
@@ -2012,6 +2012,8 @@ export default function BoojyNotes() {
         onVersionHistory={window.electronAPI?.history ? versionHistory.open : undefined}
         pinned={pinned}
         onTogglePin={toggleNotePin}
+        // The phone has no multi-select yet, nor its vault the call.
+        onSetPins={isPhone ? undefined : setPins}
       />
       {binOpen && (
         <RecentlyDeletedMenu

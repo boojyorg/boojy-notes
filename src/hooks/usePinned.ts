@@ -4,7 +4,7 @@ import { changePins } from "../utils/pinned";
 
 type API = Pick<
   NonNullable<Window["electronAPI"]>,
-  "readPins" | "togglePin" | "placePin" | "onPinsChanged"
+  "readPins" | "togglePin" | "setPins" | "placePin" | "onPinsChanged"
 >;
 const pins = () => getAPI() as Partial<API> | undefined;
 
@@ -44,6 +44,10 @@ export function usePinned(vaultKey: string) {
   }, [show]);
 
   const togglePin = useCallback((id: string) => show(pins()?.togglePin?.(id)), [show]);
+  const setPins = useCallback(
+    (ids: string[], on: boolean) => show(pins()?.setPins?.(ids, on)),
+    [show],
+  );
   // Shown at once, in the order asked for: a row let go in its new place
   // must be drawn there in the same frame. The file's answer then stands.
   const placePin = useCallback(
@@ -55,7 +59,7 @@ export function usePinned(vaultKey: string) {
     },
     [show, vaultKey],
   );
-  return { pinned: state.key === vaultKey ? state.ids : EMPTY, togglePin, placePin };
+  return { pinned: state.key === vaultKey ? state.ids : EMPTY, togglePin, setPins, placePin };
 }
 
 const EMPTY: string[] = [];

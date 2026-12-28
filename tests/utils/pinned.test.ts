@@ -27,6 +27,15 @@ describe("changePins", () => {
     expect(changePins(list, { toggle: "Work/b.md" })).toEqual(["a.md", "gone.md"]);
   });
 
+  it("pins several last, in the order given; one already pinned keeps its place, once", () => {
+    expect(changePins(list, { added: ["d.md", "Work/b.md", "c.md", "d.md"] })).toEqual([
+      ...list,
+      "d.md",
+      "c.md",
+    ]);
+    expect(changePins(list, { added: ["a.md"] })).toEqual(list);
+  });
+
   it("a moved note keeps its pin and its place; a path that names no note is left alone", () => {
     expect(
       changePins(list, {
