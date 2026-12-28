@@ -4,6 +4,7 @@
 
 ### Features
 
+- **Move blocks to a new note** — On the computer, select one or more blocks, open the menu on their grip and choose "Move to new note…". Give the note a name (its heading or first line is offered) and press Enter: the blocks move to a new note in the same folder, and a link to it takes their place. Undo puts them back and removes the new note, unless it has changed since. If a move would break a footnote or a link to a heading, the app says so and leaves everything where it is.
 - **Folder icons and colours** — Right-click a folder, or hold it on the phone, and choose "Icon and colour" to give it one of 24 icons and eight colours. Each choice applies at once, and only the icon is coloured. The first colour and the first icon put the ordinary folder back. The choices are kept in the storage location itself (a small file, `.boojy/folders.json`), so they follow a folder you rename or move in the app and sync between the Mac and the phone with your notes.
 - **Pin several notes at once** — Select notes in the sidebar with ⌘-click or ⇧-click (Ctrl on Windows and Linux), right-click, and choose Pin. Notes already pinned keep their place and the others join after them. When every note you selected is pinned, the menu says Unpin and takes them all out together.
 

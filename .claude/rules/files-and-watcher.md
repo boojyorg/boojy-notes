@@ -22,7 +22,8 @@
   account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
   progress. `engine.test.ts`, `syncStatus.test.ts`.
-- Desktop confirms several files; one goes, with Undo.
+- **Undoing Move to new note** trashes only the file the app wrote, bytes unchanged, once the
+  source's file holds the text (`trashUntouchedNote`).
 
 ## The watcher drops only events traced to the app's own operation
 
@@ -120,5 +121,5 @@ never the host**. `attachment-names.spec.ts`.
 - **What makes one**: a session's end, the text before a first edit, a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
 - **Save points stay for good; Autosaves over a month thin to a day's last.**
-- **The list is the ··· menu in place** (`VersionHistoryList`), a chosen version read-only. A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
+- A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
 - **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.

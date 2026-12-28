@@ -8,13 +8,14 @@
 import type { MenuState } from "../../electron/appMenu";
 import type { OpenRequest } from "../../electron/openRequests";
 import type { OtherFile } from "../../electron/folders";
+import type { UntouchedNote } from "../../electron/osTrash";
 import type { Version } from "../../electron/history";
 import type { SpellingState } from "../../electron/spelling";
 import type { FolderStyleChoice, FolderStyleList } from "../utils/folderStyles";
 import type { VaultEntry } from "../../electron/vaults";
 import type { Note } from "./notes";
 
-export type { OtherFile, SpellingState, VaultEntry };
+export type { OtherFile, SpellingState, UntouchedNote, VaultEntry };
 
 /** userData/settings.json. */
 interface DesktopSettings {
@@ -93,6 +94,8 @@ declare global {
             renamedFrom?: { title: string; folder: string | null };
             /** The note's first write: it had no file before. */
             created?: true;
+            /** Which file the text is in now, for `trashUntouchedNote`; null if it went at once. */
+            file?: string | null;
           }
         | { stale: true; note: Note }
       >;
@@ -159,6 +162,12 @@ declare global {
 
       // Platform Trash / Recycle Bin
       trashNote: (noteId: string) => Promise<{ trashed: boolean; missing?: boolean }>;
+      /**
+       * A note the app made, taken back (undoing Move to new note): trashed only
+       * while it is the same file with the same bytes and its source's file holds
+       * the text again (electron/osTrash.ts).
+       */
+      trashUntouchedNote: (note: UntouchedNote) => Promise<{ trashed: boolean; missing?: boolean }>;
       /** Recently Deleted: notes the app sent to the Trash in the last 30 days. */
       listDeletedNotes: () => Promise<{ id: string; name: string; folder: string; at: number }[]>;
       restoreDeletedNote: (noteId: string) => Promise<Note | null>;

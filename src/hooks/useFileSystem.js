@@ -118,6 +118,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   const prevNoteData = useRef(null);
   const dirtyNotes = useRef(new Set());
   const deletedNotes = useRef(new Set());
+  // Notes leaving state whose files are already in the Trash (`forgetTrashed`), as they left.
+  const alreadyTrashed = useRef(new Map());
   const writeTimer = useRef(null);
   const retryTimer = useRef(null);
   const reportedWriteFailures = useRef(new Set());
@@ -301,9 +303,15 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     // has gone; the app never trashes a file it does not keep.
     for (const id of Object.keys(prev)) {
       if (!noteData[id] && !prev[id]?._draft && !prev[id]?.outside) {
-        deletedNotes.current.add(id);
+        // One already in the Trash is not sent again: its id may by then be a
+        // file once more (a redo writes the note back under it).
+        if (!alreadyTrashed.current.has(id)) deletedNotes.current.add(id);
         dirtyNotes.current.delete(id);
       }
+    }
+
+    for (const [id, note] of alreadyTrashed.current) {
+      if (noteData[id] !== note) alreadyTrashed.current.delete(id);
     }
 
     prevNoteData.current = noteData;
@@ -718,6 +726,20 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     [applyExternal],
   );
   flushRef.current = flush;
+
+  // A note whose file the main process has just put in the Trash
+  // (`trash-untouched-note`): it leaves state, and nothing is sent again.
+  const forgetTrashed = useCallback((id) => {
+    const links = editorLinksRef.current;
+    const note = links.latestNoteDataRef.current[id];
+    if (!note) return;
+    alreadyTrashed.current.set(id, note);
+    links.adoptNoteData((prev) => {
+      const { [id]: _, ...rest } = prev;
+      return rest;
+    });
+    links.unflushedNotes.current.delete(id);
+  }, []);
 
   // A note whose file could not be opened as text, read again (Try again):
   // taken as the disk holds it now, as text or still not.
@@ -1144,5 +1166,6 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     folderOps,
     /** A note as the disk holds it now (a restore): taken, never written back. */
     takeNoteFromDisk: applyExternal,
+    forgetTrashed,
   };
 }

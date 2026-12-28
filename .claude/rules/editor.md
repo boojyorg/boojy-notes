@@ -71,8 +71,6 @@ through state.**
   follows a link's click.
 - ArrowUp with nothing above reaches the note's name, ArrowDown comes back; Shift+Arrow is
   always the browser's. `key-ownership.spec.ts`, `title-arrows.spec.ts`.
-- **⌥↑/↓ jump to a block's start** (`isBlockJump`).
-  `block-jump.spec.ts`.
 - **A line command takes a line only if the selection holds some of it** (`selectedLines`);
   ⌘Enter ticks those to-dos one way (`todoFlip`), else is Enter. `selected-lines.spec.ts`.
 
@@ -144,7 +142,6 @@ through state.**
 
 ## The selection toolbar
 
-- Shows on mouse-up or at rest; hides at once on collapse.
 - **It shows only where it can act**: any text block; in a block with its own fields, only
   inside one `data-inline-field`, without Link.
 - **`FORMATS` in `FloatingToolbar.jsx` must match `useKeyboardHandlers`.**
@@ -152,8 +149,7 @@ through state.**
 
 ## Right-click
 
-- `EditorContextMenu`: a misspelled word's, link's or tag's actions, then Cut, Copy, Paste; a field
-  outside the note gets the same (`TextFieldMenu`). **Items
+- `EditorContextMenu`; a field outside the note gets the same (`TextFieldMenu`). **Items
   run the keys' own path.** `text-context-menu.spec.ts`.
 - **Spelling is the system's, underlined by the app** (`useSpellingMarks`),
   never in code, tags or links; guesses only on a marked word.
@@ -285,7 +281,6 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
   column operation pads (`tableShape.ts`).
 - **A table keeps its spelling** (`tableSource`, `tableAlign.ts`): lined up stays lined up;
   otherwise unchanged rows keep their lines, an edited one fitting a lined-up header takes its columns. `table-preservation.spec.ts`.
-- **Rows and columns move by grips on the edges** (`TableHandles`) or a cell's keys. `table-handles.spec.ts`.
 
 ## Whole-block selection
 
@@ -300,6 +295,10 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
   text or right of a line (`besideLine`), it is text. `marquee-select.spec.ts`.
 - **The grip's click opens `BlockMenu` on its run** or text's lines (`gripSelection`;
   right-click, Shift+F10); the gutter picks one. `block-menu-run.spec.ts`.
+- **Move to new note** (`useMoveToNewNote`): the new file is written before the source gives up its
+  blocks; a move that changes a meaning (a parted footnote, a `#heading` link) is refused,
+  never rewritten (`planMove`). Its undo entry carries the note (`beside`): undo and redo are
+  the hook's. `move-to-new-note.spec.ts`.
 - **Arrows stop on a divider, image or embed, enter every block with a field**; deletion
   steps over code.
 - **A caret taken back never scrolls** (`preventScroll`). `caret-navigation.spec.ts`.

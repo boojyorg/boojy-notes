@@ -19,8 +19,10 @@
  * names have settled and commits what this returns.
  */
 import type { Block, Note, NoteData } from "../types/notes";
+import { blockSubpath, findBlockTarget } from "./blockTarget";
 import { findCodeSpans } from "./codeSpans";
 import { literalRuns } from "./footnotes";
+import { findHeadingSection, headingSegments } from "./headingTarget";
 import { LINK_DEST } from "./linkDestination";
 import { type VaultLinkForm, vaultLinkForms, vaultPathsOf } from "./vaultLinkTarget";
 import { vaultNotes } from "./vaultNotes";
@@ -391,4 +393,63 @@ export function linksFollow(beforeData: NoteData, afterData: NoteData): LinksFol
     }
   }
   return result;
+}
+
+/** A block in a note: a conflicted copy keeps its original's block ids, so neither is enough alone. */
+export interface BlockPlace {
+  note: string;
+  block: string;
+}
+/** A link to a heading or a `^block`: the `turn`-th link of a block, and where it lands. */
+export interface BlockLink {
+  from: BlockPlace & { turn: number };
+  to: BlockPlace;
+}
+
+/**
+ * Every link to a heading or a `^block` that lands on one. Two of these,
+ * before and after blocks change notes, say whether each such link still
+ * means its block.
+ */
+export function blockLinks(noteData: NoteData): BlockLink[] {
+  const world = worldOf(noteData);
+  const out: BlockLink[] = [];
+  const reach = (link: Found, from: string): BlockPlace | null => {
+    let id: string | null;
+    let subpath: string | null;
+    if (link.kind === "wiki") {
+      const parsed = parseWikilinkTarget(link.target);
+      id = parsed.name ? wikiNote(link.target, world) : from;
+      subpath = parsed.subpath;
+    } else {
+      const form = vaultLinkForms(link.dest)?.forms[0];
+      const hit = form?.path ? pathNote(link.dest, world.notes[from].folder ?? null, world) : null;
+      id = form && !form.path ? from : (hit?.id ?? null);
+      subpath = ((hit?.form ?? form)?.subpath ?? "").replace(/^#/, "");
+    }
+    const blocks = id ? world.notes[id]?.content?.blocks : undefined;
+    if (!id || !blocks) return null;
+    const segments = headingSegments(subpath);
+    const blockId = blockSubpath(subpath);
+    const section = segments
+      ? findHeadingSection(blocks, segments)
+      : blockId
+        ? findBlockTarget(blocks, blockId)
+        : null;
+    return section ? { note: id, block: blocks[section.start].id } : null;
+  };
+  for (const [id, note] of Object.entries(world.notes)) {
+    for (const block of note.content?.blocks ?? []) {
+      let turn = 0;
+      followInBlock(block, (text) => {
+        for (const link of findLinks(text)) {
+          const to = reach(link, id);
+          if (to) out.push({ from: { note: id, block: block.id, turn }, to });
+          turn++;
+        }
+        return text;
+      });
+    }
+  }
+  return out;
 }

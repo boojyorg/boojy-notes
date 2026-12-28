@@ -112,6 +112,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Move Boojy-managed Markdown files to the platform Trash / Recycle Bin.
   trashNote: (noteId) => ipcRenderer.invoke("trash-note", noteId),
+  // A note the app just made, only while its file is untouched and its text is back in its source.
+  trashUntouchedNote: (note) => ipcRenderer.invoke("trash-untouched-note", note),
   listDeletedNotes: () => ipcRenderer.invoke("list-deleted-notes"),
   restoreDeletedNote: (noteId) => ipcRenderer.invoke("restore-deleted-note", noteId),
   purgeDeletedNote: (noteId) => ipcRenderer.invoke("purge-deleted-note", noteId),

@@ -48,6 +48,7 @@ import { useSavePoint } from "./hooks/useSavePoint";
 import { useUpdateReadyToast } from "./hooks/useUpdateReadyToast";
 import { useVersionHistory } from "./hooks/useVersionHistory";
 import { useMoveFootnotes } from "./hooks/useMoveFootnotes";
+import { useMoveToNewNote } from "./hooks/useMoveToNewNote";
 import VersionHistoryList from "./components/VersionHistoryList";
 import { versionMoment, versionTime } from "./utils/versionTime";
 import UiScaleChip from "./components/UiScaleChip";
@@ -109,8 +110,9 @@ export default function BoojyNotes() {
   const {
     syncGeneration,
     activeNoteRef,
-    undo,
-    redo,
+    undo: stepBack,
+    redo: stepForward,
+    nextRedoBeside,
     canUndo,
     canRedo,
     onActiveNoteChanged,
@@ -355,6 +357,7 @@ export default function BoojyNotes() {
     openOutside,
     folderOps,
     takeNoteFromDisk,
+    forgetTrashed,
   } = useFileSystem(noteData, setCustomFolders, syncGeneration, showToast, {
     unflushedNotes,
     latestNoteDataRef: noteDataRef,
@@ -403,6 +406,31 @@ export default function BoojyNotes() {
     syncGeneration,
     showToast,
   });
+  // Move to new note…, and the app's undo and redo: an undo of a move takes
+  // its note back too, so every undo and redo goes through here.
+  const moveToNote = useMoveToNewNote({
+    noteDataRef,
+    activeNoteRef,
+    unflushedNotes,
+    syncGeneration,
+    otherFiles,
+    flushAll,
+    commitNoteData,
+    adoptNoteData,
+    takeNoteFromDisk,
+    forgetTrashed,
+    undo: stepBack,
+    redo: stepForward,
+    nextRedoBeside,
+    onMoved: (linkId, link, newId) => {
+      setSelectedBlockId(null);
+      focusBlockId.current = linkId;
+      focusCursorPos.current = link.length;
+      markNewRows({ notes: [newId] });
+    },
+    showToast,
+  });
+  const { undo, redo } = moveToNote;
   // The phone's sync, shown on Home's folder row; null elsewhere.
   const sync = useSyncStatus({ showToast });
   // Where the phone keeps its notes, for its Settings page.
@@ -1949,6 +1977,8 @@ export default function BoojyNotes() {
                   onTypeIntoPast={() => versionHistory.setAsk(true)}
                   canMoveFootnotes={footnotesMovable ? canMoveFootnotes : undefined}
                   moveFootnotes={moveFootnotes}
+                  moveToNote={moveToNote}
+                  rootName={vaults.find((v) => v.current)?.name ?? "Notes"}
                   showToast={showToast}
                 />
               </OutsideFolder.Provider>
