@@ -1010,16 +1010,16 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   // else can run. Nothing of the old vault is ever written into the new one;
   // what could not be written before the switch is left behind, as at quit.
   // With `target`, a vault already in the list (the vault menu);
-  // without, the native picker.
+  // without, the native picker, opened at `near` when that is a folder found.
   const changeNotesDir = useCallback(
-    async (target) => {
+    async (target, near) => {
       if (!isElectron) return false;
       try {
         await flushAll();
         const newDir =
           typeof target === "string"
             ? await window.electronAPI.openVault(target)
-            : await window.electronAPI.chooseNotesDir();
+            : await window.electronAPI.chooseNotesDir(near);
         if (!newDir) {
           // Cancelled, or a listed vault that has gone since the menu opened.
           await refreshVaults();
@@ -1051,10 +1051,13 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   );
 
   // Settings' Add folder…: the list gains a location; nothing switches.
-  const addVault = useCallback(async () => {
+  // Answers whether one was chosen.
+  const addVault = useCallback(async (near) => {
     const api = getAPI();
-    if (typeof api?.addVault !== "function") return;
-    setVaults(await api.addVault());
+    if (typeof api?.addVault !== "function") return false;
+    const list = await api.addVault(near);
+    if (list) setVaults(list);
+    return !!list;
   }, []);
 
   // Settings' Remove from list: the folder and its notes stay on disk.

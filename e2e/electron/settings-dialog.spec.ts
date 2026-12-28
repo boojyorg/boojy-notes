@@ -7,7 +7,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { appGround, launchApp, type AppHandle } from "./harness";
+import {
+  answerPicker,
+  appGround,
+  dropboxSays,
+  launchApp,
+  pickerStarts,
+  type AppHandle,
+} from "./harness";
 
 const openSettings = async (h: AppHandle) => {
   await h.page.getByTestId("wordmark-settings-button").click();
@@ -66,6 +73,54 @@ test("cancelling Add folder… adds nothing; choosing one lists it and switches 
     await expect(h.page.getByRole("treeitem").filter({ hasText: "Alpha" })).toBeVisible();
     // Nothing moved.
     expect(fs.existsSync(path.join(other, "Alpha.md"))).toBe(false);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("Add Dropbox folder… looks when pressed and adds through the picker, switching nothing", async () => {
+  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
+  try {
+    const root = path.join(h.root, "Dropbox");
+    const synced = path.join(root, "Apps", "Boojy Notes");
+    fs.mkdirSync(synced, { recursive: true });
+    dropboxSays(h, { personal: root });
+    const configFile = path.join(h.userData, "config.json");
+    const before = fs.readFileSync(configFile, "utf-8");
+
+    const settings = await openSettings(h);
+    const rows = settings.getByTestId("settings-location-row");
+    const open = settings.getByRole("button", { name: "Add Dropbox folder…" });
+    await expect(settings).not.toContainText(synced);
+    await open.click();
+    const part = settings.getByRole("group", { name: "Add Dropbox folder" });
+    const choose = part.getByRole("button", { name: `Choose… ${synced}` });
+    await expect(choose).toBeInViewport();
+
+    // Left picker: the part stays. Cancel: back on the button that opened it.
+    await answerPicker(h, null);
+    await choose.click();
+    await expect.poll(() => pickerStarts(h)).toEqual([synced]);
+    await expect(part).toBeVisible();
+    await part.getByRole("button", { name: "Cancel" }).click();
+    await expect(part).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await expect(rows).toHaveCount(1);
+    expect(fs.readFileSync(configFile, "utf-8")).toBe(before);
+
+    await open.click();
+    await answerPicker(h, synced);
+    await choose.click();
+    await expect(part).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+    await expect(
+      rows.filter({ hasText: "Boojy Notes" }).getByTestId("location-current"),
+    ).toHaveCount(0);
+    const config = JSON.parse(fs.readFileSync(configFile, "utf-8"));
+    expect(config.notesDir).toBe(h.vault.dir);
+    expect(config.vaults).toEqual([h.vault.dir, synced]);
+    expect(fs.readdirSync(synced)).toEqual([]);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();

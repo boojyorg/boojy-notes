@@ -10,13 +10,15 @@ const subscribe = (channel) => (callback) => {
 
 contextBridge.exposeInMainWorld("electronAPI", {
   getNotesDir: () => ipcRenderer.invoke("get-notes-dir"),
-  chooseNotesDir: () => ipcRenderer.invoke("choose-notes-dir"),
+  // `near`: a folder detectDropbox answered with, where the picker opens.
+  chooseNotesDir: (near) => ipcRenderer.invoke("choose-notes-dir", near),
+  detectDropbox: () => ipcRenderer.invoke("detect-dropbox"),
   // The vaults the app has opened (electron/vaults.ts); one is open at a time.
   listVaults: () => ipcRenderer.invoke("list-vaults"),
   openVault: (dir) => ipcRenderer.invoke("open-vault", dir),
   forgetVault: (dir) => ipcRenderer.invoke("forget-vault", dir),
   renameVault: (dir, name) => ipcRenderer.invoke("rename-vault", dir, name),
-  addVault: () => ipcRenderer.invoke("add-vault"),
+  addVault: (near) => ipcRenderer.invoke("add-vault", near),
   revealVault: (dir) => ipcRenderer.invoke("reveal-vault", dir),
   // First-run setup: shown only on a launch that has never had a folder.
   getSetupState: () => ipcRenderer.invoke("get-setup-state"),

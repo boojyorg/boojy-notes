@@ -12,10 +12,11 @@ import type { UntouchedNote } from "../../electron/osTrash";
 import type { Version } from "../../electron/history";
 import type { SpellingState } from "../../electron/spelling";
 import type { FolderStyleChoice, FolderStyleList } from "../utils/folderStyles";
+import type { DropboxFolder } from "../../electron/dropboxFolders";
 import type { VaultEntry } from "../../electron/vaults";
 import type { Note } from "./notes";
 
-export type { OtherFile, SpellingState, UntouchedNote, VaultEntry };
+export type { DropboxFolder, OtherFile, SpellingState, UntouchedNote, VaultEntry };
 
 /** userData/settings.json. */
 interface DesktopSettings {
@@ -45,15 +46,18 @@ declare global {
     electronAPI?: {
       // Files / vault
       getNotesDir: () => Promise<string>;
-      chooseNotesDir: () => Promise<string | null>;
+      /** The picker, opened at `near` when `detectDropbox` answered with it; null when left. */
+      chooseNotesDir: (near?: string) => Promise<string | null>;
+      /** Dropbox's folders on this computer, looked for on each call; opens and saves nothing. */
+      detectDropbox: () => Promise<DropboxFolder[]>;
       listVaults: () => Promise<VaultEntry[]>;
       /** Only a vault already listed and present; null otherwise. */
       openVault: (dir: string) => Promise<string | null>;
       forgetVault: (dir: string) => Promise<VaultEntry[]>;
       /** The vault's name in the app alone (empty clears it); the folder keeps its own. */
       renameVault: (dir: string, name: string) => Promise<VaultEntry[]>;
-      /** The picker, then the list gains the folder; the open vault stays open. */
-      addVault: () => Promise<VaultEntry[]>;
+      /** The picker (`near` as above), then the list gains the folder; the open vault stays open. Null when left. */
+      addVault: (near?: string) => Promise<VaultEntry[] | null>;
       revealVault: (dir: string) => Promise<void>;
       /** First-run setup: `firstRun` only on a launch that has never had a folder. */
       getSetupState: () => Promise<{ firstRun: boolean }>;

@@ -2,6 +2,8 @@
 // throwaway directory *before* the app's own main module runs (the config,
 // settings and note-index files all hang off userData), then hands over to the
 // built app unchanged. Launched by the Playwright harness, never by users.
+import os from "node:os";
+import path from "node:path";
 import { app } from "electron";
 
 const userData = process.env.BOOJY_TEST_USERDATA;
@@ -11,5 +13,12 @@ app.setPath("userData", userData);
 // Documents; pointed at a temp directory so no test touches the real one.
 const documents = process.env.BOOJY_TEST_DOCUMENTS;
 if (documents) app.setPath("documents", documents);
+
+// Where Dropbox's own app says its folder is (electron/dropboxFolders.ts): a
+// temp home always, so no test reads this computer's Dropbox.
+const home = path.join(path.dirname(userData), "home");
+os.homedir = () => home;
+process.env.APPDATA = home;
+process.env.LOCALAPPDATA = home;
 
 await import("../../dist-electron/main.js");

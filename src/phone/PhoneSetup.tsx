@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import {
-  APPEARANCE_TITLE,
   NOTES_FOLDER_TITLE,
-  SETUP_LEAD,
-  SETUP_POINTS,
+  SETUP_INTRO,
+  USE_DROPBOX,
+  USE_LOCALLY,
   WELCOME_TITLE,
 } from "../constants/setupCopy";
 import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
@@ -12,13 +12,10 @@ import {
   ArrowRightIcon,
   BackIcon,
   ChevronRightIcon,
+  CloseIcon,
   FolderIcon,
-  OpenNoteIcon,
-  SyncOffIcon,
-  SyncOfflineIcon,
 } from "../components/Icons";
 import Wordmark from "../components/Wordmark";
-import { ThemePills } from "../components/settings/AppearanceTab";
 import { SectionTitle, SmallButton } from "../components/settings/SettingsPrimitives";
 import {
   FolderAccess,
@@ -113,21 +110,35 @@ const WHY_NOT: Record<NotTaken, string> = {
   taken: "Another storage location keeps its notes there. Choose a different folder.",
 };
 
-/** A glyph for each of `SETUP_POINTS`, in their order: a file, no connection, a cloud. */
-const POINT_ICONS = [OpenNoteIcon, SyncOfflineIcon, SyncOffIcon];
+/** What setup came to: the folder, null for the app's own storage, and whether to connect Dropbox next. */
+export interface SetupAnswer {
+  folder: PickedFolder | null;
+  dropbox: boolean;
+}
+
+/** A 44px icon button at a page's top edge. */
+const TOP_BUTTON = {
+  width: 44,
+  height: 44,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  border: "none",
+  background: "transparent",
+} as const;
 
 /**
- * First launch on the phone, in two pages. The first says what the app is
- * and asks nothing. The second is the desktop's setup: the notes folder
- * (`Documents/<folderName>` unless another is chosen) and the appearance,
- *  Continue passes through Android's own
- * folder screen once (an app cannot take a shared folder unasked); a folder
- * already granted goes straight on.
+ * First launch on the phone, in two pages. The first is the desktop's welcome
+ * and its two choices; × is the first of them. The second is the notes folder
+ * (`Documents/<folderName>` unless another is chosen), whichever was chosen:
+ * Dropbox syncs a folder on the phone, so there must be one. Continue passes
+ * through Android's own folder screen once (an app cannot take a shared folder
+ * unasked); a folder already granted goes straight on. Dropbox itself is
+ * connected afterwards, from Settings (`openSettingsToConnect`).
  *
  * Keeping the notes inside the app is not offered up front: it is the answer
  * that loses them on uninstall. It appears once Android's screen was left or
- * a folder refused, so nobody is held at setup. `onDone` gets the folder, or
- * null for the app's own storage.
+ * a folder refused, so nobody is held at setup.
  */
 export function PhoneSetup({
   folderName,
@@ -141,12 +152,13 @@ export function PhoneSetup({
   taken?: string[];
   /** A folder this install already holds (a setup cut short after its choice). */
   granted?: PickedFolder | null;
-  onDone: (folder: PickedFolder | null) => void;
+  onDone: (answer: SetupAnswer) => void;
   access?: FolderAccessPlugin;
 }) {
   const { theme, setThemeMode } = useTheme();
   const { TEXT } = theme;
-  const [page, setPage] = useState<1 | 2>(granted ? 2 : 1);
+  const [page, setPage] = useState<1 | 2>(1);
+  const [dropbox, setDropbox] = useState(false);
   const [chosen, setChosen] = useState<PickedFolder | null>(granted);
   const [refused, setRefused] = useState<NotTaken | null>(null);
   const [offerApp, setOfferApp] = useState(false);
@@ -174,68 +186,84 @@ export function PhoneSetup({
     };
   }, [page]);
 
+  const goOn = (withDropbox: boolean) => {
+    setDropbox(withDropbox);
+    setPage(2);
+  };
   const taken = (got: PickedFolder | NotTaken | null) => {
     setRefused(typeof got === "string" ? got : null);
     if (got && typeof got !== "string") return got;
     setOfferApp(true);
     return null;
   };
-  const choose = async () => {
+  // One folder screen at a time: a second tap while Android opens it asks nothing.
+  const asking = useRef(false);
+  const once = (ask: () => Promise<void>) => async () => {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      await ask();
+    } finally {
+      asking.current = false;
+    }
+  };
+  const choose = once(async () => {
     const got = taken(await pickFolder(access, undefined, inUse));
     if (got) setChosen(got);
-  };
+  });
   const folderPath = chosen ? folderLabel(chosen) : `Documents/${folderName}`;
-  const carryOn = async () => {
-    if (chosen) return onDone(chosen);
+  const carryOn = once(async () => {
+    if (chosen) return onDone({ folder: chosen, dropbox });
     // Made first, so Android's screen opens inside it.
     const { initial } = await access.ensureDefault({ name: folderName });
     const got = taken(await pickFolder(access, initial, inUse));
-    if (got) onDone(got);
-  };
+    if (got) onDone({ folder: got, dropbox });
+  });
 
   if (page === 1) {
     // Centred, and a little above the middle: a first screen, not a form.
     return (
       <Page>
+        <button
+          type="button"
+          aria-label="Skip"
+          onClick={() => goOn(false)}
+          style={{
+            ...TOP_BUTTON,
+            alignSelf: "flex-end",
+            margin: "-20px -12px 0",
+            color: TEXT.secondary,
+          }}
+        >
+          <CloseIcon />
+        </button>
         <div style={{ flexGrow: 1 }} />
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
           <Wordmark height={40} />
           <h1 style={{ ...HEADING, marginTop: 28 }}>{WELCOME_TITLE}</h1>
           <p
             style={{
-              margin: "0 0 36px",
+              margin: 0,
               fontSize: 18,
               lineHeight: "27px",
               textAlign: "center",
               color: TEXT.secondary,
             }}
           >
-            {SETUP_LEAD}
+            {SETUP_INTRO}
           </p>
-          <ul
-            style={{
-              margin: 0,
-              padding: 0,
-              listStyle: "none",
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
-            }}
+          <SmallButton
+            kind="strong"
+            onClick={() => goOn(false)}
+            style={{ ...TOUCH_BUTTON, justifyContent: "center", minWidth: 240 }}
           >
-            {SETUP_POINTS.map((point, i) => {
-              const Icon = POINT_ICONS[i];
-              return (
-                <li key={point} style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                  <span style={{ display: "flex", color: TEXT.secondary }}>
-                    <Icon size={20} />
-                  </span>
-                  {point}
-                </li>
-              );
-            })}
-          </ul>
-          <SmallButton kind="strong" onClick={() => setPage(2)} style={TOUCH_BUTTON}>
-            {withArrow("Get started")}
+            {USE_LOCALLY}
+          </SmallButton>
+          <SmallButton
+            onClick={() => goOn(true)}
+            style={{ ...TOUCH_BUTTON, justifyContent: "center", minWidth: 240, marginTop: 12 }}
+          >
+            {USE_DROPBOX}
           </SmallButton>
         </div>
         <div style={{ flexGrow: 1.4 }} />
@@ -259,16 +287,7 @@ export function PhoneSetup({
           type="button"
           aria-label="Back"
           onClick={() => setPage(1)}
-          style={{
-            width: 44,
-            height: 44,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            background: "transparent",
-            color: TEXT.primary,
-          }}
+          style={{ ...TOP_BUTTON, color: TEXT.primary }}
         >
           <BackIcon />
         </button>
@@ -278,7 +297,7 @@ export function PhoneSetup({
       </div>
       <div style={{ flexGrow: 1 }} />
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <h1 style={{ ...HEADING, marginBottom: 24 }}>Set up</h1>
+        <h1 style={{ ...HEADING, marginBottom: 24 }}>Choose where to keep your notes</h1>
 
         {/* The folder: its name over a row that holds the path and changes it, and what it is under. */}
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
@@ -341,21 +360,11 @@ export function PhoneSetup({
           </p>
         )}
 
-        <div
-          style={{
-            marginTop: 28,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <SectionTitle title={APPEARANCE_TITLE} />
-          {/* The pills carry a left pull for a left edge: undone, so they sit centred. */}
-          <div style={{ paddingLeft: 12 }}>
-            <ThemePills />
-          </div>
-        </div>
+        {dropbox && (
+          <p style={{ margin: "20px 0 0", textAlign: "center", color: TEXT.secondary }}>
+            Next, you'll sign in to Dropbox. Nothing syncs until you confirm it.
+          </p>
+        )}
 
         <SmallButton kind="strong" onClick={carryOn} style={TOUCH_BUTTON}>
           {withArrow("Continue")}
@@ -364,7 +373,7 @@ export function PhoneSetup({
           // The way on for someone who will not, or cannot, give a folder; its cost in the same breath.
           <button
             type="button"
-            onClick={() => onDone(null)}
+            onClick={() => onDone({ folder: null, dropbox })}
             style={{
               margin: "12px 0 0",
               minHeight: 44,

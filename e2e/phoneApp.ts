@@ -31,9 +31,11 @@ export async function openPhone(
   files: Record<string, string>,
   pinned: string[] = [],
   kept: Record<string, unknown> = {},
+  /** No storage chosen yet: the app opens on its welcome, not Home. */
+  { firstRun = false } = {},
 ) {
   const seed: Record<string, string> = {
-    "state/storage.json": JSON.stringify({ kind: "app" }),
+    ...(firstRun ? {} : { "state/storage.json": JSON.stringify({ kind: "app" }) }),
     ...Object.fromEntries(Object.entries(files).map(([rel, text]) => [`vault/${rel}`, text])),
     ...Object.fromEntries(Object.entries(kept).map(([path, v]) => [path, JSON.stringify(v)])),
   };
@@ -126,7 +128,12 @@ export async function openPhone(
       HoldFeel: { held: () => void disk.felt++ },
       Start: { shown: () => {} },
       // No folder was ever picked: the notes are in the app's own storage.
-      FolderAccess: { persisted: () => ({ trees: [] }) },
+      // Its folder screen is always left without one.
+      FolderAccess: {
+        persisted: () => ({ trees: [] }),
+        ensureDefault: ({ name }) => ({ made: true, initial: name }),
+        pick: () => ({ picked: false }),
+      },
       Browser: { open: ({ url }) => void disk.browsed.push(url), close: () => {} },
       App: {
         removeListener: ({ callbackId }) => void heard.delete(callbackId),
@@ -162,6 +169,7 @@ export async function openPhone(
     });
   }, seed);
   await page.goto("/");
+  if (firstRun) return void (await page.getByRole("heading", { name: /^Welcome/ }).waitFor());
   // Home may draw before its notes are read.
   await page.locator(".sidebar-scroll [role='tree']").waitFor();
 }

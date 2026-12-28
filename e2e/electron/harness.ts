@@ -172,6 +172,35 @@ function ownDisplay(): Promise<string> | undefined {
   return display;
 }
 
+/** The home folder the app is given for Dropbox's `info.json`: beside userData. */
+const testHome = (userData: string) => path.join(path.dirname(userData), "home");
+
+/** Leave the `info.json` Dropbox's own app would, naming these folders as its accounts'. */
+export function dropboxSays(h: AppHandle, folders: { personal?: string; business?: string }) {
+  const dir = path.join(
+    testHome(h.userData),
+    process.platform === "win32" ? "Dropbox" : ".dropbox",
+  );
+  fs.mkdirSync(dir, { recursive: true });
+  const accounts = Object.entries(folders).map(([kind, at]) => [kind, { path: at, host: 1 }]);
+  fs.writeFileSync(path.join(dir, "info.json"), JSON.stringify(Object.fromEntries(accounts)));
+}
+
+/** Answer the folder picker with `dir` (null: cancelled); `pickerStarts` says where it opened. */
+export const answerPicker = (h: AppHandle, dir: string | null) =>
+  h.app.evaluate(({ dialog }, at) => {
+    const g = globalThis as unknown as { pickerStarts?: (string | undefined)[] };
+    g.pickerStarts ??= [];
+    dialog.showOpenDialog = (async (_win: unknown, options: { defaultPath?: string }) => {
+      g.pickerStarts?.push(options.defaultPath);
+      return { canceled: !at, filePaths: at ? [at] : [] };
+    }) as unknown as typeof dialog.showOpenDialog;
+  }, dir);
+export const pickerStarts = (h: AppHandle) =>
+  h.app.evaluate(
+    () => (globalThis as unknown as { pickerStarts?: (string | undefined)[] }).pickerStarts ?? [],
+  );
+
 async function launchElectron(
   userData: string,
   documents?: string,

@@ -20,6 +20,7 @@ import Menu, { type MenuAnchor, type MenuItem, pointAnchor } from "../Menu";
 import { Tooltip, useTooltip } from "../Tooltip";
 import { locationPath, type StorageLocation as VaultEntry } from "../../utils/storageLocations";
 import { SHOW_IN_FOLDER_LABEL, SmallButton } from "./SettingsPrimitives";
+import { DropboxFolders } from "./DropboxFolders";
 import { fromTouch } from "../../utils/touch";
 
 /**
@@ -34,13 +35,18 @@ import { fromTouch } from "../../utils/touch";
  * an action that cannot work on a row is left out, never greyed. Rename is
  * the name in the app alone (electron/vaults.ts); the folder keeps its own.
  * Code calls a location a vault.
+ *
+ * Add Dropbox folder… looks for Dropbox's folder only when pressed, and shows
+ * what it found in the buttons' place. It adds as Add folder… does, through
+ * the picker and without switching.
  */
 
 interface StorageTabProps {
   SectionHeader: ComponentType<{ title: string }>;
   vaults?: VaultEntry[];
   switchVault?: (dir: string) => void;
-  addVault?: () => void;
+  /** The picker, opened at `near` when that was found; answers whether a folder was chosen. */
+  addVault?: (near?: string) => Promise<boolean>;
   forgetVault?: (vault: VaultEntry) => void;
   renameVault?: (dir: string, name: string) => Promise<void> | void;
   revealVault?: (dir: string) => void;
@@ -227,6 +233,16 @@ export default function StorageTab({
     keyboard: boolean;
   } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [dropbox, setDropbox] = useState(false);
+  // Leaving the Dropbox part lands on the button that opened it.
+  const returned = useRef(false);
+  const leaveDropbox = () => {
+    returned.current = true;
+    setDropbox(false);
+  };
+  const addDropbox = async (near?: string) => {
+    if (await addVault?.(near)) leaveDropbox();
+  };
   const moreButtons = useRef(new Map<string, HTMLButtonElement>());
   // After a rename the row may move to its new A–Z place: the keyboard
   // stays with the location, on its ···.
@@ -318,9 +334,25 @@ export default function StorageTab({
           />
         ))}
       </div>
-      <div style={{ marginTop: 6 }}>
-        <SmallButton onClick={() => addVault?.()}>Add folder…</SmallButton>
-      </div>
+      {/* Keyed: each set mounts its own buttons, so `autoFocus` moves the focus with it. */}
+      {dropbox ? (
+        <div key="dropbox" role="group" aria-label="Add Dropbox folder" style={{ marginTop: 6 }}>
+          <DropboxFolders onChoose={addDropbox} />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+            <SmallButton autoFocus onClick={() => addDropbox()}>
+              Choose folder…
+            </SmallButton>
+            <SmallButton onClick={leaveDropbox}>Cancel</SmallButton>
+          </div>
+        </div>
+      ) : (
+        <div key="add" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+          <SmallButton onClick={() => addVault?.()}>Add folder…</SmallButton>
+          <SmallButton autoFocus={returned.current} onClick={() => setDropbox(true)}>
+            Add Dropbox folder…
+          </SmallButton>
+        </div>
+      )}
       {menu && menuVault && (
         <Menu
           label={`${menuVault.name} options`}

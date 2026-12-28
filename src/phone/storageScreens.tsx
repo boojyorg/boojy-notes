@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "../context/ThemeContext";
 import type { PickedFolder } from "./folderFiles";
-import { FolderLost, MovingNotes, NotMoved, PhoneSetup } from "./PhoneSetup";
+import { FolderLost, MovingNotes, NotMoved, PhoneSetup, type SetupAnswer } from "./PhoneSetup";
 import { StartShown } from "./startShown";
 
 /**
@@ -25,7 +25,7 @@ function ask<T>(screen: (done: (answer: T) => void) => React.ReactNode): Promise
 }
 
 /**
- * First launch: the folder chosen, or null for the app's own storage. `taken`
+ * First launch: where the notes are kept, and whether Dropbox comes next. `taken`
  * are the other storage locations' folders, never this one's.
  */
 export const askStorage = (
@@ -33,7 +33,7 @@ export const askStorage = (
   granted: PickedFolder | null,
   taken: string[] = [],
 ) =>
-  ask<PickedFolder | null>((done) => (
+  ask<SetupAnswer>((done) => (
     <PhoneSetup folderName={folderName} granted={granted} taken={taken} onDone={done} />
   ));
 

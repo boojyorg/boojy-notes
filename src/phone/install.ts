@@ -32,6 +32,7 @@ import { holdFelt } from "./haptics";
 import { clearCopied, copyNotes } from "./moveToFolder";
 import { watchOutside } from "./outsideWatch";
 import { routedFiles } from "./routedFiles";
+import { openSettingsToConnect, settingsPageToOpen } from "./reopenSettings";
 import { selectWordAt } from "./selectWord";
 import { hasBeenUsed, readStorage, startFor, writeChoice } from "./storageChoice";
 import { askFolderAgain, askStorage, sayNotMoved, showMoving } from "./storageScreens";
@@ -150,9 +151,11 @@ async function notesFolder(priv: FileOps, others: string[]): Promise<PickedFolde
     else if (record?.folder?.tree !== folder.tree) await writeChoice(priv, "folder", { folder });
     return folder;
   }
-  const picked = await askStorage(FOLDER_NAME, granted, others);
+  const { folder: picked, dropbox } = await askStorage(FOLDER_NAME, granted, others);
   await writeChoice(priv, picked ? "folder" : "app", picked ? { folder: picked } : {});
   if (picked) await reachableFolder(FolderAccess, picked, others);
+  // Only once the storage is settled: a sign-in left or cut short leaves a phone set up for local use.
+  if (dropbox) await openSettingsToConnect();
   return picked;
 }
 
@@ -443,7 +446,10 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   };
   const read = Promise.all([notes.ready, folders.ready]);
   const longEnough = new Promise((done) =>
-    setTimeout(done, !home ? 0 : reloaded() ? NOTES_WAIT_BARE_MS : NOTES_WAIT_MS),
+    setTimeout(
+      done,
+      !home || settingsPageToOpen() ? 0 : reloaded() ? NOTES_WAIT_BARE_MS : NOTES_WAIT_MS,
+    ),
   );
   await Promise.all([sync.start(), Promise.race([read, longEnough])]);
   if (!folder) return;

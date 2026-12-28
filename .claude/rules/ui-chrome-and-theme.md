@@ -76,15 +76,15 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Settings, setup and UI scale
 
-- **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, languages are ticked in a menu. `SpellingSection.test.tsx`.
-- **Interface size is one segmented control; every press applies at once**. The figure commits on Enter/blur; an outside change cancels it.
-- **Settings keeps the scale it opened with**. Centred by a wrapper,
-  never a transform (it would contain the `fixed` children). A menu inside it passes `overSettings` (else it stacks under) and owns Escape; the scale keys are the one shortcut over Settings. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
+- **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, a menu ticks them. `SpellingSection.test.tsx`.
+- **Interface size is one segmented control; a press applies at once**.
+- **Settings keeps the scale it opened with**, and never takes a transform. A menu inside it passes `overSettings` (else it stacks under) and owns Escape; only scale keys work over it. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
-  resets Chromium's on `dom-ready`. A scale key answers with `UiScaleChip`.
-- **First-run setup** (`SetupDialog`): every way out saves the choice and never shows again;
-  nothing is written until the first keystroke. `first-run.spec.ts`.
+  resets Chromium's on `dom-ready`.
+- **First-run setup** (`SetupDialog`, `PhoneSetup`): this device or
+  Dropbox. Every way out saves the folder; nothing is written until a keystroke. The desktop shows Dropbox folders found (`DropboxFolders`, Settings' too), the picker always there. The phone's folder first, then one connect
+  (`takeConnect`). `first-run.spec.ts`, `phone-dropbox.spec.ts`.
 
 ## Motion is two clocks
 

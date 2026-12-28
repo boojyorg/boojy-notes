@@ -79,16 +79,15 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the flush.
 - **A missing chosen vault is never recreated**; writes refuse.
 - **Storage locations**: `open-vault` takes only a listed, present path.
-  Remove never touches the folder; **Rename is a label (`vaultLabels`), never the folder's
-  name**.
+  Dropbox's is looked for when asked, to start the picker (`pickerStart`).
+  Remove never touches the folder; **Rename is a label (`vaultLabels`)**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
-- **Files that are not notes** (`read-other-files`) are listed, not watched: re-read with the folders and on focus. `trash-file` refuses a note.
+- **Files that are not notes** (`read-other-files`) are listed, not watched: re-read on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
-  are kept by path**, each change applied to the file as it is; the app's own renames, moves and
-  deletes carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
+  are kept by path**, each change applied to the file as it is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
   note to `heldForAnswer`.** `pinned.spec.ts`, `folder-styles.spec.ts`, `engine.test.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
   user; else the default waits for `complete-setup`. `vault-root.spec.ts`,

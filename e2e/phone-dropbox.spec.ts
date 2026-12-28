@@ -193,6 +193,46 @@ test("the page's name and Back stay at the top as Settings scrolls", async ({ pa
   await expect(settings(page)).toHaveCount(0);
 });
 
+test("a first run that chose Dropbox signs in once, asks as Settings does, and can be left", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, {}, [], {}, { firstRun: true });
+  await page.getByRole("button", { name: "Sync with Dropbox" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  // Android's folder screen was left: the app's own storage, and what it costs.
+  await page.getByRole("button", { name: /inside the app \(removed on uninstall\)/ }).click();
+
+  await expect(settings(page)).toBeVisible();
+  await dropbox.signIn(ALEX);
+  await expect(confirm(page)).toContainText(ALEX.email);
+  await page.keyboard.press("Escape"); // Android's Back
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(main(page)).toContainText("On this phone only");
+  expect(await kept(page)).toEqual([null, null, null, null]);
+  expect(await keptOnPhone(page, "state/storage.json")).toEqual({ kind: "app" });
+  expect(syncCalls(dropbox.calls)).toEqual([]);
+
+  // Out of Settings and in again: no sign-in begins by itself.
+  await page.keyboard.press("Escape");
+  await openSettings(page);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __phone: { browsed: string[] } }).__phone.browsed.length,
+    ),
+  ).toBe(1);
+});
+
+test("a first run on this device never opens Dropbox", async ({ page }) => {
+  await openPhone(page, {}, [], {}, { firstRun: true });
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /inside the app/ }).click();
+  await expect(page.getByText("No notes yet")).toBeVisible();
+  await expect(settings(page)).toHaveCount(0);
+  expect(await keptOnPhone(page, "state/storage.json")).toEqual({ kind: "app" });
+});
+
 test("after a first sync, Home's cards are in the order the notes were edited", async ({
   page,
 }) => {

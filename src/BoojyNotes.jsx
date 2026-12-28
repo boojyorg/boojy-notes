@@ -751,7 +751,7 @@ export default function BoojyNotes() {
   // Shown once, on a launch that has never had a notes folder (the main
   // process decides; an existing user's config is settled before the window
   // exists). Every way out saves the choice on screen and lands in the draft
-  // note the empty app already opened: Create note puts the caret in its
+  // note the empty app already opened: a choice puts the caret in its
   // body, a dismissal in its name, as Cmd+N does. Nothing is written until
   // the first keystroke.
   const [firstRun, setFirstRun] = useState(false);
@@ -766,11 +766,15 @@ export default function BoojyNotes() {
       cancelled = true;
     };
   }, []);
-  const chooseFolderInSetup = useCallback(async () => {
-    await changeNotesDir();
-    // A chosen folder is a real one: its path can show it from now on.
-    setSetupFolderExists(true);
-  }, [changeNotesDir]);
+  const chooseFolderInSetup = useCallback(
+    async (near) => {
+      const chosen = await changeNotesDir(undefined, near);
+      // A chosen folder is a real one: its path can show it from now on.
+      if (chosen) setSetupFolderExists(true);
+      return chosen;
+    },
+    [changeNotesDir],
+  );
   const finishSetup = useCallback(
     async (how) => {
       setFirstRun(false);
@@ -783,7 +787,7 @@ export default function BoojyNotes() {
         const id = activeNoteRef.current;
         const first = id ? noteDataRef.current[id]?.content?.blocks?.[0] : null;
         const el = first ? blockRefs.current[first.id] : null;
-        if (how === "create" && el) {
+        if (how === "start" && el) {
           el.closest('[contenteditable="true"]')?.focus();
           placeCaret(el, 0);
         } else {
