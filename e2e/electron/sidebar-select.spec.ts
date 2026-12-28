@@ -20,7 +20,11 @@ const folder = (page: Page, path: string) =>
   page.locator(`.sidebar-scroll [data-folder-path="${path}"]`);
 const count = (page: Page) => page.getByTestId("selection-count");
 const picked = (page: Page) => page.locator('[role="tree"] [data-note-id][aria-selected="true"]');
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+/** The row's menu alone: off the Mac the window strip's File, Edit… are menu items too. */
+const items = (page: Page) =>
+  page.getByRole("menu", { name: "Context menu" }).getByRole("menuitem");
+const item = (page: Page, name: string) =>
+  page.getByRole("menu", { name: "Context menu" }).getByRole("menuitem", { name, exact: true });
 
 async function start(h: AppHandle, title: string) {
   await row(h.page, title).click({ button: "right" });
@@ -61,11 +65,7 @@ test("Select, plain clicks, then the menu moves them all; nothing opens and no r
     await expect(count(h.page)).toHaveText("2 selected");
 
     await row(h.page, "Timetable").getByRole("button", { name: "Note actions" }).click();
-    await expect(h.page.getByRole("menuitem")).toHaveText([
-      "Pin 2 notes",
-      "Move 2 notes to…",
-      "Delete 2 notes",
-    ]);
+    await expect(items(h.page)).toHaveText(["Pin 2 notes", "Move 2 notes to…", "Delete 2 notes"]);
     await item(h.page, "Move 2 notes to…").click();
     await h.page.getByTestId("move-picker").locator('[data-pick-folder="Work"]').click();
     await expect
