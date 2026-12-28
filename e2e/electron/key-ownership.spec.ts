@@ -52,7 +52,7 @@ test("Enter in a confirm activates the focused button, and Tab stays inside the 
         .filter({ hasText: "Two" })
         .click({ modifiers: [MOD] });
       await h.page.locator("[data-note-id]").filter({ hasText: "Two" }).click({ button: "right" });
-      await h.page.getByRole("menuitem", { name: "Delete 2 notes" }).click();
+      await h.page.getByRole("menuitem", { name: "Delete 2 notes…" }).click();
       await expect(dialog).toBeVisible();
     };
 

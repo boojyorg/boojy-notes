@@ -141,14 +141,14 @@ export function sharedFolder(
 
 /**
  * The picker's rows, top to bottom: the root, then every folder, its
- * subfolders under it while it is open. `excluded` is the folder being moved,
- * which can go nowhere inside itself; it and its subtree are disabled and
- * never expand.
+ * subfolders under it while it is open. `excluded` are the folders being
+ * moved, which can go nowhere inside themselves; each and its subtree are
+ * disabled and never expand.
  */
 export function pickerRows(
   tree: SidebarNode[],
   expanded: ReadonlySet<string>,
-  excluded: string | null = null,
+  excluded: readonly string[] = [],
 ): PickRow[] {
   const rows: PickRow[] = [
     {
@@ -164,7 +164,7 @@ export function pickerRows(
   ];
   const walk = (folders: SidebarNode[], depth: number) => {
     for (const folder of folders) {
-      const disabled = excluded !== null && withinFolder(folder._path, excluded);
+      const disabled = excluded.some((path) => withinFolder(folder._path, path));
       const hasChildren = folder.children.length > 0 && !disabled;
       const open = hasChildren && expanded.has(folder._path);
       rows.push({

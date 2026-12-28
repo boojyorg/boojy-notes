@@ -27,8 +27,7 @@ const row = (attrs, top, parent) => {
   return place(el, top);
 };
 
-let moveNotes;
-let moveFolder;
+let moveItems;
 let setFolderOpen;
 let notes;
 
@@ -36,11 +35,10 @@ const mountWith = (scroller, extra = {}) =>
   renderHook(() =>
     useSidebarDrag({
       noteDataRef: { current: notes },
-      moveNotes,
-      moveFolder,
+      moveItems,
       setFolderOpen,
       sidebarScrollRef: { current: scroller },
-      selectedNotesRef: { current: new Set() },
+      selectionRef: { current: new Set() },
       clearSelectionRef: { current: null },
       ...extra,
     }),
@@ -71,8 +69,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   placed = [];
   document.elementFromPoint = under;
-  moveNotes = vi.fn();
-  moveFolder = vi.fn();
+  moveItems = vi.fn();
   setFolderOpen = vi.fn();
 });
 
@@ -141,7 +138,7 @@ describe("useSidebarDrag in the sidebar", () => {
     act(() => vi.advanceTimersByTime(2000));
     expect(result.current.sidebarDrag.current.active).toBe(false);
     release();
-    expect(moveNotes).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
   });
 
   it("touch keeps the hold: moving first is a scroll, holding then moving drags", () => {
@@ -175,7 +172,9 @@ describe("useSidebarDrag in the sidebar", () => {
     lift(result);
     moveTo(50);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: false });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: [] }, "Work", {
+      reveal: false,
+    });
     expect(result.current.sidebarDrag.current.active).toBe(false);
     expect(document.body.classList.contains("row-dragging")).toBe(false);
   });
@@ -186,7 +185,7 @@ describe("useSidebarDrag in the sidebar", () => {
     moveTo(10);
     expect(lit()).toBe(rootRow);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n2"], null, { reveal: false });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n2"], folders: [] }, null, { reveal: false });
   });
 
   // The implicit root is gone: a release that lit nothing moved the note to
@@ -197,7 +196,7 @@ describe("useSidebarDrag in the sidebar", () => {
     moveTo(300);
     expect(lit()).toBe(rootRow);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n2"], null, { reveal: false });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n2"], folders: [] }, null, { reveal: false });
   });
 
   it("the empty space lights nothing for a note the root already holds", () => {
@@ -206,7 +205,7 @@ describe("useSidebarDrag in the sidebar", () => {
     moveTo(300);
     expect(lit()).toBeNull();
     release();
-    expect(moveNotes).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
   });
 
   it("only a lit row is a destination: a note row and outside both cancel", () => {
@@ -222,7 +221,7 @@ describe("useSidebarDrag in the sidebar", () => {
       expect(result.current.sidebarDrag.current.dropTarget).toBeNull();
     }
     release();
-    expect(moveNotes).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
     act(() => vi.runAllTimers());
     expect(document.body.classList.contains("block-dragging")).toBe(false);
     expect(document.querySelector(".sidebar-drag-label")).toBeNull();
@@ -241,7 +240,7 @@ describe("useSidebarDrag in the sidebar", () => {
     moveTo(10);
     expect(lit()).toBeNull();
     release();
-    expect(moveNotes).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
   });
 
   it("a folder never goes into itself, its own subtree or the folder it is already in", () => {
@@ -255,18 +254,22 @@ describe("useSidebarDrag in the sidebar", () => {
     moveTo(50); // its parent
     expect(lit()).toBeNull();
     release();
-    expect(moveFolder).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
 
     lift(result, deep, 200);
     moveTo(50);
     expect(lit()).toBe(work);
     release();
-    expect(moveFolder).toHaveBeenCalledWith("Work/Archive/2024", "Work", { reveal: false });
+    expect(moveItems).toHaveBeenCalledWith({ notes: [], folders: ["Work/Archive/2024"] }, "Work", {
+      reveal: false,
+    });
 
     lift(result, archive, 110);
     moveTo(10);
     release();
-    expect(moveFolder).toHaveBeenLastCalledWith("Work/Archive", null, { reveal: false });
+    expect(moveItems).toHaveBeenLastCalledWith({ notes: [], folders: ["Work/Archive"] }, null, {
+      reveal: false,
+    });
   });
 
   it("the gap under a folder row is that row's, but a note row's first pixels are its own", () => {
@@ -323,23 +326,61 @@ describe("useSidebarDrag in the sidebar", () => {
   it("a selection drags as one, with its count, when the row pressed is part of it", () => {
     const clear = vi.fn();
     const { result } = mountWith(scroller, {
-      selectedNotesRef: { current: new Set(["n1", "n3"]) },
+      selectionRef: { current: new Set(["n:n1", "n:n3"]) },
       clearSelectionRef: { current: clear },
     });
     lift(result);
-    expect(document.querySelector(".sidebar-drag-count").textContent).toBe("2");
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 notes");
     expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
     moveTo(50);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1", "n3"], "Work", { reveal: false });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n1", "n3"], folders: [] }, "Work", {
+      reveal: false,
+    });
     expect(clear).not.toHaveBeenCalled();
     act(() => vi.runAllTimers());
 
     // A row outside the selection drags alone and drops the selection.
     lift(result, inWork, 80);
-    expect(document.querySelector(".sidebar-drag-count")).toBeNull();
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("Brief");
     expect(clear).toHaveBeenCalled();
     act(() => result.current.cancelSidebarDrag());
+  });
+
+  it("notes and folders drag together, never into a folder that is one of them", () => {
+    const { result } = mountWith(scroller, {
+      selectionRef: { current: new Set(["n:n1", "f:Work/Archive"]) },
+    });
+    lift(result);
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 items");
+    expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
+    const archive = scroller.querySelector('[data-folder-path="Work/Archive"]');
+    moveTo(archive.getBoundingClientRect().top + 2);
+    expect(lit()).toBeNull();
+    moveTo(50);
+    release();
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: ["Work/Archive"] }, "Work", {
+      reveal: false,
+    });
+  });
+
+  it("a folder and a note in it are counted as two and moved as the folder", () => {
+    notes.n4 = { id: "n4", title: "Old", folder: "Work/Archive" };
+    const old = row({ noteId: "n4" }, 190, scroller);
+    const { result } = mountWith(scroller, {
+      selectionRef: { current: new Set(["f:Work/Archive", "n:n4"]) },
+    });
+    lift(result, old, 200);
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 items");
+    expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
+    // Work holds the folder already: the drop would move nothing.
+    moveTo(50);
+    expect(lit()).toBeNull();
+    moveTo(10);
+    release();
+    expect(moveItems).toHaveBeenCalledWith({ notes: [], folders: ["Work/Archive"] }, null, {
+      reveal: false,
+    });
   });
 
   it("the destination settles after a drop, then is left as it was", () => {
@@ -377,7 +418,9 @@ describe("useSidebarDrag in the sidebar", () => {
       moveTo(110);
       release();
       act(() => vi.runAllTimers());
-      expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work/Archive", { reveal: false });
+      expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: [] }, "Work/Archive", {
+        reveal: false,
+      });
       expect(setFolderOpen).not.toHaveBeenCalled();
     });
 
@@ -392,7 +435,7 @@ describe("useSidebarDrag in the sidebar", () => {
         ["Work/Archive", true],
         ["Work/Archive", false],
       ]);
-      expect(moveNotes).not.toHaveBeenCalled();
+      expect(moveItems).not.toHaveBeenCalled();
     });
 
     it("a drop inside it leaves it open; a drop elsewhere closes it", () => {
@@ -404,7 +447,9 @@ describe("useSidebarDrag in the sidebar", () => {
       const deep = row({ folderPath: "Work/Archive/2024" }, 190, scroller);
       moveTo(200);
       release();
-      expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work/Archive/2024", { reveal: false });
+      expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: [] }, "Work/Archive/2024", {
+        reveal: false,
+      });
       expect(setFolderOpen.mock.calls).toEqual([["Work/Archive", true]]);
       deep.remove();
 
@@ -415,7 +460,9 @@ describe("useSidebarDrag in the sidebar", () => {
       act(() => vi.advanceTimersByTime(550));
       moveTo(50);
       release();
-      expect(moveNotes).toHaveBeenLastCalledWith(["n3"], "Work", { reveal: false });
+      expect(moveItems).toHaveBeenLastCalledWith({ notes: ["n3"], folders: [] }, "Work", {
+        reveal: false,
+      });
       expect(setFolderOpen.mock.calls).toEqual([
         ["Work/Archive", true],
         ["Work/Archive", false],
@@ -467,7 +514,7 @@ describe("useSidebarDrag in the sidebar", () => {
     expect(result.current.sidebarDrag.current.active).toBe(false);
     expect(lit()).toBeNull();
     release();
-    expect(moveNotes).not.toHaveBeenCalled();
+    expect(moveItems).not.toHaveBeenCalled();
     document.removeEventListener("keydown", seen);
   });
 });
@@ -508,7 +555,9 @@ describe("useSidebarDrag: a row inside a `data-drag-scroller` drags within it (t
     moveTo(540);
     expect(lit()).toBe(popupFolder);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], "Work", { reveal: true });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: [] }, "Work", {
+      reveal: true,
+    });
   });
 
   it("the head row is the scope: a drop on it moves up into that folder, the root here", () => {
@@ -517,13 +566,15 @@ describe("useSidebarDrag: a row inside a `data-drag-scroller` drags within it (t
     moveTo(510);
     expect(lit()).toBe(head);
     release();
-    expect(moveNotes).toHaveBeenCalledWith(["n1"], null, { reveal: true });
+    expect(moveItems).toHaveBeenCalledWith({ notes: ["n1"], folders: [] }, null, { reveal: true });
 
     head.dataset.dropScope = "Work";
     lift(result);
     moveTo(510);
     release();
-    expect(moveNotes).toHaveBeenLastCalledWith(["n1"], "Work", { reveal: true });
+    expect(moveItems).toHaveBeenLastCalledWith({ notes: ["n1"], folders: [] }, "Work", {
+      reveal: true,
+    });
   });
 
   it("looks for destinations in the popup alone, and opens no folder by resting", () => {

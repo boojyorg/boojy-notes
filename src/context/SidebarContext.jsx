@@ -53,9 +53,10 @@ export function SidebarProvider({ children }) {
    * neighbours, so for NEW_ROW_MS it wears the sidebar's own row pill and the
    * tree scrolls it into view: the feedback is the thing itself, not a message
    * about it. New folder needs none of this — its rename field is already the
-   * cue. One row at a time; a second copy takes the mark from the first.
+   * cue. A second copy takes the mark from the first; folders moved together
+   * are marked together.
    */
-  const [newFolder, setNewFolder] = useState(null);
+  const [newFolders, setNewFolders] = useState(() => new Set());
   /**
    * The note rows that just landed somewhere by Move to… or a drag made in
    * the path's popup: the same pill for the same beat, because a
@@ -64,16 +65,16 @@ export function SidebarProvider({ children }) {
    */
   const [newNotes, setNewNotes] = useState(() => new Set());
   const newRowTimer = useRef(null);
-  const markNewRows = useCallback(({ folder = null, notes = [] } = {}) => {
+  const markNewRows = useCallback(({ folders = [], notes = [] } = {}) => {
     if (newRowTimer.current) clearTimeout(newRowTimer.current);
-    setNewFolder(folder);
+    setNewFolders(new Set(folders));
     setNewNotes(new Set(notes));
     newRowTimer.current = setTimeout(() => {
-      setNewFolder(null);
+      setNewFolders(new Set());
       setNewNotes(new Set());
     }, NEW_ROW_MS);
   }, []);
-  const markNewFolder = useCallback((path) => markNewRows({ folder: path }), [markNewRows]);
+  const markNewFolder = useCallback((path) => markNewRows({ folders: [path] }), [markNewRows]);
   useEffect(() => () => clearTimeout(newRowTimer.current), []);
   // Note id whose sidebar row is showing the inline rename input (the note
   // counterpart of renamingFolder — same grammar, same input treatment).
@@ -165,7 +166,7 @@ export function SidebarProvider({ children }) {
       setRenamingFolder,
       renamingNote,
       setRenamingNote,
-      newFolder,
+      newFolders,
       newNotes,
       markNewFolder,
       markNewRows,
@@ -193,7 +194,7 @@ export function SidebarProvider({ children }) {
       customFolders,
       renamingFolder,
       renamingNote,
-      newFolder,
+      newFolders,
       newNotes,
       markNewFolder,
       markNewRows,

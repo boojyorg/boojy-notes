@@ -320,6 +320,9 @@ export default function GlobalStyles() {
            single controls and keep the fade; the phone keeps its press
            fading out. */
         :where(html:not(.is-phone)) [role="tree"] .sidebar-row { transition: none; }
+        /* While rows are selected the open note keeps its ink but not its
+           pill, so every grey row is one the selection's menu acts on. */
+        [data-selecting] .sidebar-row.is-open:not(.is-held, :hover) { background-color: transparent; }
         .sidebar-row.is-open { color: ${theme.TEXT.secondary}; }
         :where(html:not(.is-phone)) .sidebar-row.is-open { color: ${theme.TEXT.primary}; }
         .sidebar-row.lift-ink:hover, .sidebar-row.lift-ink.is-held { color: ${theme.TEXT.primary}; }
@@ -436,22 +439,6 @@ export default function GlobalStyles() {
           opacity: 0;
           scale: 0.97;
           transition: opacity var(--motion-exit) var(--ease-exit), scale var(--motion-exit) var(--ease-exit);
-        }
-        /* How many travel, when it is a selection: neutral, like the rest. */
-        .sidebar-drag-count {
-          flex-shrink: 0;
-          margin: 0 -4px 0 8px;
-          min-width: 18px;
-          height: 18px;
-          box-sizing: border-box;
-          padding: 0 5px;
-          border-radius: 9px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: ${theme.BG.hover};
-          font-size: 11px;
-          font-weight: 600;
         }
         .sidebar-note.is-renaming .sidebar-note-more,
         .sidebar-folder.is-renaming .sidebar-folder-actions {

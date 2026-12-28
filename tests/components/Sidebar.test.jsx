@@ -141,9 +141,12 @@ function renderSidebar(overrides = {}) {
     createFolder: overrides.createFolder ?? vi.fn(),
     createNote: overrides.createNote ?? vi.fn(),
     handleSidebarPointerDown: noop,
-    selectedNotes: new Set(),
+    selection: overrides.selection ?? new Set(),
+    handleFolderClick: (path) => overrides.toggle?.(path),
     handleNoteClick: overrides.handleNoteClick ?? vi.fn(),
-    clearSelection: noop,
+    clearSelection: overrides.clearSelection ?? noop,
+    deleteItems: overrides.deleteItems,
+    deleteNote: overrides.deleteNote,
     onOpenSearch: overrides.onOpenSearch,
     notesDir: overrides.notesDir ?? "/v/University",
     vaults: overrides.vaults ?? [],
@@ -174,6 +177,80 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   _sidebarOverrides = {};
+});
+
+// Which rows a menu acts on: a group only from two up, and only from a row in it.
+describe("the selection's menu", () => {
+  const setCtxMenu = vi.fn();
+  const clearSelection = vi.fn();
+  const mount = (selection) =>
+    renderSidebar({
+      noteData: buildNoteData([
+        { id: "a", title: "Alpha" },
+        { id: "b", title: "Beta" },
+      ]),
+      sortedRootNotes: ["a", "b"],
+      folderTree: [{ name: "Work", _path: "Work", children: [], notes: [] }],
+      selection: new Set(selection),
+      setCtxMenu,
+      clearSelection,
+    }).container;
+  const row = (c, key) => c.querySelector(`[data-tree-key="${key}"]`);
+  const opened = () => setCtxMenu.mock.lastCall[0];
+
+  it("one selected note or folder has its ordinary menu, by pointer and by key", () => {
+    let c = mount(["n:a"]);
+    fireEvent.contextMenu(row(c, "n:a"));
+    expect(opened()).toMatchObject({ type: "note", id: "a" });
+    fireEvent.keyDown(row(c, "n:a"), { key: "F10", shiftKey: true });
+    expect(opened()).toMatchObject({ type: "note", id: "a" });
+    cleanup();
+    c = mount(["f:Work"]);
+    fireEvent.contextMenu(row(c, "f:Work"));
+    expect(opened()).toMatchObject({ type: "folder", id: "Work" });
+    expect(clearSelection).not.toHaveBeenCalled();
+  });
+
+  it("from any of several it is the group's: right-click, ··· and the menu key", () => {
+    const c = mount(["f:Work", "n:a"]);
+    const group = { type: "group", keys: ["f:Work", "n:a"] };
+    fireEvent.contextMenu(row(c, "n:a"));
+    expect(opened()).toMatchObject(group);
+    fireEvent.click(row(c, "f:Work").querySelector('[aria-label="Folder actions"]'));
+    expect(opened()).toMatchObject({ ...group, id: "Work" });
+    fireEvent.keyDown(row(c, "f:Work"), { key: "ContextMenu" });
+    expect(opened()).toMatchObject(group);
+    expect(clearSelection).not.toHaveBeenCalled();
+    expect(row(c, "f:Work")).toHaveClass("is-held");
+  });
+
+  it("a row outside it acts alone, and the selection is let go", () => {
+    const c = mount(["f:Work", "n:a"]);
+    fireEvent.contextMenu(row(c, "n:b"));
+    expect(opened()).toMatchObject({ type: "note", id: "b" });
+    expect(clearSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it("Delete takes the group from a row in it, one note from a row outside", () => {
+    const deleteItems = vi.fn();
+    const deleteNote = vi.fn();
+    const { container: c } = renderSidebar({
+      noteData: buildNoteData([
+        { id: "a", title: "Alpha" },
+        { id: "b", title: "Beta" },
+        { id: "c", title: "Gamma" },
+      ]),
+      sortedRootNotes: ["a", "b", "c"],
+      selection: new Set(["n:a", "n:b"]),
+      deleteItems,
+      deleteNote,
+    });
+    fireEvent.keyDown(row(c, "n:a"), { key: "Delete" });
+    expect(deleteItems).toHaveBeenCalledWith({ notes: ["a", "b"], folders: [] });
+    expect(deleteNote).not.toHaveBeenCalled();
+    fireEvent.keyDown(row(c, "n:c"), { key: "Delete" });
+    expect(deleteNote).toHaveBeenCalledWith("c");
+  });
 });
 
 describe("Sidebar", () => {

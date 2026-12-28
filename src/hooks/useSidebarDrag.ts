@@ -24,6 +24,8 @@ import {
 import { setPinnedCollapsed } from "./usePinned";
 import type { RowTouch } from "../phone/useRowHold";
 import { isPhone } from "../utils/platform";
+import { itemCount, type RowItems, rowItems, topLevel } from "../utils/rowSelection";
+import { folderKey, noteKey } from "../utils/treeNav";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
 /**
@@ -62,7 +64,9 @@ type DragState = {
   /** The pin is among the pins, taking a place there. */
   reordering: boolean;
   id: string | null;
-  draggedIds: string[];
+  /** What is carried: note ids (a pin's note among them) and folder paths. */
+  notes: string[];
+  folders: string[];
   /** The scroller the drag lives in, and the row it was lifted from. */
   scrollEl: HTMLElement | null;
   originEl: HTMLElement | null;
@@ -140,23 +144,22 @@ const ROWS = `${TARGETS}, [data-note-id], button, [role='treeitem']`;
  */
 export function useSidebarDrag({
   noteDataRef,
-  moveNotes,
+  moveItems,
   placePin,
-  moveFolder,
   setFolderOpen,
   sidebarScrollRef,
-  selectedNotesRef,
+  selectionRef,
   clearSelectionRef,
 }: {
   noteDataRef: RefObject<NoteData>;
-  moveNotes: (ids: string[], folder: string | null, opts: MoveOptions) => void;
+  moveItems: (items: RowItems, folder: string | null, opts: MoveOptions) => void;
   /** Pin the note before another pin, or last; an existing pin moves there. */
   placePin: (id: string, beforeId: string | null) => void;
-  moveFolder?: (path: string, parent: string | null, opts: MoveOptions) => void;
   /** Opens or closes a folder in the sidebar's tree, for a rest on a closed one. */
   setFolderOpen?: (path: string, open: boolean) => void;
   sidebarScrollRef: RefObject<HTMLElement | null>;
-  selectedNotesRef?: RefObject<Set<string> | null>;
+  /** The selected rows, by key (utils/rowSelection.ts). */
+  selectionRef?: RefObject<Set<string> | null>;
   clearSelectionRef?: RefObject<(() => void) | null>;
 }) {
   const sidebarDrag = useRef<DragState>({
@@ -164,7 +167,8 @@ export function useSidebarDrag({
     type: null,
     reordering: false,
     id: null,
-    draggedIds: [],
+    notes: [],
+    folders: [],
     scrollEl: null,
     originEl: null,
     origins: [],
@@ -237,29 +241,34 @@ export function useSidebarDrag({
     sd.treeEl = treeEl;
 
     // A selection drags as one if the row pressed is part of it.
-    const sel = selectedNotesRef?.current;
-    if (type === "note" && sel && sel.size > 1 && sel.has(id)) {
-      sd.draggedIds = [...sel];
-    } else {
-      sd.draggedIds = [id];
-      clearSelectionRef?.current?.();
-    }
+    const sel = selectionRef?.current;
+    const key = type === "note" ? noteKey(id) : type === "folder" ? folderKey(id) : "";
+    const several = !!sel && sel.size > 1 && sel.has(key);
+    if (!several) clearSelectionRef?.current?.();
+    // What is counted and dimmed is what was selected; what moves is without
+    // the rows a selected folder brings along.
+    const lifted = rowItems(several ? sel : [key]);
+    const { notes, folders } = lifted;
+    const moving = several ? topLevel(lifted, noteDataRef.current ?? {}) : lifted;
+    sd.notes = type === "pin" ? [id] : moving.notes;
+    sd.folders = moving.folders;
 
     // What was lifted stays where it was, dimmed: the list holds still under
     // the drag, and the gap a removed row leaves would move every target.
-    sd.origins =
-      type === "note"
-        ? [...scrollEl.querySelectorAll<HTMLElement>("[data-note-id]")].filter((row) =>
-            sd.draggedIds.includes(row.dataset.noteId ?? ""),
-          )
-        : [el];
+    sd.origins = several
+      ? [...scrollEl.querySelectorAll<HTMLElement>("[data-note-id], [data-folder-path]")].filter(
+          ({ dataset }) =>
+            notes.includes(dataset.noteId ?? "") || folders.includes(dataset.folderPath ?? ""),
+        )
+      : [el];
     for (const row of sd.origins) row.setAttribute("data-drag-origin", "");
     if (type === "pin") startPinReorder(el, sd.startY);
 
     // The label: the name alone (a note row carries no glyph at rest, so
-    // neither does what is lifted off it), with a count when several travel.
+    // neither does what is lifted off it), or `3 notes` when several travel.
     // Under a finger it is the row itself, so a folder brings its glyph.
     const name =
+      (several && itemCount(lifted)) ||
       ((type === "note" || sd.finger) && noteDataRef.current?.[id]?.title) ||
       el.textContent?.trim() ||
       "Untitled";
@@ -269,15 +278,9 @@ export function useSidebarDrag({
     label.style.fontFamily = getComputedStyle(el).fontFamily;
     const text = document.createElement("span");
     text.textContent = name;
-    const glyph = sd.finger && type === "folder" ? el.querySelector("svg") : null;
+    const glyph = sd.finger && type === "folder" && !several ? el.querySelector("svg") : null;
     if (glyph) label.appendChild(glyph.cloneNode(true));
     label.appendChild(text);
-    if (sd.draggedIds.length > 1) {
-      const count = document.createElement("div");
-      count.className = "sidebar-drag-count";
-      count.textContent = String(sd.draggedIds.length);
-      label.appendChild(count);
-    }
     document.body.appendChild(label);
     if (sd.finger) {
       label.classList.add("is-lifted");
@@ -397,14 +400,14 @@ export function useSidebarDrag({
     if (!el || !zone.contains(el)) return null;
     const folder = el.dataset.folderPath ?? el.dataset.dropScope ?? "";
     const dest = folder || null;
-    if (sd.type === "folder") {
-      // Never into itself or its own subtree, and not where it already is.
-      if (folder && withinFolder(folder, sd.id)) return null;
-      if (parentFolder(sd.id) === dest) return null;
-    } else {
-      const notes = noteDataRef.current ?? {};
-      if (sd.draggedIds.every((id) => (notes[id]?.folder || null) === dest)) return null;
-    }
+    // Never a folder into itself or its own subtree, and not where it all is already.
+    if (sd.folders.some((path) => withinFolder(folder, path))) return null;
+    const notes = noteDataRef.current ?? {};
+    if (
+      sd.folders.every((path) => parentFolder(path) === dest) &&
+      sd.notes.every((id) => (notes[id]?.folder || null) === dest)
+    )
+      return null;
     return { folder: dest, el };
   };
 
@@ -418,7 +421,8 @@ export function useSidebarDrag({
     const pin =
       sd.type === "note" &&
       sd.id &&
-      sd.draggedIds.length === 1 &&
+      sd.notes.length === 1 &&
+      sd.folders.length === 0 &&
       sd.scrollEl === sidebarScrollRef.current
         ? pinDropAt(sd.x, sd.y, sd.id)
         : null;
@@ -552,14 +556,7 @@ export function useSidebarDrag({
     // A drop in the sidebar lands where the eye already is; one made in the
     // popup asks the sidebar (if it is showing) to reveal the destination.
     const reveal = sd.scrollEl !== sidebarScrollRef.current;
-    if (sd.type !== "folder") {
-      // write-note relocates the .md on disk. A location is a change of
-      // record, not an edit: no undo entry, and undo never moves a file back.
-      moveNotes(sd.draggedIds, folder, { reveal });
-    } else {
-      // Folders are directories: the move is one directory rename on disk.
-      moveFolder?.(sd.id, folder, { reveal });
-    }
+    moveItems({ notes: sd.notes, folders: sd.folders }, folder, { reveal });
     cleanupSidebarDrag();
   };
 
@@ -626,7 +623,8 @@ export function useSidebarDrag({
     sd.active = false;
     sd.type = null;
     sd.id = null;
-    sd.draggedIds = [];
+    sd.notes = [];
+    sd.folders = [];
     sd.sprung = [];
     sd.holdTimer = null;
     if (sd.moveHandler) window.removeEventListener("pointermove", sd.moveHandler);
@@ -683,9 +681,9 @@ export function useSidebarDrag({
         sd.still = false;
         const notes = noteDataRef.current ?? {};
         const nested =
-          sd.type === "folder"
-            ? parentFolder(sd.id ?? "") !== null
-            : sd.type === "note" && sd.draggedIds.some((id) => !!notes[id]?.folder);
+          sd.type !== "pin" &&
+          (sd.folders.some((path) => parentFolder(path) !== null) ||
+            sd.notes.some((id) => !!notes[id]?.folder));
         if (nested) document.body.setAttribute(FROM_FOLDER, "");
       }
       follow(x, y);

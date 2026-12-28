@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { isPhone } from "../utils/platform";
 import { genNoteId, genBlockId } from "../utils/storage";
 import { parentFolder, remapFolderPath, withinFolder, baseName } from "../utils/vaultPath";
@@ -114,6 +115,25 @@ export function useNoteCrud({
   // ── Folders ──
   // A folder path is `Parent/Child`; every path under a renamed or moved
   // folder moves with it, in the notes, the folder list and the expanded map.
+  // Web only, where folders live in memory: the list as the last change left
+  // it (several folders can move in one go), and the first free name in it,
+  // `Name-2` on a clash, as the disk answers on the desktop.
+  const foldersRef = useRef(customFolders);
+  foldersRef.current = customFolders;
+  const changeFolders = (change) => {
+    foldersRef.current = change(foldersRef.current);
+    setCustomFolders(change);
+  };
+  const freePath = (path, own = null) => {
+    const known = [
+      ...foldersRef.current,
+      ...Object.values(noteDataRef.current).flatMap((n) => n.folder || []),
+    ];
+    const taken = (p) => known.some((f) => withinFolder(f, p) && !(own && withinFolder(f, own)));
+    let free = path;
+    for (let i = 2; taken(free); i++) free = `${path}-${i}`;
+    return free;
+  };
   const remapExpanded = (oldPath, newPath) => {
     const remap = remapFolderPath(oldPath, newPath);
     setExpanded((prev) => {
@@ -139,10 +159,11 @@ export function useNoteCrud({
         })
         .catch((err) => {
           console.error("useNoteCrud: folder rename failed", err);
-          onError?.("Failed to rename the folder on disk");
+          onError?.(`“${baseName(oldPath)}” could not be moved or renamed on disk`);
           return null;
         });
     }
+    newPath = freePath(newPath, oldPath);
     const remap = remapFolderPath(oldPath, newPath);
     commitNoteData((prev) => {
       const next = { ...prev };
@@ -152,7 +173,7 @@ export function useNoteCrud({
       return next;
     });
     remapExpanded(oldPath, newPath);
-    setCustomFolders((prev) => prev.map(remap));
+    changeFolders((prev) => prev.map(remap));
     return Promise.resolve(newPath);
   };
 
@@ -198,7 +219,27 @@ export function useNoteCrud({
       });
       return;
     }
-    setCustomFolders((prev) => prev.filter((f) => !withinFolder(f, folderPath)));
+    changeFolders((prev) => prev.filter((f) => !withinFolder(f, folderPath)));
+  };
+
+  // Makes the folder; answers with the path it got, or null when it could not be made.
+  const makeFolder = async (path) => {
+    if (folderOps) {
+      return folderOps.create(path).catch((err) => {
+        console.error("useNoteCrud: folder creation failed", err);
+        onError?.("Failed to create the folder on disk");
+        return null;
+      });
+    }
+    const free = freePath(path);
+    changeFolders((prev) => [...prev, free]);
+    return free;
+  };
+
+  // A new folder named by the user, for the selection's New folder with….
+  const createNamedFolder = (parent, name) => {
+    const safe = name.replace(/[/\\]/g, "-");
+    return makeFolder(parent ? `${parent}/${safe}` : safe);
   };
 
   // `parent` is a folder path for the folder menu's New folder, or null for the root.
@@ -206,29 +247,15 @@ export function useNoteCrud({
   const createFolder = (parent = null) => {
     const parentPath = typeof parent === "string" ? parent : null;
     const base = parentPath ? `${parentPath}/Untitled Folder` : "Untitled Folder";
-    const reveal = (path) => {
+    makeFolder(base).then((path) => {
+      if (!path) return;
       setExpanded((prev) => ({
         ...prev,
         ...(parentPath ? { [parentPath]: true } : {}),
         [path]: false,
       }));
       setTimeout(() => setRenamingFolder(path), 50);
-    };
-    if (folderOps) {
-      folderOps
-        .create(base)
-        .then(reveal)
-        .catch((err) => {
-          console.error("useNoteCrud: folder creation failed", err);
-          onError?.("Failed to create the folder on disk");
-        });
-      return;
-    }
-    const existing = new Set(customFolders);
-    let path = base;
-    for (let i = 2; existing.has(path); i++) path = `${base}-${i}`;
-    setCustomFolders((prev) => [...prev, path]);
-    reveal(path);
+    });
   };
 
   // Copy a folder beside itself as `Name (copy)`, everything in it included
@@ -256,12 +283,10 @@ export function useNoteCrud({
         });
       return;
     }
-    const existing = new Set(customFolders);
-    let target = `${folderPath} (copy)`;
-    for (let i = 2; existing.has(target); i++) target = `${folderPath} (copy)-${i}`;
+    const target = freePath(`${folderPath} (copy)`);
     const remap = remapFolderPath(folderPath, target);
     const under = (p) => withinFolder(p, folderPath);
-    setCustomFolders((prev) => [...prev, ...new Set([target, ...prev.filter(under).map(remap)])]);
+    changeFolders((prev) => [...prev, ...new Set([target, ...prev.filter(under).map(remap)])]);
     commitNoteData((prev) => {
       const next = { ...prev };
       for (const n of Object.values(prev)) {
@@ -317,6 +342,7 @@ export function useNoteCrud({
     moveFolder,
     deleteFolder,
     createFolder,
+    createNamedFolder,
     duplicateFolder,
     createDraftNote,
     discardDraft,
