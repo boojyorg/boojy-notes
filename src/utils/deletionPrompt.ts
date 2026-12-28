@@ -10,7 +10,6 @@
  * Trash: deletion is permanent there, so every kind asks, in the danger colour.
  * The phone has no system Trash either: its notes go to Recently Deleted.
  */
-import { countLabel } from "./rowSelection";
 
 export type DeletionKind = "note" | "folder" | "bulk";
 
@@ -27,6 +26,8 @@ export interface DeletionContext {
   /** A bulk selection's folders, and how many of `count` lie inside them. */
   folders?: number;
   inside?: number;
+  /** A bulk selection's rows, as its menu counts them: `3 items`. */
+  selected?: string;
   /** The note's title, or the folder's name, for the wording. */
   name?: string;
   /** Web deletion is permanent; desktop deletion is a move to the Trash. */
@@ -38,7 +39,13 @@ export interface DeletionContext {
 const notes = (n: number) => `${n} note${n === 1 ? "" : "s"}`;
 
 /** A selection with folders in it always asks, and counts what is inside them. */
-function mixedPrompt({ count, folders = 0, inside = 0, isWeb }: DeletionContext): DeletionPrompt {
+function mixedPrompt({
+  count,
+  folders = 0,
+  inside = 0,
+  selected,
+  isWeb,
+}: DeletionContext): DeletionPrompt {
   const where = `inside the selected folder${folders === 1 ? "" : "s"}`;
   const fate = isWeb ? "be permanently deleted" : "move to the system Trash";
   const lead =
@@ -48,7 +55,7 @@ function mixedPrompt({ count, folders = 0, inside = 0, isWeb }: DeletionContext)
         ? `${notes(count)} ${where} will ${fate}.`
         : `${notes(count)} will ${fate}${inside ? `, ${inside} of them ${where}` : ""}.`;
   return {
-    title: `Delete ${countLabel(count - inside, folders)}?`,
+    title: `Delete ${selected}?`,
     message: isWeb
       ? `${lead} This can't be undone.`
       : `${lead} Any file that is not a note stays exactly where it is, and a folder is removed only if nothing is left in it.`,

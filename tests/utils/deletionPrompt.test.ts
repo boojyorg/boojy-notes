@@ -36,9 +36,9 @@ describe("deletionPrompt — desktop (files move to the OS Trash)", () => {
 
   it("a selection with folders always asks, and counts the notes inside them", () => {
     const ask = (count: number, inside: number, folders: number) =>
-      deletionPrompt("bulk", { count, inside, folders, isWeb: false });
+      deletionPrompt("bulk", { count, inside, folders, selected: "3 items", isWeb: false });
+    // The title counts the rows chosen, the message the notes that go.
     expect(ask(7, 5, 1)?.title).toBe("Delete 3 items?");
-    expect(ask(7, 7, 2)?.title).toBe("Delete 2 folders?");
     expect(ask(7, 5, 1)?.message).toMatch(
       /^7 notes will move to the system Trash, 5 of them inside the selected folder\. /,
     );

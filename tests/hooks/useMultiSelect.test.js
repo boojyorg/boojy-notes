@@ -107,13 +107,24 @@ describe("Shift-click ranges", () => {
     expect(selected()).toEqual(["n:a", "n:c"]);
   });
 
-  it("takes notes and folders in the order shown; what a folder in it holds goes with it", () => {
+  it("takes notes and folders in the order shown, an open folder's rows among them", () => {
     const { click, selected, toggleFolder } = setup();
     click("f:Home", CMD);
     expect(toggleFolder).not.toHaveBeenCalled();
     click("n:a", SHIFT);
-    // Work's open contents (Sub, w) lie in the range and are Work's, not items of their own.
-    expect(selected()).toEqual(["f:Home", "f:Work", "n:a"]);
+    expect(selected()).toEqual(["f:Home", "f:Work", "f:Work/Sub", "n:w", "n:a"]);
+  });
+
+  it("between a folder and a note in it, from either end", () => {
+    const down = setup();
+    down.click("f:Work", CMD);
+    down.click("n:w", SHIFT);
+    expect(down.selected()).toEqual(["f:Work", "f:Work/Sub", "n:w"]);
+    const up = setup();
+    up.click("n:w");
+    up.click("f:Work", SHIFT);
+    expect(up.selected()).toEqual(["f:Work", "f:Work/Sub", "n:w"]);
+    expect(up.toggleFolder).not.toHaveBeenCalled();
   });
 
   it("from inside a folder, the rows from there on, without the folder", () => {
@@ -133,16 +144,18 @@ describe("folders and what they hold", () => {
     expect(selected()).toEqual([]);
   });
 
-  it("choosing a folder takes in its selected contents; choosing a row in it lets the folder go", () => {
+  it("a folder and a row in it are chosen and let go apart, in either order", () => {
     const { click, selected } = setup();
-    click("n:w", CMD);
-    click("n:a", CMD);
     click("f:Work", CMD);
-    expect(selected()).toEqual(["f:Work", "n:a"]);
+    expect(selected()).toEqual(["f:Work"]);
     click("n:w", CMD);
-    expect(selected()).toEqual(["n:w", "n:a"]);
+    expect(selected()).toEqual(["f:Work", "n:w"]);
+    click("f:Work", CMD);
+    expect(selected()).toEqual(["n:w"]);
+    click("f:Work", CMD);
+    expect(selected()).toEqual(["f:Work", "n:w"]);
     click("n:w", CMD);
-    expect(selected()).toEqual(["n:a"]);
+    expect(selected()).toEqual(["f:Work"]);
   });
 
   it("a row no longer showing is not selected, and another location starts with none", () => {
@@ -150,6 +163,9 @@ describe("folders and what they hold", () => {
     click("n:w", CMD);
     click("n:a", CMD);
     rerender({ expanded: {} });
+    expect(selected()).toEqual(["n:a"]);
+    // Showing again, it is not selected again.
+    rerender({});
     expect(selected()).toEqual(["n:a"]);
     rerender({ resetKey: "other" });
     expect(selected()).toEqual([]);

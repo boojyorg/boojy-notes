@@ -364,6 +364,25 @@ describe("useSidebarDrag in the sidebar", () => {
     });
   });
 
+  it("a folder and a note in it are counted as two and moved as the folder", () => {
+    notes.n4 = { id: "n4", title: "Old", folder: "Work/Archive" };
+    const old = row({ noteId: "n4" }, 190, scroller);
+    const { result } = mountWith(scroller, {
+      selectionRef: { current: new Set(["f:Work/Archive", "n:n4"]) },
+    });
+    lift(result, old, 200);
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 items");
+    expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
+    // Work holds the folder already: the drop would move nothing.
+    moveTo(50);
+    expect(lit()).toBeNull();
+    moveTo(10);
+    release();
+    expect(moveItems).toHaveBeenCalledWith({ notes: [], folders: ["Work/Archive"] }, null, {
+      reveal: false,
+    });
+  });
+
   it("the destination settles after a drop, then is left as it was", () => {
     const { result } = mountWith(scroller);
     lift(result);

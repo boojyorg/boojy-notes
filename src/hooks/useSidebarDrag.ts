@@ -24,7 +24,7 @@ import {
 import { setPinnedCollapsed } from "./usePinned";
 import type { RowTouch } from "../phone/useRowHold";
 import { isPhone } from "../utils/platform";
-import { itemCount, type RowItems, rowItems } from "../utils/rowSelection";
+import { itemCount, type RowItems, rowItems, topLevel } from "../utils/rowSelection";
 import { folderKey, noteKey } from "../utils/treeNav";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
@@ -245,9 +245,13 @@ export function useSidebarDrag({
     const key = type === "note" ? noteKey(id) : type === "folder" ? folderKey(id) : "";
     const several = !!sel && sel.size > 1 && sel.has(key);
     if (!several) clearSelectionRef?.current?.();
-    const { notes, folders } = rowItems(several ? sel : [key]);
-    sd.notes = type === "pin" ? [id] : notes;
-    sd.folders = folders;
+    // What is counted and dimmed is what was selected; what moves is without
+    // the rows a selected folder brings along.
+    const lifted = rowItems(several ? sel : [key]);
+    const { notes, folders } = lifted;
+    const moving = several ? topLevel(lifted, noteDataRef.current ?? {}) : lifted;
+    sd.notes = type === "pin" ? [id] : moving.notes;
+    sd.folders = moving.folders;
 
     // What was lifted stays where it was, dimmed: the list holds still under
     // the drag, and the gap a removed row leaves would move every target.
@@ -264,7 +268,7 @@ export function useSidebarDrag({
     // neither does what is lifted off it), or `3 notes` when several travel.
     // Under a finger it is the row itself, so a folder brings its glyph.
     const name =
-      (several && itemCount({ notes, folders })) ||
+      (several && itemCount(lifted)) ||
       ((type === "note" || sd.finger) && noteDataRef.current?.[id]?.title) ||
       el.textContent?.trim() ||
       "Untitled";
@@ -417,7 +421,8 @@ export function useSidebarDrag({
     const pin =
       sd.type === "note" &&
       sd.id &&
-      sd.notes.length + sd.folders.length === 1 &&
+      sd.notes.length === 1 &&
+      sd.folders.length === 0 &&
       sd.scrollEl === sidebarScrollRef.current
         ? pinDropAt(sd.x, sd.y, sd.id)
         : null;

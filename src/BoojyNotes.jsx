@@ -32,7 +32,7 @@ const SetupDialog = React.lazy(() => import("./components/settings/SetupDialog")
 import ContextMenu from "./components/ContextMenu";
 import PathTreeMenu from "./components/PathTreeMenu";
 import FolderStylePicker from "./components/FolderStylePicker";
-import { itemCount, sharedParent } from "./utils/rowSelection";
+import { itemCount, sharedParent, topLevel } from "./utils/rowSelection";
 import { folderKey } from "./utils/treeNav";
 import SlashMenu from "./components/SlashMenu";
 import LinkPicker from "./components/LinkPicker";
@@ -1423,17 +1423,19 @@ export default function BoojyNotes() {
   );
 
   // The sidebar's selection: always asked about, the notes inside its folders
-  // counted. No row in it lies inside another (utils/rowSelection.ts).
+  // counted, once each. The title counts the rows selected.
   const confirmDeleteItems = useCallback(
-    async ({ notes, folders }) => {
+    async (items) => {
+      const { notes, folders } = topLevel(items, noteDataRef.current);
       const inside = folders.reduce((sum, path) => sum + countNotesIn(path), 0);
       const count = notes.length + inside;
-      if (!(await askBeforeDeleting("bulk", { count, inside, folders: folders.length }))) return;
+      const ctx = { count, inside, folders: items.folders.length, selected: itemCount(items) };
+      if (!(await askBeforeDeleting("bulk", ctx))) return;
       for (const path of folders) deleteFolder(path);
       for (const id of notes) deleteNote(id);
       clearSelection();
     },
-    [deleteNote, deleteFolder, clearSelection, askBeforeDeleting, countNotesIn],
+    [deleteNote, deleteFolder, clearSelection, askBeforeDeleting, countNotesIn, noteDataRef],
   );
 
   // ── Moving, from wherever it was asked ──────────────────────────────
@@ -1481,7 +1483,8 @@ export default function BoojyNotes() {
     );
   }, [revealSidebar, revealInSidebar, noteDataRef, activeNote]);
   const moveItems = useCallback(
-    async ({ notes = [], folders = [] }, folder, { reveal = true } = {}) => {
+    async (items, folder, { reveal = true } = {}) => {
+      const { notes, folders } = topLevel(items, noteDataRef.current);
       const dest = folder || null;
       if (dest && folders.some((path) => withinFolder(dest, path))) return;
       clearSelection();

@@ -148,8 +148,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   at once; the chosen tile is `BG.chosen`. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
 - **A row stays lit while its menu or folder picker is open.**
 - **Notes and folders are selected together** (`useMultiSelect`; ⌘-click; ⇧-click, from the
-  last click, else the open note). Lit is counted: a row in a selected folder is the
-  folder's (`selectedRows`), the open note no pill. **Two or more share one menu**, by key too; a row outside, its own. `sidebar-selection.spec.ts`.
+  last click, else the open note). Lit is counted, a folder and a note in it
+  as two; an action takes `topLevel`. The open note, no pill. **Two or more share one menu**, by key too; one outside, its own. `sidebar-selection.spec.ts`.
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A flipped menu clears its row
   (`rowMenuAnchor`).

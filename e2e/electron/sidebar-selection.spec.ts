@@ -57,7 +57,7 @@ async function selectThree(page: Page) {
 async function withApp(files: Record<string, string>, run: (h: AppHandle) => Promise<void>) {
   // Most recent first: Ideas above Plan.
   const h = await launchApp(files, {
-    prepare: (vault) => vault.setMtime("Plan.md", Date.now() - 60_000),
+    prepare: (vault) => files["Plan.md"] && vault.setMtime("Plan.md", Date.now() - 60_000),
   });
   try {
     await run(h);
@@ -139,9 +139,17 @@ test("Shift takes the rows between, folders among them; the open note is grey on
       open,
     );
 
-    // Home and Work lie in the range with their open contents, which go with them.
+    // Home and Work lie in the range with their open rows.
     await note(page, "Ideas").click({ modifiers: ["Shift"] });
-    expect(await held(page)).toEqual(["Home", "Work", "Ideas"]);
+    expect(await held(page)).toEqual([
+      "Home",
+      "List",
+      "Work",
+      "Work/Deep",
+      "Notes",
+      "Brief",
+      "Ideas",
+    ]);
 
     // Under the list, in the note, by Escape from the note, by opening a folder.
     const box = (await page.locator(".sidebar-scroll").boundingBox())!;
@@ -217,6 +225,134 @@ test("Shift takes the rows from the open note when the last click is forgotten",
   } finally {
     await h.close();
   }
+});
+
+const NESTED = {
+  "Dest/Here.md": "Here.\n",
+  "Four/Five.md": "Five.\n",
+  "Four/Six.md": "Six.\n",
+  "One.md": "One.\n",
+};
+const files = (h: AppHandle) => h.vault.list().filter((f) => !f.startsWith("."));
+/** Four and Five, a folder and a note in it, both chosen. */
+async function selectNested(page: Page) {
+  await folder(page, "Four").click(add);
+  await note(page, "Five").click(add);
+  expect(await held(page)).toEqual(["Four", "Five"]);
+}
+
+test("an open folder and a note in it are both selected: by ⌘ in either order, by Shift from either end", async () => {
+  await withApp(
+    { "Four/Five.md": "Five.\n", "One.md": "One.\n", "Plan.md": "Plan.\n" },
+    async (h) => {
+      const { page } = h;
+      await expandAllFolders(page);
+      const four = folder(page, "Four");
+      const five = note(page, "Five");
+      await four.click(add);
+      expect(await held(page)).toEqual(["Four"]);
+      await five.click(add);
+      expect(await held(page)).toEqual(["Four", "Five"]);
+      // The menu is the pair's from either row; one left has its own again.
+      for (const row of [four, five]) {
+        await expect(await menuOf(page, row)).toHaveText(GROUP_MENU("2 items"));
+        await page.keyboard.press("Escape");
+      }
+      await four.click(add);
+      expect(await held(page)).toEqual(["Five"]);
+      await expect(await menuOf(page, five)).toHaveText(NOTE_MENU);
+      await page.keyboard.press("Escape");
+      await four.click(add);
+      expect(await held(page)).toEqual(["Four", "Five"]);
+      await five.click(add);
+      expect(await held(page)).toEqual(["Four"]);
+
+      await page.keyboard.press("Escape");
+      await four.click(add);
+      await five.click({ modifiers: ["Shift"] });
+      expect(await held(page)).toEqual(["Four", "Five"]);
+      await five.click();
+      await four.click({ modifiers: ["Shift"] });
+      expect(await held(page)).toEqual(["Four", "Five"]);
+      await expect(four).toHaveAttribute("aria-expanded", "true");
+
+      // Folded away by key, Five is no longer selected, nor when it shows again.
+      await four.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(four).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("ArrowRight");
+      await expect(five).toBeVisible();
+      expect(await held(page)).toEqual(["Four"]);
+    },
+  );
+});
+
+test("Move to…, a drag and New folder with: the folder goes whole, its selected note once inside it", async () => {
+  await withApp(NESTED, async (h) => {
+    const { page, vault } = h;
+    await expandAllFolders(page);
+    await selectNested(page);
+    await menuOf(page, note(page, "Five"));
+    await item(page, "Move 2 items to…").click();
+    await page.getByTestId("move-picker").locator('[data-pick-folder="Dest"]').click();
+    const inDest = ["Dest/Four/Five.md", "Dest/Four/Six.md", "Dest/Here.md", "One.md"];
+    await expect.poll(() => files(h)).toEqual(inDest);
+
+    // Dragged back out by the note.
+    await expect(folder(page, "Dest/Four")).toBeVisible();
+    if ((await folder(page, "Dest/Four").getAttribute("aria-expanded")) !== "true")
+      await folder(page, "Dest/Four").click();
+    await folder(page, "Dest/Four").click(add);
+    await note(page, "Five").click(add);
+    const five = (await note(page, "Five").boundingBox())!;
+    const scroller = (await page.locator(".sidebar-scroll").boundingBox())!;
+    await page.mouse.move(five.x + 40, five.y + five.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(five.x + 60, five.y + five.height / 2, { steps: 4 });
+    await expect(page.locator(".sidebar-drag-label")).toHaveText("2 items");
+    await page.mouse.move(five.x + 60, scroller.y + scroller.height - 12, { steps: 8 });
+    await page.mouse.up();
+    const atRoot = ["Dest/Here.md", "Four/Five.md", "Four/Six.md", "One.md"];
+    await expect.poll(() => files(h)).toEqual(atRoot);
+
+    await expect(folder(page, "Four")).toBeVisible();
+    if ((await folder(page, "Four").getAttribute("aria-expanded")) !== "true")
+      await folder(page, "Four").click();
+    await selectNested(page);
+    await menuOf(page, folder(page, "Four"));
+    await item(page, "New folder with 2 items").click();
+    // Beside Four, where what moves is, not inside it.
+    await expect(page.getByRole("dialog")).not.toContainText("In “");
+    await page.getByLabel("Folder name").fill("Term");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() => files(h))
+      .toEqual(["Dest/Here.md", "One.md", "Term/Four/Five.md", "Term/Four/Six.md"]);
+    expect(vault.read("Term/Four/Five.md")).toBe("Five.\n");
+  });
+});
+
+test("Delete of a folder and a note in it counts that note once", async () => {
+  await withApp(NESTED, async (h) => {
+    const { page } = h;
+    await expandAllFolders(page);
+    await selectNested(page);
+    await note(page, "Five").focus();
+    await page.keyboard.press("Delete");
+    const dialog = page.getByRole("alertdialog", { name: "Delete 2 items?" });
+    await expect(dialog).toContainText(
+      "2 notes inside the selected folder will move to the system Trash.",
+    );
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    expect(await held(page)).toEqual(["Four", "Five"]);
+    if (process.platform === "linux") return; // Linux CI has no desktop Trash
+    await menuOf(page, folder(page, "Four"));
+    await item(page, "Delete 2 items…").click();
+    await dialog.getByRole("button", { name: "Move to Trash" }).click();
+    await expect.poll(() => files(h), { timeout: 15_000 }).toEqual(["Dest/Here.md", "One.md"]);
+    await expect.poll(() => h.vault.exists("Four")).toBe(false);
+    expect(await held(page)).toEqual([]);
+  });
 });
 
 test("New folder with: a cancel makes nothing; a taken name gets a free one; files, pins and the last keystrokes go along", async () => {

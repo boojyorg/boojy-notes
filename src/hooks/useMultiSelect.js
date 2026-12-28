@@ -36,6 +36,11 @@ export function useMultiSelect({
     [keys, rows],
   );
 
+  // A row that stops showing is let go, not selected again when it returns.
+  useEffect(() => {
+    if (selection.size !== keys.size) setKeys(selection);
+  }, [selection, keys]);
+
   const clearSelection = useCallback(() => {
     setKeys(NONE);
     anchor.current = null;
@@ -50,13 +55,7 @@ export function useMultiSelect({
     (key, event) => {
       if (event.metaKey || event.ctrlKey) {
         const next = new Set(selection);
-        if (!next.delete(key)) {
-          // The newest pick stands: a selected folder it lies in is let go.
-          const byKey = new Map(rows().map((row) => [row.key, row]));
-          for (let up = byKey.get(key)?.parentKey; up; up = byKey.get(up)?.parentKey)
-            next.delete(up);
-          next.add(key);
-        }
+        if (!next.delete(key)) next.add(key);
         setKeys(next);
         anchor.current = key;
         return true;
