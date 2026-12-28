@@ -11,6 +11,8 @@ import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.provider.MediaStore;
+import android.system.Os;
+import android.system.StructStat;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
@@ -21,15 +23,17 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
-import java.io.InputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -247,44 +251,91 @@ public class FolderAccessPlugin extends Plugin {
         }
     }
 
-    private byte[] readBytes(Uri uri) throws Exception {
-        try (InputStream in = resolver().openInputStream(uri)) {
-            if (in == null) throw new FileNotFoundException(String.valueOf(uri));
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[16384];
-            int n;
-            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-            return out.toByteArray();
-        }
+    /** Which file is open, at what size and modified time: another answer means other bytes. */
+    private static String stamp(ParcelFileDescriptor pfd) throws Exception {
+        StructStat s = Os.fstat(pfd.getFileDescriptor());
+        long nanos = Build.VERSION.SDK_INT >= 27 ? s.st_mtim.tv_nsec : 0;
+        return s.st_ino + ":" + s.st_size + ":" + s.st_mtime + "." + nanos;
     }
 
-    /** Many files in one call, base64; null for one that is gone. */
+    /**
+     * A file's bytes from an offset, to its end or until `room`, shared with
+     * the files read beside it, is used up. Asked before the file is opened,
+     * so one with no room costs nothing.
+     */
+    private JSONObject readPart(Uri uri, long from, AtomicInteger room) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        boolean end = false;
+        String stamp = "";
+        if (room.get() > 0) {
+            try (ParcelFileDescriptor pfd = resolver().openFileDescriptor(uri, "r")) {
+                if (pfd == null) throw new IOException("no answer for " + uri);
+                stamp = stamp(pfd);
+                try (FileInputStream in = new FileInputStream(pfd.getFileDescriptor())) {
+                    in.getChannel().position(from);
+                    byte[] buffer = new byte[16384];
+                    while (!end) {
+                        int mine = Math.min(buffer.length, room.getAndAdd(-buffer.length));
+                        int n = mine > 0 ? in.read(buffer, 0, mine) : 0;
+                        room.addAndGet(buffer.length - Math.max(n, 0));
+                        if (mine <= 0) break;
+                        if (n < 0) end = true;
+                        else bytes.write(buffer, 0, n);
+                    }
+                }
+            }
+        }
+        JSONObject part = new JSONObject();
+        part.put("data", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+        part.put("end", end);
+        part.put("stamp", stamp);
+        return part;
+    }
+
+    /**
+     * Android's own word that this file is not there. Any other failure to
+     * open it (too many files open, no permission, the picked folder itself
+     * gone) can arrive as the same exception and must not read as a deletion.
+     */
+    private static boolean gone(Exception e, String id) {
+        return String.valueOf(e.getMessage()).contains("Missing file for " + id + " ");
+    }
+
+    /**
+     * Many files in one call, `limit` bytes of them in all, whatever sizes
+     * they were listed at: the answer is built in this app's memory, several
+     * times over. A file that did not fit is answered as far as it got
+     * (`end` false) and asked for again from there; null for one that is gone.
+     */
     @PluginMethod
     public void readMany(PluginCall call) {
         ExecutorService pool = Executors.newFixedThreadPool(THREADS);
         try {
             Uri tree = tree(call);
-            JSONArray ids = call.getArray("ids");
-            List<Future<String>> asked = new ArrayList<>();
-            for (int i = 0; i < ids.length(); i++) {
-                String id = ids.getString(i);
+            JSONArray files = call.getArray("files");
+            AtomicInteger room = new AtomicInteger(call.getInt("limit"));
+            List<Future<JSONObject>> asked = new ArrayList<>();
+            for (int i = 0; i < files.length(); i++) {
+                String id = files.getJSONObject(i).getString("id");
+                long from = files.getJSONObject(i).getLong("from");
                 asked.add(
                     pool.submit(() -> {
                         try {
-                            return Base64.encodeToString(readBytes(doc(tree, id)), Base64.NO_WRAP);
-                        } catch (FileNotFoundException gone) {
-                            return null;
+                            return readPart(doc(tree, id), from, room);
+                        } catch (FileNotFoundException | IllegalArgumentException e) {
+                            if (gone(e, id)) return null;
+                            throw e;
                         }
                     })
                 );
             }
-            JSArray data = new JSArray();
-            for (Future<String> f : asked) {
-                String one = f.get();
-                data.put(one == null ? JSONObject.NULL : one);
+            JSArray parts = new JSArray();
+            for (Future<JSONObject> f : asked) {
+                JSONObject one = f.get();
+                parts.put(one == null ? JSONObject.NULL : one);
             }
             JSObject out = new JSObject();
-            out.put("data", data);
+            out.put("parts", parts);
             call.resolve(out);
         } catch (Exception e) {
             fail(call, e);

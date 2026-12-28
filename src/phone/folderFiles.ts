@@ -17,6 +17,16 @@ export interface PickedFolder {
   root: string;
 }
 
+/** One answer's share of a file: all of it, or what fitted. */
+export interface FilePart {
+  /** Its bytes from where they were asked for, base64; empty when there was no room left. */
+  data: string;
+  /** Nothing follows these bytes. */
+  end: boolean;
+  /** Which file, at what size and modified time, the bytes are of: parts join only while it holds. */
+  stamp: string;
+}
+
 /** The app's native plugin (android/…/FolderAccessPlugin.java): one Android call each. */
 export interface FolderAccessPlugin {
   ensureDefault(o: { name: string }): Promise<{ made: boolean; initial: string }>;
@@ -27,7 +37,12 @@ export interface FolderAccessPlugin {
   release(o: { tree: string }): Promise<void>;
   list(o: { tree: string; id: string }): Promise<{ entries: FolderEntry[] }>;
   walk(o: { tree: string; id: string }): Promise<{ entries: (FolderEntry & { path: string })[] }>;
-  readMany(o: { tree: string; ids: string[] }): Promise<{ data: (string | null)[] }>;
+  /** Bytes of each file `from` an offset, `limit` in all; null for a file that is gone. */
+  readMany(o: {
+    tree: string;
+    files: { id: string; from: number }[];
+    limit: number;
+  }): Promise<{ parts: (FilePart | null)[] }>;
   create(o: {
     tree: string;
     parent: string;
@@ -48,6 +63,15 @@ export interface FolderAccessPlugin {
 
 export const FolderAccess = registerPlugin<FolderAccessPlugin>("FolderAccess");
 
+/**
+ * The most file bytes one answer carries. Android builds an answer as text in
+ * the app's own memory, 256 MB on a Pixel, and needs some ten times the bytes
+ * to do it: a vault's 58 MB in one answer killed the app.
+ */
+const ANSWER_BYTES = 2 * 1024 * 1024;
+/** How often a file read in parts may change under the reading before that is an error. */
+const RESTARTS = 3;
+
 /** The plugin's code for a file or folder that is not there. */
 const isMissing = (error: unknown) => (error as { code?: string })?.code === "MISSING";
 
@@ -58,7 +82,33 @@ const toBase64 = (bytes: Uint8Array) => {
   }
   return btoa(binary);
 };
-const fromBase64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+const fromBase64 = (data: string) => {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+};
+
+const joined = (parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+};
+
+/** A file being read: its place among those asked for, and the parts it has so far. */
+interface Reading {
+  at: number;
+  id: string;
+  size: number;
+  got: Uint8Array[];
+  from: number;
+  stamp: string;
+  restarts: number;
+}
 
 const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const nameOf = (path: string) => path.split("/").pop() as string;
@@ -323,6 +373,65 @@ export function folderFiles(
     await journal.remove(name);
   };
 
+  /**
+   * The listed sizes decide how many files are asked for at once; they can be
+   * unknown (0) or out of date, so it is the plugin that keeps an answer to
+   * the limit, and a file that did not fit is asked for from where it stopped.
+   */
+  const readEach: NonNullable<FileOps["readEach"]> = async (paths, take) => {
+    const found = await Promise.all(paths.map(entry));
+    let left: Reading[] = [];
+    for (const [at, e] of found.entries()) {
+      if (!e || e.dir) await take(null, at);
+      else left.push({ at, id: e.id, size: e.size, got: [], from: 0, stamp: "", restarts: 0 });
+    }
+    while (left.length) {
+      let listed = 0;
+      const over = left.findIndex((file, i) => {
+        listed += Math.max(0, file.size - file.from);
+        return i > 0 && listed > ANSWER_BYTES;
+      });
+      const asked = over < 0 ? left : left.slice(0, over);
+      const { parts } = await access.readMany({
+        tree,
+        files: asked.map(({ id, from }) => ({ id, from })),
+        limit: ANSWER_BYTES,
+      });
+      const unfinished: Reading[] = [];
+      let moved = false;
+      for (const [i, file] of asked.entries()) {
+        const part = parts[i];
+        // Only the plugin's own null says a file is gone; no answer is a failure.
+        if (part === undefined) throw new Error(`${paths[file.at]} was not answered`);
+        if (part === null) {
+          // Gone since it was listed: the listing is stale, so it is asked again.
+          dirs.delete(parentOf(paths[file.at]));
+          await take(null, file.at);
+          moved = true;
+          continue;
+        }
+        if (!part.data && !part.end) {
+          unfinished.push(file); // The answer was full before its turn.
+          continue;
+        }
+        moved = true;
+        if (file.from > 0 && part.stamp !== file.stamp) {
+          // Another app wrote it between two parts: joined, they would be neither version.
+          if (file.restarts === RESTARTS)
+            throw new Error(`${paths[file.at]} kept changing as it was read`);
+          unfinished.push({ ...file, got: [], from: 0, restarts: file.restarts + 1 });
+          continue;
+        }
+        const bytes = fromBase64(part.data);
+        const got = [...file.got, bytes];
+        if (part.end) await take(got.length === 1 ? bytes : joined(got), file.at);
+        else unfinished.push({ ...file, got, from: file.from + bytes.length, stamp: part.stamp });
+      }
+      if (!moved) throw new Error(`${paths[asked[0].at]} could not be read`);
+      left = over < 0 ? unfinished : [...unfinished, ...left.slice(over)];
+    }
+  };
+
   const ops: FileOps = {
     async list(dir) {
       return [...(await listing(dir, true)).values()].map(shown);
@@ -354,22 +463,14 @@ export function folderFiles(
     },
 
     async read(path) {
-      return (await (ops.readMany as NonNullable<FileOps["readMany"]>)([path]))[0];
+      let read: Uint8Array | null = null;
+      await readEach([path], (bytes) => {
+        read = bytes;
+      });
+      return read;
     },
 
-    async readMany(paths) {
-      const found = await Promise.all(paths.map(entry));
-      const ids = found.flatMap((e) => (e && !e.dir ? [e.id] : []));
-      const { data } = ids.length ? await access.readMany({ tree, ids }) : { data: [] };
-      let next = 0;
-      return found.map((e, i) => {
-        if (!e || e.dir) return null;
-        const one = data[next++];
-        // Gone since it was listed: the listing is stale, so it is asked again.
-        if (one === null) dirs.delete(parentOf(paths[i]));
-        return one === null ? null : fromBase64(one);
-      });
-    },
+    readEach,
 
     async write(path, bytes) {
       const name = journalName();

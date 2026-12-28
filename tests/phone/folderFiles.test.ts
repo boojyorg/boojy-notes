@@ -300,7 +300,8 @@ describe("reading the whole folder", () => {
     expect(entries.some((e) => e.path.includes(".obsidian") || e.path.includes(".hidden"))).toBe(
       false,
     );
-    const read = (await files.readMany?.(notes)) ?? [];
+    const read: (Uint8Array | null)[] = [];
+    await files.readEach?.(notes, (b, at) => void (read[at] = b));
     expect(read.map(text)).toEqual(notes.map((p) => `note ${/\d+(?=\.md)/.exec(p)?.[0]}`));
     expect(await files.exists("f3/sub/Note 3.md")).toBe(true);
     expect(fake.calls).toEqual(["walk", "readMany 40"]);

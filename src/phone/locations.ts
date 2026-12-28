@@ -213,7 +213,7 @@ export function scopedFiles(files: FileOps, prefix: string): FileOps {
   if (!prefix) return files;
   const at = (path: string) => prefix + path;
   const walk = files.walk?.bind(files);
-  const readMany = files.readMany?.bind(files);
+  const readEach = files.readEach?.bind(files);
   const readText = files.readText?.bind(files);
   return {
     list: (dir) => files.list(at(dir)),
@@ -227,7 +227,9 @@ export function scopedFiles(files: FileOps, prefix: string): FileOps {
     mtime: (path) => files.mtime(at(path)),
     recover: (dir) => files.recover(at(dir)),
     ...(walk && { walk: (dir: string) => walk(at(dir)) }),
-    ...(readMany && { readMany: (paths: string[]) => readMany(paths.map(at)) }),
+    ...(readEach && {
+      readEach: (paths, take) => readEach(paths.map(at), take),
+    }),
     ...(readText && { readText: (path: string) => readText(at(path)) }),
   };
 }
