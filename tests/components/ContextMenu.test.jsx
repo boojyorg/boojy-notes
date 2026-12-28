@@ -459,6 +459,17 @@ describe("the highlight belongs to one open", () => {
     expect(props.onDeleteItems).toHaveBeenCalledWith(items);
   });
 
+  it("folders alone say so", () => {
+    const props = { ...baseProps(), onSetPins: vi.fn() };
+    props.ctxMenu = group("f:Work", "f:Home");
+    const { getAllByRole } = render(<ContextMenu {...props} />);
+    expect(getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "New folder with 2 folders",
+      "Move 2 folders to…",
+      "Delete 2 folders…",
+    ]);
+  });
+
   it("a selection pins unless every note in it is pinned, then unpins together", () => {
     const props = { ...baseProps(), onSetPins: vi.fn(), onTogglePin: vi.fn() };
     props.ctxMenu = group("n:n1", "n:n2");

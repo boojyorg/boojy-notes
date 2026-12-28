@@ -35,11 +35,15 @@ export function rowItems(keys: Iterable<string>): Required<RowItems> {
   return { notes: named("n:"), folders: named("f:") };
 }
 
-/** `3 notes`, or `3 items` once a folder is among them. */
-export function itemCount({ notes = [], folders = [] }: RowItems): string {
-  const n = notes.length + folders.length;
-  return `${n} ${folders.length > 0 ? "item" : "note"}${n === 1 ? "" : "s"}`;
+/** `3 notes`, `2 folders`, or `4 items` for both. A folder is one, whatever it holds. */
+export function countLabel(notes: number, folders: number): string {
+  const n = notes + folders;
+  const noun = folders === 0 ? "note" : notes === 0 ? "folder" : "item";
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
+
+export const itemCount = ({ notes = [], folders = [] }: RowItems) =>
+  countLabel(notes.length, folders.length);
 
 /** The folder all of them are in, null for the root; undefined when they are apart. */
 export const sharedParent = ({ notes = [], folders = [] }: RowItems, noteData: NoteData) =>

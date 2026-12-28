@@ -24,7 +24,7 @@ import {
 import { setPinnedCollapsed } from "./usePinned";
 import type { RowTouch } from "../phone/useRowHold";
 import { isPhone } from "../utils/platform";
-import { type RowItems, rowItems } from "../utils/rowSelection";
+import { itemCount, type RowItems, rowItems } from "../utils/rowSelection";
 import { folderKey, noteKey } from "../utils/treeNav";
 import { parentFolder, withinFolder } from "../utils/vaultPath";
 
@@ -261,9 +261,10 @@ export function useSidebarDrag({
     if (type === "pin") startPinReorder(el, sd.startY);
 
     // The label: the name alone (a note row carries no glyph at rest, so
-    // neither does what is lifted off it), with a count when several travel.
+    // neither does what is lifted off it), or `3 notes` when several travel.
     // Under a finger it is the row itself, so a folder brings its glyph.
     const name =
+      (several && itemCount({ notes, folders })) ||
       ((type === "note" || sd.finger) && noteDataRef.current?.[id]?.title) ||
       el.textContent?.trim() ||
       "Untitled";
@@ -273,15 +274,9 @@ export function useSidebarDrag({
     label.style.fontFamily = getComputedStyle(el).fontFamily;
     const text = document.createElement("span");
     text.textContent = name;
-    const glyph = sd.finger && type === "folder" ? el.querySelector("svg") : null;
+    const glyph = sd.finger && type === "folder" && !several ? el.querySelector("svg") : null;
     if (glyph) label.appendChild(glyph.cloneNode(true));
     label.appendChild(text);
-    if (several) {
-      const count = document.createElement("div");
-      count.className = "sidebar-drag-count";
-      count.textContent = String(notes.length + folders.length);
-      label.appendChild(count);
-    }
     document.body.appendChild(label);
     if (sd.finger) {
       label.classList.add("is-lifted");

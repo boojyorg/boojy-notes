@@ -330,7 +330,7 @@ describe("useSidebarDrag in the sidebar", () => {
       clearSelectionRef: { current: clear },
     });
     lift(result);
-    expect(document.querySelector(".sidebar-drag-count").textContent).toBe("2");
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 notes");
     expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
     moveTo(50);
     release();
@@ -342,7 +342,7 @@ describe("useSidebarDrag in the sidebar", () => {
 
     // A row outside the selection drags alone and drops the selection.
     lift(result, inWork, 80);
-    expect(document.querySelector(".sidebar-drag-count")).toBeNull();
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("Brief");
     expect(clear).toHaveBeenCalled();
     act(() => result.current.cancelSidebarDrag());
   });
@@ -352,7 +352,7 @@ describe("useSidebarDrag in the sidebar", () => {
       selectionRef: { current: new Set(["n:n1", "f:Work/Archive"]) },
     });
     lift(result);
-    expect(document.querySelector(".sidebar-drag-count").textContent).toBe("2");
+    expect(document.querySelector(".sidebar-drag-label").textContent).toBe("2 items");
     expect(scroller.querySelectorAll("[data-drag-origin]")).toHaveLength(2);
     const archive = scroller.querySelector('[data-folder-path="Work/Archive"]');
     moveTo(archive.getBoundingClientRect().top + 2);

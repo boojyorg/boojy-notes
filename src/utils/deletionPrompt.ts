@@ -10,6 +10,7 @@
  * Trash: deletion is permanent there, so every kind asks, in the danger colour.
  * The phone has no system Trash either: its notes go to Recently Deleted.
  */
+import { countLabel } from "./rowSelection";
 
 export type DeletionKind = "note" | "folder" | "bulk";
 
@@ -47,7 +48,7 @@ function mixedPrompt({ count, folders = 0, inside = 0, isWeb }: DeletionContext)
         ? `${notes(count)} ${where} will ${fate}.`
         : `${notes(count)} will ${fate}${inside ? `, ${inside} of them ${where}` : ""}.`;
   return {
-    title: `Delete ${count - inside + folders} items?`,
+    title: `Delete ${countLabel(count - inside, folders)}?`,
     message: isWeb
       ? `${lead} This can't be undone.`
       : `${lead} Any file that is not a note stays exactly where it is, and a folder is removed only if nothing is left in it.`,

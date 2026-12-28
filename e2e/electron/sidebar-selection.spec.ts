@@ -102,6 +102,18 @@ test("one selected row keeps its own menu; two or more share theirs; a row outsi
     await page.keyboard.press("Escape");
     expect(await held(page)).toEqual([]);
 
+    // Folders alone say so, counted without what they hold.
+    await folder(page, "Work").click(add);
+    await folder(page, "Home").click(add);
+    await expect(await menuOf(page, folder(page, "Work"))).toHaveText(GROUP_MENU("2 folders"));
+    await item(page, "Delete 2 folders…").click();
+    const dialog = page.getByRole("alertdialog", { name: "Delete 2 folders?" });
+    await expect(dialog).toContainText("3 notes inside the selected folders");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    expect(await held(page)).toEqual([]);
+
     // Notes alone say so, and can be pinned.
     await note(page, "Ideas").click(add);
     await note(page, "Plan").click(add);
@@ -280,6 +292,37 @@ test("a folder that cannot be moved stays, is named and stays selected; the rest
   }
 });
 
+test("a drag's label is the name of one row, or how many of what for several", async () => {
+  await withApp(FILES, async (h) => {
+    const { page } = h;
+    const label = page.locator(".sidebar-drag-label");
+    /** Lifts `row`, reads the label, and lets go of nothing. */
+    const labelOf = async (row: ReturnType<typeof note>, text: string) => {
+      const b = (await row.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2 + 30, b.y + b.height / 2, { steps: 5 });
+      await expect(label).toHaveText(text);
+      await expect(label.locator("svg")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await expect(label).toHaveCount(0);
+    };
+    await labelOf(note(page, "Ideas"), "Ideas");
+    await labelOf(folder(page, "Work"), "Work");
+    await note(page, "Ideas").click(add);
+    await note(page, "Plan").click(add);
+    await labelOf(note(page, "Ideas"), "2 notes");
+    // The cancelled drag keeps the selection.
+    await folder(page, "Work").click(add);
+    await folder(page, "Home").click(add);
+    await labelOf(folder(page, "Work"), "4 items");
+    await note(page, "Ideas").click(add);
+    await note(page, "Plan").click(add);
+    await labelOf(folder(page, "Work"), "2 folders");
+  });
+});
+
 test("a drag carries the selection, and a folder in it is no destination", async () => {
   await withApp(FILES, async (h) => {
     const { page, vault } = h;
@@ -292,7 +335,7 @@ test("a drag carries the selection, and a folder in it is no destination", async
     await page.mouse.down();
     await page.mouse.move(...(await centre(folder(page, "Work"))), { steps: 8 });
     await sleep(80);
-    await expect(page.locator(".sidebar-drag-count")).toHaveText("3");
+    await expect(page.locator(".sidebar-drag-label")).toHaveText("3 items");
     await expect(page.locator("[data-drop-target]")).toHaveCount(0);
     await page.mouse.move(...(await centre(folder(page, "Home"))), { steps: 8 });
     await expect(folder(page, "Home")).toHaveAttribute("data-drop-target", "");
