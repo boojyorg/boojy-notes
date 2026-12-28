@@ -173,6 +173,11 @@ jobs:
   # pass; these catch what only a real system does: the OS Trash (Linux CI
   # has none), Windows' file names, locks and window strip, a Mac's case-only
   # rename and `cp -p` save. No Xvfb here: each runner has a desktop.
+  #
+  # A merge to master runs no Mac: its PR just did, and GitHub often has none to
+  # give, which turned master red with no test failed. A release's merge
+  # (its message names the `release/v…` branch) does, since `release.yml`
+  # publishes only a commit whose own run is green.
   electron-desktop:
     name: Electron E2E (${{ matrix.os == 'windows-latest' && 'Windows' || 'macOS' }} ${{ matrix.shard }}/${{ matrix.shards }})
     if: github.event.pull_request.draft != true
@@ -181,14 +186,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, shard: 1, shards: 4 }
-          - { os: windows-latest, shard: 2, shards: 4 }
-          - { os: windows-latest, shard: 3, shards: 4 }
-          - { os: windows-latest, shard: 4, shards: 4 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
+        include: >-
+          ${{ fromJSON((github.event_name != 'push' || contains(github.event.head_commit.message, '/release/v')) && '[
+          {"os":"windows-latest","shard":1,"shards":4},
+          {"os":"windows-latest","shard":2,"shards":4},
+          {"os":"windows-latest","shard":3,"shards":4},
+          {"os":"windows-latest","shard":4,"shards":4},
+          {"os":"macos-latest","shard":1,"shards":3},
+          {"os":"macos-latest","shard":2,"shards":3},
+          {"os":"macos-latest","shard":3,"shards":3}
+          ]' || '[
+          {"os":"windows-latest","shard":1,"shards":4},
+          {"os":"windows-latest","shard":2,"shards":4},
+          {"os":"windows-latest","shard":3,"shards":4},
+          {"os":"windows-latest","shard":4,"shards":4}
+          ]') }}
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
