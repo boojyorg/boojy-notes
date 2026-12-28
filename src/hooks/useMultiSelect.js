@@ -7,13 +7,15 @@ const NONE = new Set();
 /**
  * The sidebar's selection of notes and folders, by row key (utils/treeNav).
  * Cmd/Ctrl-click toggles a row, Shift-click takes the rows from the last one
- * clicked; a plain click lets the selection go and does what the row does.
+ * clicked, or from the open note when there is none; a plain click lets the
+ * selection go and does what the row does.
  */
 export function useMultiSelect({
   folderTree,
   sortedRootNotes,
   expanded,
   noteDataRef,
+  activeNote,
   openNote,
   toggleFolder,
   // The storage location: another one's rows are never the ones selected.
@@ -61,7 +63,10 @@ export function useMultiSelect({
       }
       if (event.shiftKey) {
         const shown = rows().map((row) => row.key);
-        const from = shown.indexOf(anchor.current);
+        // A menu, a drag or a click in the note forgets the last row clicked;
+        // the open note is still lit, so the range is read from there.
+        const start = shown.includes(anchor.current) ? anchor.current : noteKey(activeNote);
+        const from = shown.indexOf(start);
         const to = shown.indexOf(key);
         if (from >= 0 && to >= 0) {
           setKeys(new Set(shown.slice(Math.min(from, to), Math.max(from, to) + 1)));
@@ -73,7 +78,7 @@ export function useMultiSelect({
       anchor.current = key;
       return false;
     },
-    [selection, rows],
+    [selection, rows, activeNote],
   );
 
   const handleNoteClick = useCallback(

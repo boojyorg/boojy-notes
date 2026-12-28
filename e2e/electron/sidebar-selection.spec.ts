@@ -165,6 +165,60 @@ test("Shift takes the rows between, folders among them; the open note is grey on
   });
 });
 
+test("Shift takes the rows from the open note when the last click is forgotten", async () => {
+  const files = { "Four/Five.md": "5\n", "One.md": "1\n", "Three.md": "3\n", "Two.md": "2\n" };
+  const h = await launchApp(files, {
+    prepare: (vault) => {
+      vault.setMtime("Three.md", Date.now() - 60_000);
+      vault.setMtime("Two.md", Date.now() - 120_000);
+    },
+  });
+  try {
+    const { page } = h;
+    await expandAllFolders(page);
+    const one = note(page, "One");
+    const range = async (after: string) => {
+      await note(page, "Two").click({ modifiers: ["Shift"] });
+      expect(await held(page), after).toEqual(["One", "Three", "Two"]);
+      await expect(one, after).toHaveClass(/is-open/);
+      await one.click();
+      expect(await held(page)).toEqual([]);
+    };
+    await one.click();
+    await range("a click");
+
+    // A click in the note.
+    await page.locator("[data-block-id]").first().click();
+    await range("a click in the note");
+
+    // A press on the open row that slid far enough to be a drag to nowhere.
+    const b = (await one.boundingBox())!;
+    await page.mouse.move(b.x + 40, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 47, b.y + b.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.locator(".sidebar-drag-label")).toHaveCount(0);
+    await sleep(250); // past suppressNextClick
+    await range("a slid click");
+
+    // Its menu, opened and closed.
+    await one.hover();
+    await one.getByRole("button", { name: "Note actions" }).click();
+    await expect(items(page).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await range("its menu");
+
+    // Another selection, let go.
+    await folder(page, "Four").click(add);
+    await page.keyboard.press("Escape");
+    await range("a selection let go");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("New folder with: a cancel makes nothing; a taken name gets a free one; files, pins and the last keystrokes go along", async () => {
   await withApp(FILES, async (h) => {
     const { page, vault } = h;

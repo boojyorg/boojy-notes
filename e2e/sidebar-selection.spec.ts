@@ -26,6 +26,12 @@ test("notes and a folder go into a new folder together, then are deleted togethe
   await page.keyboard.press("Enter");
   await expect(folder(page, "Work")).toBeVisible();
 
+  // The last note made is open and was never clicked: a Shift-click ranges from it.
+  await expect(note(page, "Beta")).toHaveClass(/is-open/);
+  await note(page, "Alpha").click({ modifiers: ["Shift"] });
+  await expect(page.locator('[role="tree"] .is-held')).toHaveText(["Alpha", "Beta"]);
+  await page.keyboard.press("Escape");
+
   await note(page, "Alpha").click(add);
   await folder(page, "Work").click(add);
   await folder(page, "Work").click({ button: "right" });

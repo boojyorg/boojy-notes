@@ -1321,6 +1321,7 @@ export default function BoojyNotes() {
       sortedRootNotes,
       expanded,
       noteDataRef,
+      activeNote,
       openNote: setActiveNote,
       toggleFolder: toggle,
       resetKey: notesDir,

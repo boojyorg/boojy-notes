@@ -76,6 +76,30 @@ describe("Shift-click ranges", () => {
     expect(selected()).toEqual(["n:c", "n:d"]);
   });
 
+  it("from the open note once the last row clicked is forgotten", () => {
+    const { openNote, click, selected, hook, rerender } = setup();
+    rerender({ activeNote: "b" });
+    click("n:d", SHIFT);
+    expect(selected()).toEqual(["n:b", "n:c", "n:d"]);
+    // A drag that went nowhere, a row's menu, Escape, a click in the note.
+    act(() => hook.result.current.clearSelection());
+    click("n:a", SHIFT);
+    expect(selected()).toEqual(["n:a", "n:b"]);
+    expect(openNote).not.toHaveBeenCalled();
+    // A row clicked since still comes first.
+    click("n:d", CMD);
+    click("n:c", SHIFT);
+    expect(selected()).toEqual(["n:c", "n:d"]);
+  });
+
+  it("with the open note not showing either, a Shift-click is a plain one", () => {
+    const { openNote, click, selected, rerender } = setup();
+    rerender({ activeNote: "h" });
+    click("n:b", SHIFT);
+    expect(selected()).toEqual([]);
+    expect(openNote).toHaveBeenCalledWith("b");
+  });
+
   it("a draft has no row and is never selected", () => {
     const { click, selected } = setup({ notes: { b: { title: "", _draft: true } } });
     click("n:a");
