@@ -54,11 +54,10 @@ Rule + one reason. Incidents and measurements are in git; command details in
   and adds only fonts. If Chromium fails to launch naming a library, confirm it is really absent
   before adding anything. The browser is cached on the lockfile hash; the install runs in a
   `timeout` + three-attempt loop sized to the work, not to patience.
-- **`ci.yml` is side-by-side jobs plus a `ci` summary job**: `checks` (audit, lint, format,
-  typecheck, coverage, web build), `web-e2e`, `electron-e2e` in six `fullyParallel` shards,
-  `electron-desktop` (Windows, macOS; shard 1 adds unit tests). Branch protection
+- **`ci.yml` is side-by-side jobs plus a `ci` summary job**: `checks`, `web-e2e`,
+  `electron-e2e` in six `fullyParallel` shards (more don't pay), `electron-desktop` (Windows, macOS; shard 1 adds unit tests). Branch protection
   requires the `ci` job; keep it. **Macs are scarce** (5 at once): add no runner. PRs use them,
-  and of master's merges only one from a `release/v…` branch: the tag needs that commit green.
+  and of master's merges only one from a `release/v…` branch: a tag needs it green.
   A draft runs nothing (`gh workflow run ci.yml --ref`); a push cancels a PR's run, never master's.
 - **The gates are `pnpm test:coverage`, the web E2E suite and the Electron suite**, plus
   `pnpm audit --audit-level high`. Coverage counts every file under `src/` and `electron/`;
