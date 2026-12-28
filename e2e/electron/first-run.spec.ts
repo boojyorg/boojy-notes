@@ -68,8 +68,8 @@ test("a fresh install shows setup; Create note makes the default folder and puts
   }
 });
 
-test("Escape, × and a click outside accept the defaults, create no file, and leave the caret in the name", async () => {
-  for (const way of ["escape", "close", "outside"] as const) {
+for (const way of ["escape", "close", "outside"] as const) {
+  test(`Dismiss setup (${way}): accept defaults, create no file and leave the caret in the name`, async () => {
     const h = await launchApp({}, { firstRun: true });
     try {
       const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
@@ -91,8 +91,8 @@ test("Escape, × and a click outside accept the defaults, create no file, and le
     } finally {
       await h.close();
     }
-  }
-});
+  });
+}
 
 test("choosing an existing Markdown folder in setup switches to it live and leaves Documents alone", async () => {
   const h = await launchApp({}, { firstRun: true });
