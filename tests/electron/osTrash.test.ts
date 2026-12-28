@@ -12,7 +12,10 @@ vi.mock("electron", () => ({
   nativeImage: {},
 }));
 
-const { trashManagedNote, trashOtherFile } = await import("../../electron/osTrash");
+const { trashManagedNote, trashOtherFile, trashUntouchedNote } = await import(
+  "../../electron/osTrash"
+);
+const { fileIdentity } = await import("../../electron/vaultFs");
 const { getIdIndex, setIndexDir } = await import("../../electron/noteFileManager.js");
 
 let notesDir: string;
@@ -160,6 +163,66 @@ describe("trashOtherFile", () => {
     for (const rel of ["Note.md", "Uni", "", "../elsewhere.pdf", "missing.pdf"]) {
       expect(await trashOtherFile(notesDir, rel, trashItem)).toEqual({ trashed: false });
     }
+    expect(trashItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("trashUntouchedNote", () => {
+  const made = () => path.join(notesDir, "Plan.md");
+  const source = () => path.join(notesDir, "Source.md");
+  /** The note made and its source with the text back in it, as an undo leaves them. */
+  function setUp() {
+    fs.writeFileSync(made(), "One.");
+    fs.writeFileSync(source(), "Intro.\n\nOne.");
+    getIdIndex().new = "Plan.md";
+    getIdIndex().src = "Source.md";
+    return {
+      id: "new",
+      file: fileIdentity(made()) as string,
+      text: "One.",
+      source: { id: "src", text: "Intro.\n\nOne." },
+    };
+  }
+  const trash = () => vi.fn(async (filePath: string) => fs.unlinkSync(filePath));
+
+  it("trashes the file the app wrote while it is untouched", async () => {
+    const trashItem = trash();
+    const result = await trashUntouchedNote(notesDir, setUp(), makeGuard(), trashItem);
+    expect(result).toEqual({ trashed: true });
+    expect(trashItem).toHaveBeenCalledWith(made());
+    expect(fs.readFileSync(source(), "utf-8")).toBe("Intro.\n\nOne.");
+  });
+
+  it.each([
+    ["edited", () => fs.writeFileSync(made(), "One. More.")],
+    [
+      "replaced by another file with the same bytes",
+      () => {
+        fs.writeFileSync(path.join(notesDir, "tmp"), "One.");
+        fs.renameSync(path.join(notesDir, "tmp"), made());
+      },
+    ],
+    ["moved", () => fs.renameSync(made(), path.join(notesDir, "Else.md"))],
+    ["no longer known", () => delete getIdIndex().new],
+    ["left with a source that has not got the text", () => fs.writeFileSync(source(), "Intro.")],
+    ["left with no source", () => fs.unlinkSync(source())],
+  ])("leaves one %s", async (_what, change) => {
+    const note = setUp();
+    change();
+    const trashItem = trash();
+    const result = await trashUntouchedNote(notesDir, note, makeGuard(), trashItem);
+    expect(result).toEqual({ trashed: false });
+    expect(trashItem).not.toHaveBeenCalled();
+  });
+
+  it("leaves a note that names no file, or itself as its source", async () => {
+    const note = setUp();
+    const trashItem = trash();
+    const own = { ...note, source: { id: "new", text: "One." } };
+    for (const n of [{ ...note, file: "" }, own])
+      expect(await trashUntouchedNote(notesDir, n, makeGuard(), trashItem)).toEqual({
+        trashed: false,
+      });
     expect(trashItem).not.toHaveBeenCalled();
   });
 });

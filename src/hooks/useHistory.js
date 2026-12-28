@@ -97,7 +97,7 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
     redoStack.current = redoStack.current.filter(live);
   };
 
-  const pushHistory = () => {
+  const pushHistory = (beside) => {
     const noteId = activeNoteRef.current;
     if (!noteId || !noteDataRef.current[noteId]) return;
     const noteToClone = noteDataRef.current[noteId];
@@ -109,7 +109,7 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
       // back, and an entry that restores the note to itself would light the
       // Undo button on a note nobody has edited.
       if (noteDataRef.current[noteId] === noteToClone) return;
-      undoStack.current.push({ noteId, snapshot });
+      undoStack.current.push({ noteId, snapshot, beside });
       dropDeadEntries();
       if (undoStack.current.length > HISTORY_LIMIT) undoStack.current.shift();
       // A new edit ends this note's redo lineage and no one else's: an edit
@@ -132,7 +132,11 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
 
   // `ownGaps`: the commit spells every gap it means (Move footnotes to
   // bottom), so a reorder's gaps are not handed back by position.
-  const commitNoteData = (updater, { ownGaps = false } = {}) => applyCommit(updater, true, ownGaps);
+  // `beside`: what the commit did beyond this note's text (a note made for the
+  // blocks it moved, `useMoveToNewNote`). Carried by the entry, whichever
+  // stack it is on, and never read here: the step hands it to its caller.
+  const commitNoteData = (updater, { ownGaps = false, beside } = {}) =>
+    applyCommit(updater, true, ownGaps, beside);
 
   // Take a change of record that came from persistence rather than from the
   // user: the filename the write actually produced. Same publication path as
@@ -228,8 +232,8 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
     setNoteData((prev) => ({ ...prev, [id]: note }));
   };
 
-  const applyCommit = (updater, recordHistory, ownGaps = false) => {
-    if (recordHistory) pushHistory();
+  const applyCommit = (updater, recordHistory, ownGaps = false, beside) => {
+    if (recordHistory) pushHistory(beside);
     cancelPendingText();
     // A structural edit ends the typing group, as an undo does: the
     // keystrokes after Enter, a paste or a checkbox are a new entry, not part
@@ -388,27 +392,47 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
   // Undo and redo read the active note at the moment they are invoked, never
   // a rendered flag: the button may have been painted a beat before the note
   // changed. A note that is gone has no history, so nothing is restored.
-  const step = (from, to) => {
+  // Answers with the entry's `beside`, if it had one.
+  const step = (from, to, beside) => {
     const noteId = activeNoteRef.current;
+    let done;
     if (noteId && noteDataRef.current[noteId]) {
       const entry = takeNewestFor(from, noteId);
       if (entry) {
-        to.push({ noteId, snapshot: cloneNote(noteDataRef.current[noteId]) });
+        done = entry.beside;
+        const snapshot = cloneNote(noteDataRef.current[noteId]);
+        to.push({ noteId, snapshot, beside: beside ?? done });
         if (to.length > 50) to.shift();
         restoreSnapshot(noteId, entry.snapshot);
       }
     }
     syncAvailability();
+    return done;
   };
 
   const undo = () => step(undoStack.current, redoStack.current);
-  const redo = () => step(redoStack.current, undoStack.current);
+  // `rewrite` changes the open note's waiting redo snapshots first, and
+  // `beside` replaces the entry's own: a note made again can get another name,
+  // and every state still to come holds the link to it.
+  const redo = ({ rewrite, beside } = {}) => {
+    if (rewrite) {
+      const noteId = activeNoteRef.current;
+      redoStack.current = redoStack.current.map((e) =>
+        e.noteId === noteId ? { ...e, snapshot: rewrite(e.snapshot) } : e,
+      );
+    }
+    return step(redoStack.current, undoStack.current, beside);
+  };
+  /** What the open note's next redo did beyond its text, before it is taken. */
+  const nextRedoBeside = () =>
+    redoStack.current.findLast((e) => e.noteId === activeNoteRef.current)?.beside;
 
   return {
     canUndo,
     canRedo,
     undo,
     redo,
+    nextRedoBeside,
     onActiveNoteChanged,
     commitNoteData,
     adoptNoteData,

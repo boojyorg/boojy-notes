@@ -89,7 +89,8 @@ import { selectedLinesOf } from "../utils/selectedLines";
 import { reorderFloor } from "../utils/blockOrder";
 import { measureBlockPlaces, settleBlocks } from "../utils/blockSettle";
 import { LIST_TYPES } from "../utils/blockKinds";
-import BlockMenu from "./BlockMenu";
+import BlockMenu, { menuSide } from "./BlockMenu";
+import MoveToNotePopover from "./MoveToNotePopover";
 import { BAND_REACH, bandFill } from "../utils/selectionBand";
 import { wholeBlocksCopy } from "../utils/clipboardCopy";
 import { fromTouch } from "../utils/touch";
@@ -246,6 +247,9 @@ const EditorArea = memo(
     onRevealFile,
     // A viewed PDF's right-click: copy, quote, its page's link, link into a note.
     fileActions,
+    // Move to new note… (useMoveToNewNote), and the name the vault's root goes by.
+    moveToNote,
+    rootName,
   }) {
     const rhythm = useRhythm();
     const {
@@ -892,6 +896,8 @@ const EditorArea = memo(
 
     // The grip's menu (BlockMenu): the viewport rect it hangs under, or null.
     const [blockMenu, setBlockMenu] = useState(null);
+    // Move to new note…'s popover: where the menu stood, the blocks and the name offered.
+    const [movingOut, setMovingOut] = useState(null);
 
     // The phone's hold (useHoldToGrab): a finger kept still on a block selects
     // it; moved, it drags the block (useBlockDrag, from the finger); let go
@@ -961,6 +967,16 @@ const EditorArea = memo(
     useEffect(() => {
       if (!selectedRun) setBlockMenu(null);
     }, [selectedRun]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: leaving the note is the trigger
+    useEffect(() => setMovingOut(null), [activeNote]);
+    const openMoveToNote = () => {
+      const ids = selectedIds(noteDataRef.current[activeNote]?.content?.blocks, blockSelection);
+      const offer = moveToNote.offer(ids);
+      // Said at once, before a name is typed for nothing.
+      if (offer.why) showToast(offer.why, "notice", { key: "move-to-new-note" });
+      else setMovingOut({ anchor: menuSide(blockMenu), ids, title: offer.title });
+      setBlockMenu(null);
+    };
 
     // Duplicate (⌘D, Edit → Duplicate, the grip's menu): the selected blocks,
     // then selecting the copies; else the block the caret is in, with the
@@ -2162,6 +2178,9 @@ const EditorArea = memo(
                         setBlockMenu(null);
                         deleteWholeBlock(activeNote, selectedRun.from, selectedRun.to);
                       }}
+                      onMoveToNote={
+                        isPhone || !moveToNote || note.outside ? undefined : openMoveToNote
+                      }
                       fold={(() => {
                         // One callout: Make foldable writes `-` (starts
                         // folded); Always open takes away `-` or `+`. An edit.
@@ -2184,6 +2203,20 @@ const EditorArea = memo(
                         openBlock(note.content.blocks[selectedRun.from].id);
                       }}
                       onClose={() => setBlockMenu(null)}
+                    />
+                  )}
+                  {movingOut && (
+                    <MoveToNotePopover
+                      anchor={movingOut.anchor}
+                      initialTitle={movingOut.title}
+                      sourceFolder={note.folder || null}
+                      rootName={rootName}
+                      onCreate={async (title, folder) => {
+                        const why = await moveToNote.move(movingOut.ids, title, folder);
+                        if (why === null) setMovingOut(null);
+                        return why;
+                      }}
+                      onClose={() => setMovingOut(null)}
                     />
                   )}
                   <FloatingToolbar

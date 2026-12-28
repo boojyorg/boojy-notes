@@ -10,6 +10,7 @@ import {
   FoldIcon,
   CopyIcon,
   LinkIcon,
+  MoveToNoteIcon,
   SlashCommandIcon,
   TrashIcon,
   TurnIntoIcon,
@@ -85,6 +86,20 @@ function kindsPlace(selection: MenuAnchor): { anchor: MenuAnchor; maxHeight: num
   };
 }
 
+/**
+ * Beside the grip, never over the block it acts on: to its left, top edges
+ * level (Notion's place), or to its right when the margin has no room.
+ * Said to positionMenu as a line at the grip's top whose right end is the
+ * grip's left side and whose left end is its right side: `align: "end"`
+ * puts the menu's right edge on the first, and the flip takes the second.
+ */
+export const menuSide = (grip: MenuAnchor): MenuAnchor => ({
+  top: grip.top,
+  bottom: grip.top,
+  left: grip.right + MENU_GAP,
+  right: grip.left - MENU_GAP,
+});
+
 interface BlockMenuProps {
   /** Viewport rect of the grip (or where it stands): the menu opens beside it. */
   anchor: MenuAnchor;
@@ -94,6 +109,8 @@ interface BlockMenuProps {
   onDuplicate: () => void;
   onCopy: () => void;
   onDelete: () => void;
+  /** Move to new note…: the desktop's, for a note that can be linked. */
+  onMoveToNote?: () => void;
   /** One callout's: whether the file gives it a fold sign, and the edit that
    *  adds or removes one. Folding it now is the chevron's, never the menu's. */
   fold?: { written: boolean; onChange: () => void };
@@ -110,8 +127,8 @@ interface BlockMenuProps {
 
 /**
  * The grip's menu (the gutter grip's click, a right-click on it, or Shift+F10
- * on a selection): what is selected, then Turn into, Duplicate, Copy and
- * Delete. Like the right-click menu it never takes focus (the editor keeps
+ * on a selection): what is selected, then Turn into, Move to new note, Copy,
+ * Duplicate and Delete. Like the right-click menu it never takes focus (the editor keeps
  * it, so the caret and the selection stay put). The keys it shows work while
  * it is open. Turn into opens its kinds to the side (`Menu`'s submenu).
  */
@@ -122,6 +139,7 @@ export default function BlockMenu({
   onDuplicate,
   onCopy,
   onDelete,
+  onMoveToNote,
   fold,
   onEditLink,
   onClose,
@@ -131,17 +149,6 @@ export default function BlockMenu({
   // Turn into's kinds, shown in place on a phone: where they stand, and how
   // tall they may grow (null while the actions show).
   const [turning, setTurning] = useState<{ anchor: MenuAnchor; maxHeight: number } | null>(null);
-  // Beside the grip, never over the block it acts on: to its left, top edges
-  // level (Notion's place), or to its right when the margin has no room.
-  // Said to positionMenu as a line at the grip's top whose right end is the
-  // grip's left side and whose left end is its right side: `align: "end"`
-  // puts the menu's right edge on the first, and the flip takes the second.
-  const side = {
-    top: anchor.top,
-    bottom: anchor.top,
-    left: anchor.right + MENU_GAP,
-    right: anchor.left - MENU_GAP,
-  };
 
   const same = types.every((t) => t === types[0]) ? types[0] : null;
   const heading = types.length === 1 ? kindLabel(types[0]) : `${types.length} blocks`;
@@ -181,6 +188,8 @@ export default function BlockMenu({
         : { label: "Turn into", icon: <TurnIntoIcon />, submenu: kinds },
     );
   }
+  if (!turning && onMoveToNote)
+    items.push({ label: "Move to new note…", icon: <MoveToNoteIcon />, action: onMoveToNote });
   if (!turning)
     items.push(
       // Copy before Duplicate, as in the note's ··· menu.
@@ -221,7 +230,7 @@ export default function BlockMenu({
       items={items}
       label="Block options"
       idPrefix="block-menu-item"
-      anchor={turning?.anchor ?? (under ? anchor : side)}
+      anchor={turning?.anchor ?? (under ? anchor : menuSide(anchor))}
       align={under ? "start" : "end"}
       gapY={under ? MENU_GAP : undefined}
       maxHeight={turning?.maxHeight}

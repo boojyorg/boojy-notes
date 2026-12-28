@@ -1054,6 +1054,9 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     const result = { filePath: realPath, title: path.basename(realPath, ".md") };
     // The first write of a note: it has had no name before this one.
     if (!hadFile) result.created = true;
+    // Which file it is, so a note can be taken back only while it is that one
+    // (`trash-untouched-note`).
+    result.file = made;
     takeRenamedFrom(note.id, result);
     // The downloaded text goes back with the answer, so the note stops being offloaded.
     if (note.offloaded) result.downloaded = { ...note, offloaded: undefined };

@@ -3,6 +3,7 @@ import { ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { getIdIndex, insideVault, saveIndex } from "./noteFileManager.js";
+import { fileIdentity } from "./vaultFs.js";
 import { forgetPin } from "./pinned.js";
 
 type TrashItem = (filePath: string) => Promise<void>;
@@ -73,6 +74,49 @@ export async function trashManagedNote(
   return { trashed: true };
 }
 
+/** A note the app made and is taking back: the file it wrote, and the text it wrote there. */
+export interface UntouchedNote {
+  id: string;
+  /** Which file `write-note` made (`file` in its answer), and exactly what it holds. */
+  file: string;
+  text: string;
+  /** The note that holds the same text again, and its file's text in full. */
+  source: { id: string; text: string };
+}
+
+/**
+ * Undoing Move to new note: the note made goes to the Trash only if it is
+ * provably what the app wrote, and the text is provably back where it came
+ * from. The same file (not one saved over it by another app), holding the same
+ * bytes, and the source's file holding the restored text, all read here and
+ * now: nothing else runs between these reads and the Trash call. Anything
+ * else, an unreadable file included, leaves the note where it is.
+ */
+export async function trashUntouchedNote(
+  notesDir: string,
+  note: UntouchedNote,
+  watcherGuard: WatcherGuard,
+  trashItem?: TrashItem,
+): Promise<{ trashed: boolean; missing?: boolean }> {
+  const idIndex = getIdIndex();
+  const holds = (id: string, text: string, file?: string) => {
+    const rel = idIndex[id];
+    const abs = rel ? insideVault(notesDir, rel) : null;
+    if (!abs) return false;
+    try {
+      if (file !== undefined && fileIdentity(abs) !== file) return false;
+      return fs.readFileSync(abs).equals(Buffer.from(text, "utf-8"));
+    } catch {
+      return false;
+    }
+  };
+  if (!note.file || !holds(note.id, note.text, note.file)) return { trashed: false };
+  if (note.source.id === note.id || !holds(note.source.id, note.source.text)) {
+    return { trashed: false };
+  }
+  return trashManagedNote(notesDir, note.id, watcherGuard, trashItem);
+}
+
 /**
  * A file that is not a note (a PDF, an attachment) to the OS Trash, by its
  * vault-relative path. A note is refused: it goes by id through
@@ -97,6 +141,9 @@ export async function trashOtherFile(
 export function registerOSTrashIPC(getNotesDir: () => string, watcherGuard: WatcherGuard) {
   ipcMain.handle("trash-note", (_event, noteId: string) =>
     trashManagedNote(getNotesDir(), noteId, watcherGuard),
+  );
+  ipcMain.handle("trash-untouched-note", (_event, note: UntouchedNote) =>
+    trashUntouchedNote(getNotesDir(), note, watcherGuard),
   );
   ipcMain.handle("trash-file", (_event, rel: string) => trashOtherFile(getNotesDir(), rel));
 }

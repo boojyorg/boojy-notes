@@ -1289,3 +1289,39 @@ describe("history belongs to the open note", () => {
     expect(result.current.canRedo).toBe(false);
   });
 });
+
+describe("what an entry did beside the text", () => {
+  it("goes with the entry from one stack to the other, and only with it", async () => {
+    const { result, getNoteData } = setup([paragraph("hello")]);
+    const made = { link: "[[A]]" };
+    act(() => result.current.commitNoteData(edit));
+    await act(flushMicrotasks);
+    act(() => result.current.commitNoteData(edit, { beside: made }));
+    await act(flushMicrotasks);
+    let answers;
+    act(() => {
+      answers = [result.current.undo(), result.current.nextRedoBeside(), result.current.undo()];
+    });
+    expect(answers).toEqual([made, made, undefined]);
+    const again = { link: "[[B]]" };
+    act(() => {
+      answers = [
+        result.current.redo(),
+        result.current.redo({
+          beside: again,
+          rewrite: (n) => ({
+            ...n,
+            content: {
+              ...n.content,
+              blocks: n.content.blocks.map((b) => ({ ...b, text: "rewritten" })),
+            },
+          }),
+        }),
+        result.current.undo(),
+      ];
+    });
+    expect(answers).toEqual([undefined, made, again]);
+    act(() => void result.current.redo());
+    expect(getNoteData()[NOTE_ID].content.blocks[0].text).toBe("rewritten");
+  });
+});

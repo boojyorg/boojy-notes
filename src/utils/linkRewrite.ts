@@ -19,8 +19,10 @@
  * names have settled and commits what this returns.
  */
 import type { Block, Note, NoteData } from "../types/notes";
+import { blockSubpath, findBlockTarget } from "./blockTarget";
 import { findCodeSpans } from "./codeSpans";
 import { literalRuns } from "./footnotes";
+import { findHeadingSection, headingSegments } from "./headingTarget";
 import { LINK_DEST } from "./linkDestination";
 import { type VaultLinkForm, vaultLinkForms, vaultPathsOf } from "./vaultLinkTarget";
 import { vaultNotes } from "./vaultNotes";
@@ -391,4 +393,112 @@ export function linksFollow(beforeData: NoteData, afterData: NoteData): LinksFol
     }
   }
   return result;
+}
+
+/**
+ * `blocks` as they read in a note in `to`, having left one in `from`: a path
+ * written from the old folder is written from the new one, as when a note
+ * moves. Null when a path would still not mean what it meant: one that named
+ * nothing and would now name a note is as much a change as one lost.
+ */
+export function blocksFollow(
+  blocks: readonly Block[],
+  from: string | null,
+  to: string | null,
+  beforeData: NoteData,
+  afterData: NoteData,
+): Block[] | null {
+  const before = worldOf(beforeData);
+  const after = worldOf(afterData);
+  const moved = blocks.map((b) =>
+    followInBlock(b, (text) => followInText(text, from, to, before, after, { links: 0 })),
+  );
+  const named = (among: readonly Block[], folder: string | null, world: World) =>
+    pathsIn(among).map((dest) => pathNote(dest, folder, world)?.id ?? null);
+  const was = named(blocks, from, before);
+  const is = named(moved, to, after);
+  return was.length === is.length && was.every((id, i) => id === is[i]) ? moved : null;
+}
+
+/** Every Markdown link's destination in `blocks`, a picture's in a sentence included. */
+function pathsIn(blocks: readonly Block[]): string[] {
+  const out: string[] = [];
+  for (const block of blocks) {
+    followInBlock(block, (text) => {
+      for (const link of findLinks(text)) if (link.kind === "path") out.push(link.dest);
+      return text;
+    });
+  }
+  return out;
+}
+
+/** The paths in `blocks` that name no note: a file's, or nothing's. An address is neither. */
+export function pathsToFiles(
+  blocks: readonly Block[],
+  folder: string | null,
+  noteData: NoteData,
+): string[] {
+  const world = worldOf(noteData);
+  return pathsIn(blocks).filter(
+    (dest) => vaultLinkForms(dest)?.forms.some((f) => f.path) && !pathNote(dest, folder, world),
+  );
+}
+
+/** A block in a note: a conflicted copy keeps its original's block ids, so neither is enough alone. */
+export interface BlockPlace {
+  note: string;
+  block: string;
+}
+/** A link to a heading or a `^block`: the `turn`-th link of a block, and where it lands. */
+export interface BlockLink {
+  from: BlockPlace & { turn: number };
+  to: BlockPlace;
+}
+
+/**
+ * Every link to a heading or a `^block` that lands on one. Two of these,
+ * before and after blocks change notes, say whether each such link still
+ * means its block.
+ */
+export function blockLinks(noteData: NoteData): BlockLink[] {
+  const world = worldOf(noteData);
+  const out: BlockLink[] = [];
+  const reach = (link: Found, from: string): BlockPlace | null => {
+    let id: string | null;
+    let subpath: string | null;
+    if (link.kind === "wiki") {
+      const parsed = parseWikilinkTarget(link.target);
+      id = parsed.name ? wikiNote(link.target, world) : from;
+      subpath = parsed.subpath;
+    } else {
+      const form = vaultLinkForms(link.dest)?.forms[0];
+      const hit = form?.path ? pathNote(link.dest, world.notes[from].folder ?? null, world) : null;
+      id = form && !form.path ? from : (hit?.id ?? null);
+      subpath = ((hit?.form ?? form)?.subpath ?? "").replace(/^#/, "");
+    }
+    const blocks = id ? world.notes[id]?.content?.blocks : undefined;
+    if (!id || !blocks) return null;
+    const segments = headingSegments(subpath);
+    const blockId = blockSubpath(subpath);
+    const section = segments
+      ? findHeadingSection(blocks, segments)
+      : blockId
+        ? findBlockTarget(blocks, blockId)
+        : null;
+    return section ? { note: id, block: blocks[section.start].id } : null;
+  };
+  for (const [id, note] of Object.entries(world.notes)) {
+    for (const block of note.content?.blocks ?? []) {
+      let turn = 0;
+      followInBlock(block, (text) => {
+        for (const link of findLinks(text)) {
+          const to = reach(link, id);
+          if (to) out.push({ from: { note: id, block: block.id, turn }, to });
+          turn++;
+        }
+        return text;
+      });
+    }
+  }
+  return out;
 }

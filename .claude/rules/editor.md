@@ -71,8 +71,6 @@ through state.**
   follows a link's click.
 - ArrowUp with nothing above reaches the note's name, ArrowDown comes back; Shift+Arrow is
   always the browser's. `key-ownership.spec.ts`, `title-arrows.spec.ts`.
-- **⌥↑/↓ jump to a block's start** (`isBlockJump`).
-  `block-jump.spec.ts`.
 - **A line command takes a line only if the selection holds some of it** (`selectedLines`);
   ⌘Enter ticks those to-dos one way (`todoFlip`), else is Enter. `selected-lines.spec.ts`.
 
@@ -144,7 +142,6 @@ through state.**
 
 ## The selection toolbar
 
-- Shows on mouse-up or at rest; hides at once on collapse.
 - **It shows only where it can act**: any text block; in a block with its own fields, only
   inside one `data-inline-field`, without Link.
 - **`FORMATS` in `FloatingToolbar.jsx` must match `useKeyboardHandlers`.**
@@ -152,8 +149,7 @@ through state.**
 
 ## Right-click
 
-- `EditorContextMenu`: a misspelled word's, link's or tag's actions, then Cut, Copy, Paste; a field
-  outside the note gets the same (`TextFieldMenu`). **Items
+- `EditorContextMenu`; a field outside the note gets the same (`TextFieldMenu`). **Items
   run the keys' own path.** `text-context-menu.spec.ts`.
 - **Spelling is the system's, underlined by the app** (`useSpellingMarks`),
   never in code, tags or links; guesses only on a marked word.
@@ -207,7 +203,7 @@ shows `Heading N`. `heading-placeholder.spec.ts`.
 `SourceView`: the note as `blocksToMarkdown` writes it. **Each note
 keeps its own view, saved** (`useSourceView`).
 
-- **Switching commits nothing**, so it changes no byte. Each input is parsed
+- **Switching commits nothing.** Each input is parsed
   (`markdownToBlocks`) and committed (`commitTextChange`).
 - **It repaints only when the blocks aren't the ones it committed** (by identity). The caret
   crosses by block (`sourceView.ts`). `source-view.spec.ts`.
@@ -243,8 +239,8 @@ never holds a byte sequence the syntax cannot.**
 - **`data-inline-field`** (cell, callout body) marks a field that owns its inline formatting
   (`formatInlineField`). `special-block-fields.spec.ts`.
 - **A field repaints only when it doesn't hold the ref's latest text** (`useOwnedField`);
-  structural operations reshape the block as the ref holds it.
-- The serializer enforces the syntax: a cell's newline is `<br>`, a callout title's a space.
+  structural operations read the ref.
+- The serializer enforces it: a cell's newline is `<br>`, a callout title's a space.
 - **An empty callout title shows its type word, title-cased, and is never written**
   (`shownTitle`); a type change leaves the title alone. `callout-picker.spec.ts`.
 - **A callout's fold is a view, never an edit**: `-` folded, `+` open, reset when the note
@@ -285,7 +281,6 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
   column operation pads (`tableShape.ts`).
 - **A table keeps its spelling** (`tableSource`, `tableAlign.ts`): lined up stays lined up;
   otherwise unchanged rows keep their lines, an edited one fitting a lined-up header takes its columns. `table-preservation.spec.ts`.
-- **Rows and columns move by grips on the edges** (`TableHandles`) or a cell's keys. `table-handles.spec.ts`.
 
 ## Whole-block selection
 
@@ -300,6 +295,10 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
   text or right of a line (`besideLine`), it is text. `marquee-select.spec.ts`.
 - **The grip's click opens `BlockMenu` on its run** or text's lines (`gripSelection`;
   right-click, Shift+F10); the gutter picks one. `block-menu-run.spec.ts`.
+- **Move to new note** (`useMoveToNewNote`): the new file is written before the source gives up its
+  blocks; a move that changes a meaning (a parted footnote, a `#heading` link, from another
+  folder a file's path) is refused (`planMove`, `filesStay`); a note's path follows. A folder
+  gone is never remade. Undo and redo are the hook's (`beside`). `move-to-new-note.spec.ts`.
 - **Arrows stop on a divider, image or embed, enter every block with a field**; deletion
   steps over code.
 - **A caret taken back never scrolls** (`preventScroll`). `caret-navigation.spec.ts`.

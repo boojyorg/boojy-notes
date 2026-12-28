@@ -159,4 +159,27 @@ describe("kindLabel / TURN_INTO", () => {
       "blockquote",
     ]);
   });
+
+  it("offers Move to new note… after Turn into, only where it was given", () => {
+    const { menu } = mount(["bullet"]);
+    expect(menu.textContent).not.toContain("Move to new note");
+    cleanup();
+    const onMoveToNote = vi.fn();
+    const noop = vi.fn();
+    render(
+      <BlockMenu
+        anchor={anchor}
+        types={["table"]}
+        onTurnInto={noop}
+        onDuplicate={noop}
+        onCopy={noop}
+        onDelete={noop}
+        onClose={noop}
+        onMoveToNote={onMoveToNote}
+      />,
+    );
+    key("ArrowDown");
+    key("Enter");
+    expect(onMoveToNote).toHaveBeenCalledTimes(1);
+  });
 });

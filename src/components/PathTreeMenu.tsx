@@ -93,6 +93,8 @@ export interface PickTarget {
   label: string;
   /** Where the thing is now: a folder path, null for the root, undefined for more than one folder. */
   current: string | null | undefined;
+  /** What the root is called, where the surface under the picker names it too. */
+  rootName?: string;
   /** The folders being moved: each and its subtree take nothing. */
   excluded?: readonly string[];
   onPick: (folder: string | null) => void;
@@ -370,7 +372,7 @@ export default function PathTreeMenu({
         }}
       >
         <FolderGlyph path={row.path} open={row.open} plain={row.disabled} />
-        <span style={labelStyle}>{row.name}</span>
+        <span style={labelStyle}>{(isRoot && pick?.rootName) || row.name}</span>
         {current && (
           <span
             data-testid="pick-current"

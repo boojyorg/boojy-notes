@@ -24,7 +24,7 @@ const INDENTED = /^(?: {2,}|\t)/;
  * table or a quote. Under a footnote such a block is the footnote's content,
  * as Markdown reads it, so it goes wherever the footnote goes.
  */
-function indentedInFile(b: Block): boolean {
+export function indentedInFile(b: Block): boolean {
   const k = b as Block & {
     fenceSource?: { open?: string };
     mathSource?: { lines?: string[] };

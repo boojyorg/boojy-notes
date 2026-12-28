@@ -22,6 +22,7 @@ const {
   parseNoteFile,
   versionsTaken,
 } = await import("../../electron/noteFileManager.js");
+const { fileIdentity } = await import("../../electron/vaultFs");
 
 let notesDir;
 let indexDir;
@@ -386,6 +387,7 @@ describe("write-note — the returned title is the basename on disk", () => {
     expect(saved).toEqual({
       filePath: path.join(notesDir, "Work: Client", "Why?.md"),
       title: "Why?",
+      file: fileIdentity(path.join(notesDir, "Work: Client", "Why?.md")),
     });
     expect(fs.readFileSync(path.join(notesDir, "Work: Client", "Why?.md"), "utf-8")).toBe("edited");
     expect(fs.readFileSync(path.join(notesDir, "Draft ", "Plan.md"), "utf-8")).toBe("edited");

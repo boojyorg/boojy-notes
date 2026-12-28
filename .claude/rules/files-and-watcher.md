@@ -22,6 +22,8 @@
   account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
   progress. `engine.test.ts`, `syncStatus.test.ts`.
+- **Undoing Move to new note** trashes only the app's file, unchanged, once the
+  source's holds the text (`trashUntouchedNote`).
 - Desktop confirms several, folders' notes counted; one has Undo.
 
 ## The watcher drops only events traced to the app's own operation
@@ -72,8 +74,8 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 - Every directory shows, even empty, but dot ones and `attachments`.
 - **The main process alone names folders**: sanitises and de-duplicates
-  a new last segment, keeps a moved folder's disk name, answers with
-  the final path.
+  a new last segment, keeps a moved one's, answers with the final
+  path.
 - Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the flush.
 - **A missing chosen vault is never recreated**; writes refuse.
 - **Storage locations**: `open-vault` takes only a listed, present path.
@@ -89,7 +91,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
   deletes carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
   note to `heldForAnswer`.** `pinned.spec.ts`, `folder-styles.spec.ts`, `engine.test.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
-  user; else the default folder waits for `complete-setup`. `vault-root.spec.ts`,
+  user; else the default waits for `complete-setup`. `vault-root.spec.ts`,
   `first-run.spec.ts`.
 
 ## A note's title is its filename
@@ -102,7 +104,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
   `title-is-filename.spec.ts`.
 - A save keeps the mode, on macOS xattrs and birthtime; a symlink is written
   through. `file-mode.spec.ts`.
-- **A rename moves the file first**, then the index, then the text: one file at every instant,
+- **A rename moves the file first**, then index, then text: one file at every instant,
   its id kept through a crash. **Unchanged text is not rewritten**: a sync client takes the
   swapped-in file for a new one. A leftover temp file goes if superseded, else is a
   `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
@@ -110,7 +112,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest path, ties A–Z. Actions take the path the block found; a paste, a free name.
+the note's folder, then by name, shortest, ties A–Z. Actions take the path the block found; a paste, a free name.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
 never the host**. `attachment-names.spec.ts`.
 
@@ -119,6 +121,6 @@ never the host**. `attachment-names.spec.ts`.
 - **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's; kept outside the vault.
 - **What makes one**: a session's end, the text before a first edit, a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
-- **Save points stay for good; Autosaves over a month thin to a day's last.**
-- **The list is the ··· menu in place** (`VersionHistoryList`), a chosen version read-only. A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
+- **Save points stay; Autosaves over a month thin to a day's last.**
+- A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
 - **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.
