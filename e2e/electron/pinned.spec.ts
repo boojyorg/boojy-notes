@@ -124,6 +124,38 @@ test("the shortcut pins the open note; two pins of one name show their folder; t
   }
 });
 
+test("a selection is pinned together, keeping the pins and order there are, and unpinned together once all of it is pinned", async () => {
+  const h = await launchApp({ ...FILES, "Zebra.md": "Zebra.\n" });
+  try {
+    await expandAllFolders(h.page);
+    await choose(h.page, "Zebra", "Pin");
+    await choose(h.page, "Ideas", "Pin");
+    const notes = mdFiles(h.vault);
+
+    // Mixed: Ideas is pinned already, Brief is not.
+    for (const title of ["Ideas", "Brief"])
+      await row(h.page, title).click({ modifiers: ["ControlOrMeta"] });
+    await row(h.page, "Ideas").click({ button: "right" });
+    const items = h.page.getByRole("menu", { name: "Context menu" }).getByRole("menuitem");
+    await expect(items).toHaveText(["Pin", "Move to…", "Delete 2 notes"]);
+    await items.first().click();
+    await expect(pins(h.page)).toHaveText(["Zebra", "Ideas", "Brief"]);
+    expect(onDisk(h)).toEqual(["Zebra.md", "Ideas.md", "Work/Brief.md"]);
+
+    // The selection stands, so the same menu now takes both back.
+    await expect(row(h.page, "Ideas")).toHaveClass(/is-held/);
+    await expect(row(h.page, "Brief")).toHaveClass(/is-held/);
+    await row(h.page, "Brief").click({ button: "right" });
+    await expect(items.first()).toHaveText("Unpin");
+    await items.first().click();
+    await expect(pins(h.page)).toHaveText(["Zebra"]);
+    expect(onDisk(h)).toEqual(["Zebra.md"]);
+    expect(mdFiles(h.vault)).toEqual(notes);
+  } finally {
+    await h.close();
+  }
+});
+
 test("a note deleted in the app is unpinned, and a restore from Recently Deleted does not pin it again", async () => {
   const h = await launchApp(FILES);
   try {

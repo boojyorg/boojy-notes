@@ -84,6 +84,7 @@ const webAPI = {
   },
   readPins: async () => webPins(),
   togglePin: async (id) => webPinChange({ toggle: id }),
+  setPins: async (ids, on) => webPinChange(on ? { added: ids } : { removed: ids }),
   placePin: async (id, before) => webPinChange({ placed: id, before }),
   pickImageFile: () => pickFileWeb("image/*"),
   pickFile: () => pickFileWeb(),

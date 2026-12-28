@@ -452,6 +452,28 @@ describe("the highlight belongs to one open", () => {
     );
   });
 
+  it("a selection pins unless every note in it is pinned, then unpins together", () => {
+    const props = { ...baseProps(), onSetPins: vi.fn(), onTogglePin: vi.fn() };
+    props.selectedNotes = new Set(["n1", "n2"]);
+    props.ctxMenu = { type: "note", id: "n1", x: 100, y: 100 };
+    const { getAllByRole, rerender } = render(<ContextMenu {...props} />);
+    const labels = () => getAllByRole("menuitem").map((el) => el.textContent);
+    expect(labels()).toEqual(["Pin", "Move to…", "Delete 2 notes"]);
+
+    // Mixed: the clicked note is pinned, the other is not.
+    rerender(<ContextMenu {...props} pinned={["n1", "n9"]} />);
+    expect(labels()[0]).toBe("Pin");
+    fireEvent.click(getAllByRole("menuitem")[0]);
+    expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], true);
+
+    rerender(<ContextMenu {...props} pinned={["n2", "n9", "n1"]} />);
+    expect(labels()[0]).toBe("Unpin");
+    fireEvent.click(getAllByRole("menuitem")[0]);
+    expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], false);
+    expect(props.onTogglePin).not.toHaveBeenCalled();
+    expect(props.setCtxMenu).toHaveBeenCalledWith(null);
+  });
+
   it("a folder's Move to… names the folder", () => {
     const props = baseProps();
     props.onMoveTo = vi.fn();
