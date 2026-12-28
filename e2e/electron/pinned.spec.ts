@@ -137,7 +137,12 @@ test("a selection is pinned together, keeping the pins and order there are, and 
       await row(h.page, title).click({ modifiers: ["ControlOrMeta"] });
     await row(h.page, "Ideas").click({ button: "right" });
     const items = h.page.getByRole("menu", { name: "Context menu" }).getByRole("menuitem");
-    await expect(items).toHaveText(["Pin", "Move to…", "Delete 2 notes"]);
+    await expect(items).toHaveText([
+      "Pin",
+      "New folder with 2 notes",
+      "Move 2 notes to…",
+      "Delete 2 notes…",
+    ]);
     await items.first().click();
     await expect(pins(h.page)).toHaveText(["Zebra", "Ideas", "Brief"]);
     expect(onDisk(h)).toEqual(["Zebra.md", "Ideas.md", "Work/Brief.md"]);
@@ -173,7 +178,12 @@ test("the menu key on a row outside a selection is that note's alone, in the tre
     await selectTwo();
     await row(h.page, "Brief").focus();
     await h.page.keyboard.press("Shift+F10");
-    await expect(items).toHaveText(["Pin", "Move to…", "Delete 2 notes"]);
+    await expect(items).toHaveText([
+      "Pin",
+      "New folder with 2 notes",
+      "Move 2 notes to…",
+      "Delete 2 notes…",
+    ]);
     await h.page.keyboard.press("Escape");
     await expect(row(h.page, "Ideas")).toHaveClass(/is-held/);
 
@@ -181,7 +191,7 @@ test("the menu key on a row outside a selection is that note's alone, in the tre
     const plan = h.page.locator(".sidebar-scroll [data-note-id]").filter({ hasText: "Plan" });
     await plan.last().focus();
     await h.page.keyboard.press("Shift+F10");
-    await expect(item("Delete 2 notes")).toHaveCount(0);
+    await expect(item("Delete 2 notes…")).toHaveCount(0);
     await expect(row(h.page, "Ideas")).not.toHaveClass(/is-held/);
     await item("Pin").click();
     await expect.poll(() => onDisk(h)).toEqual(["Zebra.md", "Plan.md"]);
@@ -190,7 +200,7 @@ test("the menu key on a row outside a selection is that note's alone, in the tre
     await selectTwo();
     await pins(h.page).filter({ hasText: "Zebra" }).focus();
     await h.page.keyboard.press("ContextMenu");
-    await expect(item("Delete 2 notes")).toHaveCount(0);
+    await expect(item("Delete 2 notes…")).toHaveCount(0);
     await item("Move to…").click();
     const picker = h.page.getByTestId("move-picker");
     await expect(picker).toHaveAttribute("aria-label", "Move “Zebra” to");

@@ -257,10 +257,10 @@ describe("useNoteCrud", () => {
   });
 
   describe("createFolder", () => {
-    it("adds to customFolders and triggers renaming", () => {
+    it("adds to customFolders and triggers renaming", async () => {
       const { result, getFolders, setExpanded } = setup({}, { customFolders: [] });
 
-      act(() => {
+      await act(async () => {
         result.current.createFolder();
       });
 
@@ -268,13 +268,13 @@ describe("useNoteCrud", () => {
       expect(setExpanded).toHaveBeenCalled();
     });
 
-    it("creates inside a parent, opens the parent, and de-duplicates the name", () => {
+    it("creates inside a parent, opens the parent, and de-duplicates the name", async () => {
       const { result, getFolders, getExpanded } = setup(
         {},
         { customFolders: ["Uni", "Uni/Untitled Folder"], expanded: { Uni: false } },
       );
 
-      act(() => {
+      await act(async () => {
         result.current.createFolder("Uni");
       });
 
@@ -282,10 +282,10 @@ describe("useNoteCrud", () => {
       expect(getExpanded()).toEqual({ Uni: true, "Uni/Untitled Folder-2": false });
     });
 
-    it("treats a non-string argument (the header button's click event) as the root", () => {
+    it("treats a non-string argument (the header button's click event) as the root", async () => {
       const { result, getFolders } = setup({}, { customFolders: [] });
 
-      act(() => {
+      await act(async () => {
         result.current.createFolder({ type: "click" });
       });
 
@@ -444,7 +444,7 @@ describe("useNoteCrud", () => {
         result.current.renameFolder("Work", "Renamed");
       });
 
-      expect(onError).toHaveBeenCalledWith("Failed to rename the folder on disk");
+      expect(onError).toHaveBeenCalledWith("“Work” could not be moved or renamed on disk");
     });
   });
 
@@ -550,6 +550,32 @@ describe("useNoteCrud", () => {
       expect(commitNoteData).not.toHaveBeenCalled();
       expect(setCustomFolders).not.toHaveBeenCalled();
       expect(markNewFolder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a name already taken, on web", () => {
+    it("several folders moved in one go each get a free name, as on disk", async () => {
+      const { result, getFolders, getNoteData } = setup(
+        { n1: { ...makeNote("n1", "A"), folder: "A/Same" } },
+        { customFolders: ["A", "A/Same", "B", "B/Same", "Same"] },
+      );
+      let at;
+      await act(async () => {
+        at = [
+          await result.current.moveFolder("A/Same", null),
+          await result.current.moveFolder("B/Same", null),
+        ];
+      });
+      expect(at).toEqual(["Same-2", "Same-3"]);
+      expect(getFolders()).toEqual(["A", "Same-2", "B", "Same-3", "Same"]);
+      expect(getNoteData().n1.folder).toBe("Same-2");
+    });
+
+    it("a named folder is made under its parent, a slash in the name kept out of the path", async () => {
+      const { result } = setup({}, { customFolders: ["Work", "Work/a-b"] });
+      await act(async () => {
+        expect(await result.current.createNamedFolder("Work", "a/b")).toBe("Work/a-b-2");
+      });
     });
   });
 

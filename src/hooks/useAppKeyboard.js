@@ -53,6 +53,8 @@ export function useAppKeyboard({
   redo,
   createNote,
   createFolder,
+  // Lets the sidebar's selection go; undefined while nothing is selected.
+  clearRowSelection,
   revealSidebar,
   toggleSidebar,
   openSearch,
@@ -116,6 +118,7 @@ export function useAppKeyboard({
     redo,
     createNote,
     createFolder,
+    clearRowSelection,
     revealSidebar,
     toggleSidebar,
     openSettings,
@@ -192,6 +195,12 @@ export function useAppKeyboard({
       if (owner === "modal") return;
       // Escape never reaches the sidebar: a panel the user can see sitting in
       // the layout is hidden by its toggle and by nothing else.
+      // It lets the sidebar's selection go, wherever the focus is.
+      if (e.key === "Escape" && owner !== "field" && L.clearRowSelection) {
+        e.preventDefault();
+        L.clearRowSelection();
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && (key === "z" || key === "y")) {
@@ -592,7 +601,7 @@ function runMenuCommand(id, L, titleRef) {
       const anchor = r
         ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
         : { top: 48, bottom: 48, left: window.innerWidth / 2, right: window.innerWidth / 2 };
-      return L.moveNote?.({ kind: "notes", ids: [note] }, anchor);
+      return L.moveNote?.({ notes: [note] }, anchor);
     }
     case "reveal":
       return getAPI()?.revealNote?.(note);

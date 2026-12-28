@@ -34,6 +34,22 @@ describe("deletionPrompt — desktop (files move to the OS Trash)", () => {
     expect(deletionPrompt("bulk", { count: 0, isWeb: false })).toBeNull();
   });
 
+  it("a selection with folders always asks, and counts the notes inside them", () => {
+    const ask = (count: number, inside: number, folders: number) =>
+      deletionPrompt("bulk", { count, inside, folders, isWeb: false });
+    expect(ask(7, 5, 1)?.title).toBe("Delete 3 items?");
+    expect(ask(7, 5, 1)?.message).toMatch(
+      /^7 notes will move to the system Trash, 5 of them inside the selected folder\. /,
+    );
+    expect(ask(7, 5, 1)?.message).toContain("stays exactly where it is");
+    expect(ask(1, 1, 2)?.message).toMatch(/^1 note inside the selected folders will move/);
+    expect(ask(2, 0, 1)?.message).toMatch(/^2 notes will move to the system Trash\. /);
+    expect(ask(0, 0, 2)?.message).toMatch(/^There are no notes inside the selected folders\. /);
+    const web = deletionPrompt("bulk", { count: 3, inside: 2, folders: 1, isWeb: true });
+    expect(web?.message).toContain("permanently deleted, 2 of them");
+    expect(web?.danger).toBe(true);
+  });
+
   it("names the trashed note in the toast", () => {
     expect(trashedToast("Loose one")).toBe('"Loose one" moved to the Trash');
     expect(trashedToast("")).toBe('"Untitled" moved to the Trash');

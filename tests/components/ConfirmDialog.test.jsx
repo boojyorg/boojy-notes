@@ -6,7 +6,7 @@ vi.mock("../../src/hooks/useTheme", () => ({
   useTheme: () => ({
     theme: {
       TEXT: { primary: "#fff", secondary: "#aaa", muted: "#666" },
-      BG: { divider: "#444" },
+      BG: { divider: "#444", editor: "#222" },
       ACCENT: { primary: "#A4CACE", onAccent: "#FFFFFF" },
       SEMANTIC: { error: "#ef4444" },
       button: { bg: "transparent", border: "#444" },
@@ -42,6 +42,25 @@ describe("ConfirmDialog", () => {
     expect(screen.getByText("This can't be undone.")).toBeTruthy();
     expect(screen.getByText("Delete")).toBeTruthy();
     expect(screen.getByText("Cancel")).toBeTruthy();
+  });
+
+  it("asks for a name: Enter hands it over trimmed, and a blank one confirms nothing", () => {
+    const onConfirm = vi.fn();
+    const confirm = {
+      title: "New folder",
+      field: { label: "Folder name" },
+      confirmLabel: "Create",
+    };
+    render(<ConfirmDialog confirm={confirm} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    const field = screen.getByLabelText("Folder name");
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "  " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByText("Create")).toBeDisabled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: " Term 1 " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onConfirm).toHaveBeenCalledWith("Term 1");
   });
 
   it("fires onConfirm when the confirm button is clicked", () => {

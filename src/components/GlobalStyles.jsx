@@ -320,6 +320,9 @@ export default function GlobalStyles() {
            single controls and keep the fade; the phone keeps its press
            fading out. */
         :where(html:not(.is-phone)) [role="tree"] .sidebar-row { transition: none; }
+        /* While rows are selected the open note keeps its ink but not its
+           pill, so every grey row is one the selection's menu acts on. */
+        [data-selecting] .sidebar-row.is-open:not(.is-held, :hover) { background-color: transparent; }
         .sidebar-row.is-open { color: ${theme.TEXT.secondary}; }
         :where(html:not(.is-phone)) .sidebar-row.is-open { color: ${theme.TEXT.primary}; }
         .sidebar-row.lift-ink:hover, .sidebar-row.lift-ink.is-held { color: ${theme.TEXT.primary}; }

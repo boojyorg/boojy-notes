@@ -28,6 +28,7 @@ const LINK_PAGE_KEY = isMac ? "⌥⌘L" : "Ctrl+Alt+L";
 import { shortcutLabel } from "./Tooltip";
 import { useSettings } from "../context/SettingsContext";
 import Menu, { MenuRule } from "./Menu";
+import { rowItems, itemCount } from "../utils/rowSelection";
 import { editedLabel } from "../utils/versionTime";
 
 /** `1,632 words`: the number a note is measured by (nobody writes a note to a
@@ -81,10 +82,12 @@ const ContextMenu = memo(function ContextMenu({
   createFolder,
   setRenamingFolder,
   onRenameNote,
-  selectedNotes,
-  bulkDeleteNotes,
-  // Opens the Move to… picker for `subject` ({ kind: "notes", ids } or
-  // { kind: "folder", path }) at this menu's anchor; the menu closes first.
+  // The sidebar's selection, for its own menu (type "group"): both take
+  // `{ notes, folders }`.
+  onDeleteItems,
+  onNewFolderWith,
+  // Opens the Move to… picker for `subject` ({ notes, folders }) at this
+  // menu's anchor; the menu closes first.
   onMoveTo,
   // Opens the icon and colour picker for the folder at `path`, at this menu's anchor.
   onStyleFolder,
@@ -147,11 +150,7 @@ const ContextMenu = memo(function ContextMenu({
   // edited in place and nothing more: no location's Duplicate, Move or Trash,
   // and its Version History is not kept, which the greyed item says.
   const outside = isHeader && outsideNote;
-  const isBulk = ctxMenu.type === "note" && selectedNotes.size > 1;
-
-  // A selection is unpinned only when all of it is pinned; a mixed one is
-  // pinned, the notes already there keeping their places.
-  const selectionPinned = isBulk && [...selectedNotes].every((id) => pinned.includes(id));
+  const isGroup = ctxMenu.type === "group";
 
   // Every item closes the menu and then acts. Both are state updates in one
   // event, so they render together whichever comes first.
@@ -164,8 +163,8 @@ const ContextMenu = memo(function ContextMenu({
   // route to a destination without dragging, and with the sidebar hidden the
   // only one. It sits after Duplicate in every menu, between what the thing
   // is and what removes it.
-  const moveItem = (subject) => ({
-    label: "Move to…",
+  const moveItem = (subject, label = "Move to…") => ({
+    label,
     icon: <MoveToIcon />,
     action: run(() => onMoveTo?.(subject, anchor)),
   });
@@ -212,7 +211,7 @@ const ContextMenu = memo(function ContextMenu({
       hint: keys ? shortcutLabel({ key: "D", shift: true }) : undefined,
       action: run(() => duplicateNote(id)),
     },
-    moveItem({ kind: "notes", ids: [id] }),
+    moveItem({ notes: [id] }),
   ];
 
   const deleteItem = (id) => ({
@@ -309,6 +308,40 @@ const ContextMenu = memo(function ContextMenu({
     { label: "Delete", icon: <TrashIcon />, rule: true, action: run(v.trash), danger: true },
   ];
 
+  // Two or more rows selected in the sidebar: what can be done to all of them,
+  // each row saying how many. A pin is a note's, so notes alone offer it;
+  // they are unpinned only when all are pinned, and pinning a mixed set
+  // leaves the ones already pinned in their places.
+  const groupItems = (group) => {
+    const { notes, folders } = group;
+    const count = itemCount(group);
+    const allPinned = notes.every((id) => pinned.includes(id));
+    return [
+      ...(folders.length === 0 && onSetPins
+        ? [
+            {
+              label: allPinned ? "Unpin" : "Pin",
+              icon: allPinned ? <PinOffIcon /> : <PinIcon />,
+              action: run(() => onSetPins(notes, !allPinned)),
+            },
+          ]
+        : []),
+      {
+        label: `New folder with ${count}`,
+        icon: <NewFolderIcon />,
+        action: run(() => onNewFolderWith?.(group)),
+      },
+      moveItem(group, `Move ${count} to…`),
+      {
+        label: `Delete ${count}…`,
+        icon: <TrashIcon />,
+        rule: true,
+        action: run(() => onDeleteItems?.(group)),
+        danger: true,
+      },
+    ];
+  };
+
   // The phone's note screen has no New note of its own (Home has it), so the
   // note's menu starts with one: two taps from writing to a new note.
   const phoneNewNote = isPhone
@@ -332,28 +365,8 @@ const ContextMenu = memo(function ContextMenu({
           ...(outside ? [] : [deleteItem(ctxMenu.id)]),
         ]
       : [settingsItem]
-    : ctxMenu.type === "note" && isBulk
-      ? [
-          // The bulk menu, in the single-note menu's order: Pin, Move, and the
-          // one destructive item last. The picker ticks the folder the notes share, or
-          // nothing when they are spread over several.
-          ...(onSetPins
-            ? [
-                {
-                  label: selectionPinned ? "Unpin" : "Pin",
-                  icon: selectionPinned ? <PinOffIcon /> : <PinIcon />,
-                  action: run(() => onSetPins([...selectedNotes], !selectionPinned)),
-                },
-              ]
-            : []),
-          moveItem({ kind: "notes", ids: [...selectedNotes] }),
-          {
-            label: `Delete ${selectedNotes.size} notes`,
-            icon: <TrashIcon />,
-            action: run(() => bulkDeleteNotes([...selectedNotes])),
-            danger: true,
-          },
-        ]
+    : isGroup
+      ? groupItems(rowItems(ctxMenu.keys))
       : ctxMenu.type === "note"
         ? [...noteItems(ctxMenu.id), deleteItem(ctxMenu.id)]
         : ctxMenu.type === "file"
@@ -396,7 +409,7 @@ const ContextMenu = memo(function ContextMenu({
                         action: run(() => duplicateFolder(ctxMenu.id)),
                       },
                     ]),
-                moveItem({ kind: "folder", path: ctxMenu.id }),
+                moveItem({ folders: [ctxMenu.id] }),
                 {
                   label: "Delete folder",
                   icon: <TrashIcon />,
@@ -415,7 +428,7 @@ const ContextMenu = memo(function ContextMenu({
       onClose={() => setCtxMenu(null)}
       items={items}
       footer={
-        !isBulk &&
+        !isGroup &&
         footer &&
         (footer.words != null || footer.editedAt != null) && (
           <>

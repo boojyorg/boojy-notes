@@ -36,7 +36,6 @@ describe("a folder's menu on the phone", () => {
         deleteFolder={vi.fn()}
         duplicateFolder={vi.fn()}
         onMoveTo={vi.fn()}
-        selectedNotes={new Set()}
       />,
     );
     expect(getAllByRole("menuitem").map((el) => el.textContent)).toEqual([

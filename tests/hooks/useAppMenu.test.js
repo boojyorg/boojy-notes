@@ -126,7 +126,7 @@ describe("the application menu", () => {
     renderHook(() => useAppKeyboard(deps));
     run("moveTo");
     const [subject, anchor] = deps.moveNote.mock.calls[0];
-    expect(subject).toEqual({ kind: "notes", ids: ["n1"] });
+    expect(subject).toEqual({ notes: ["n1"] });
     expect(Object.keys(anchor).sort()).toEqual(["bottom", "left", "right", "top"]);
   });
 

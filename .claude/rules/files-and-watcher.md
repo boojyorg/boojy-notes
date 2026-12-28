@@ -22,7 +22,7 @@
   account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
   progress. `engine.test.ts`, `syncStatus.test.ts`.
-- Desktop confirms several files; one goes, with Undo.
+- Desktop confirms several, folders' notes counted; one has Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
@@ -74,7 +74,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - **The main process alone names folders**: sanitises and de-duplicates
   a new last segment, keeps a moved folder's disk name, answers with
   the final path.
-- Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the Trash flush.
+- Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the flush.
 - **A missing chosen vault is never recreated**; writes refuse.
 - **Storage locations**: `open-vault` takes only a listed, present path.
   Remove never touches the folder; **Rename is a label (`vaultLabels`), never the folder's

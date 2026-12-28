@@ -50,10 +50,12 @@ const baseProps = () => ({
   createFolder: vi.fn(),
   setRenamingFolder: vi.fn(),
   onRenameNote: vi.fn(),
-  selectedNotes: new Set(),
-  bulkDeleteNotes: vi.fn(),
+  onDeleteItems: vi.fn(),
+  onNewFolderWith: vi.fn(),
   onMoveTo: vi.fn(),
 });
+
+const group = (...keys) => ({ type: "group", id: "n1", keys, x: 100, y: 100 });
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
@@ -81,7 +83,7 @@ describe("ContextMenu", () => {
     props.footer = { words: 5, editedAt: null };
     const { getByTestId, queryByTestId, rerender } = render(<ContextMenu {...props} />);
     expect(getByTestId("note-words")).toHaveTextContent("5 words");
-    rerender(<ContextMenu {...props} selectedNotes={new Set(["n1", "n2"])} />);
+    rerender(<ContextMenu {...props} ctxMenu={group("n:n1", "n:n2")} />);
     expect(queryByTestId("note-stats")).toBeNull();
   });
 
@@ -366,18 +368,6 @@ describe("the header menu", () => {
     }
     expect(getByRole("menu")).toHaveAttribute("aria-label", "App options");
   });
-
-  // A multi-select made in the sidebar must not redirect an action taken from
-  // the note on screen: the sidebar's own menu is where bulk lives.
-  it("acts on the active note even with a sidebar multi-selection", () => {
-    const props = headerProps("n1");
-    props.selectedNotes = new Set(["n2", "n3"]);
-    const { getByText, queryByText } = render(<ContextMenu {...props} />);
-    expect(queryByText("Delete 2 notes")).not.toBeInTheDocument();
-    fireEvent.click(getByText("Delete"));
-    expect(props.deleteNote).toHaveBeenCalledWith("n1");
-    expect(props.bulkDeleteNotes).not.toHaveBeenCalled();
-  });
 });
 
 // The component stays mounted between opens, so a highlight is state that
@@ -430,45 +420,61 @@ describe("the highlight belongs to one open", () => {
     fireEvent.click(getByText("Move to…"));
     expect(props.setCtxMenu).toHaveBeenCalledWith(null);
     expect(props.onMoveTo).toHaveBeenCalledWith(
-      { kind: "notes", ids: ["n1"] },
+      { notes: ["n1"] },
       { top: 96, bottom: 132, left: 200, right: 220 },
     );
   });
 
-  it("a bulk selection's Move to… carries every selected note, and Delete follows it", () => {
-    const props = baseProps();
-    props.onMoveTo = vi.fn();
-    props.selectedNotes = new Set(["n1", "n2"]);
-    props.ctxMenu = { type: "note", id: "n1", x: 100, y: 100 };
+  it("notes selected together: Pin, then the actions with their count, Delete under a rule", () => {
+    const props = { ...baseProps(), onSetPins: vi.fn() };
+    props.ctxMenu = group("n:n1", "n:n2", "n:n3");
     const { getAllByRole, getByText } = render(<ContextMenu {...props} />);
     expect(getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
-      "Move to…",
-      "Delete 2 notes",
+      "Pin",
+      "New folder with 3 notes",
+      "Move 3 notes to…",
+      "Delete 3 notes…",
     ]);
-    fireEvent.click(getByText("Move to…"));
+    fireEvent.click(getByText("Move 3 notes to…"));
     expect(props.onMoveTo).toHaveBeenCalledWith(
-      { kind: "notes", ids: ["n1", "n2"] },
+      { notes: ["n1", "n2", "n3"], folders: [] },
       { top: 100, bottom: 100, left: 100, right: 100 },
     );
   });
 
+  it("with a folder among them they are items, and there is no Pin", () => {
+    const props = { ...baseProps(), onSetPins: vi.fn() };
+    props.ctxMenu = group("f:Work", "n:n1", "n:n2");
+    const { getAllByRole, getByRole, getByText } = render(<ContextMenu {...props} />);
+    expect(getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "New folder with 3 items",
+      "Move 3 items to…",
+      "Delete 3 items…",
+    ]);
+    expect(getByRole("menu").querySelectorAll("[role='separator']")).toHaveLength(1);
+    const items = { notes: ["n1", "n2"], folders: ["Work"] };
+    fireEvent.click(getByText("New folder with 3 items"));
+    expect(props.onNewFolderWith).toHaveBeenCalledWith(items);
+    fireEvent.click(getByText("Delete 3 items…"));
+    expect(props.onDeleteItems).toHaveBeenCalledWith(items);
+  });
+
   it("a selection pins unless every note in it is pinned, then unpins together", () => {
     const props = { ...baseProps(), onSetPins: vi.fn(), onTogglePin: vi.fn() };
-    props.selectedNotes = new Set(["n1", "n2"]);
-    props.ctxMenu = { type: "note", id: "n1", x: 100, y: 100 };
+    props.ctxMenu = group("n:n1", "n:n2");
     const { getAllByRole, rerender } = render(<ContextMenu {...props} />);
-    const labels = () => getAllByRole("menuitem").map((el) => el.textContent);
-    expect(labels()).toEqual(["Pin", "Move to…", "Delete 2 notes"]);
+    const first = () => getAllByRole("menuitem")[0];
+    expect(first()).toHaveTextContent("Pin");
 
-    // Mixed: the clicked note is pinned, the other is not.
+    // Mixed: one is pinned, the other is not.
     rerender(<ContextMenu {...props} pinned={["n1", "n9"]} />);
-    expect(labels()[0]).toBe("Pin");
-    fireEvent.click(getAllByRole("menuitem")[0]);
+    expect(first().textContent).toBe("Pin");
+    fireEvent.click(first());
     expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], true);
 
     rerender(<ContextMenu {...props} pinned={["n2", "n9", "n1"]} />);
-    expect(labels()[0]).toBe("Unpin");
-    fireEvent.click(getAllByRole("menuitem")[0]);
+    expect(first().textContent).toBe("Unpin");
+    fireEvent.click(first());
     expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], false);
     expect(props.onTogglePin).not.toHaveBeenCalled();
     expect(props.setCtxMenu).toHaveBeenCalledWith(null);
@@ -481,7 +487,7 @@ describe("the highlight belongs to one open", () => {
     const { getByText } = render(<ContextMenu {...props} />);
     fireEvent.click(getByText("Move to…"));
     expect(props.onMoveTo).toHaveBeenCalledWith(
-      { kind: "folder", path: "Work/Archive" },
+      { folders: ["Work/Archive"] },
       { top: 6, bottom: 6, left: 5, right: 5 },
     );
   });

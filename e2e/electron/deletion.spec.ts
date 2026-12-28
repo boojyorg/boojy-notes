@@ -52,7 +52,7 @@ test("folder and bulk deletion ask first, in words that say what happens; cancel
       .locator("[data-note-id]")
       .filter({ hasText: "Loose two" })
       .click({ button: "right" });
-    await h.page.getByRole("menuitem", { name: "Delete 2 notes" }).click();
+    await h.page.getByRole("menuitem", { name: "Delete 2 notes…" }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleName("Move 2 notes to the Trash?");
     await h.page.getByRole("button", { name: "Cancel" }).click();
