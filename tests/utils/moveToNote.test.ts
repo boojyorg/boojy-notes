@@ -29,6 +29,7 @@ function move(
   first: string,
   last = first,
   otherFiles: { path: string; attachment: boolean }[] = [],
+  folder?: string | null,
 ) {
   const blocks = noteData.src.content.blocks;
   const at = (t: string) =>
@@ -41,6 +42,7 @@ function move(
     ids,
     newId: "new",
     title,
+    folder,
     linkId: "link",
     otherFiles: otherFiles as never,
   });
@@ -153,6 +155,61 @@ describe("the link", () => {
   it("a name that would take another note's links is refused", () => {
     const data = world("A.\n\nB.\n", { "Work/Plan": "x", Hub: "See [[Plan]]." });
     expect(move(data, "Plan", "A").why).toMatch(/would lead here/);
+  });
+});
+
+describe("another folder", () => {
+  const to = (data: NoteData, folder: string | null, title = "New", first = "A", last = first) =>
+    move(data, title, first, last, [], folder);
+
+  it("the note goes there, and the link names it from the source", () => {
+    const m = to(world("A.\n\nB.\n", {}, "Work"), "Life/Home");
+    expect(m.plan?.note.folder).toBe("Life/Home");
+    expect(m.source).toBe("[[New]]\n\nB.\n");
+    expect(to(world("A.\n\nB.\n", {}, "Work"), null).plan?.note.folder).toBeNull();
+  });
+
+  it("a namesake elsewhere has the link name the folder", () => {
+    const m = to(world("A.\n\nB.\n", { "Life/New": "x" }, "Work"), "Trips");
+    expect(m.source).toBe("[[Trips/New]]\n\nB.\n");
+  });
+
+  it("a name no wikilink can hold is a path from the source's folder", () => {
+    const m = to(world("A.\n\nB.\n", {}, "Work"), "Life", "C# notes");
+    expect(m.source).toBe("[C# notes](../Life/C%23%20notes.md)\n\nB.\n");
+  });
+
+  it("a path another note would answer to is written from the new folder; the rest keep their bytes", () => {
+    const others = { "Work/Other": "## H\n\nx", "Life/Other": "n", "Life/Far": "y", Top: "z" };
+    const text =
+      "A [o](Other.md#H), [f](../Life/Far.md), [t](../Top.md), [[Other|o]], [w](https://x.y), `[o](Other.md)`.";
+    const m = to(world(`${text}\n\nB.\n`, others, "Work"), "Life");
+    expect(m.note).toBe(
+      "A [o](../Work/Other.md#H), [f](../Life/Far.md), [t](../Top.md), [[Other|o]], [w](https://x.y), `[o](Other.md)`.",
+    );
+  });
+
+  it("a path that named nothing and would now name a note is refused", () => {
+    const data = world("A [x](Plan.md).\n\nB.\n", { "Life/Plan": "x" }, "Work");
+    // `Plan.md` is found by name from anywhere; `./sub/Plan.md` only beside its folder.
+    expect(to(data, "Life").note).toContain("A [x](");
+    const deep = world("A [x](sub/Plan.md).\n\nB.\n", { "Life/sub/Plan": "x" }, "Work");
+    expect(to(deep, "Life").why).toMatch(/from that folder/);
+    expect(to(deep, "Else").why).toBeUndefined();
+  });
+
+  it("a reference link's relative address stays with its folder", () => {
+    const md = (address: string) => `A [x][s].\n\n[s]: ${address}\n\nB.\n`;
+    expect(to(world(md("img/a.png"), {}, "Work"), "Life", "New", "A", "[s]").why).toMatch(
+      /from that folder/,
+    );
+    expect(to(world(md("img/a.png"), {}, "Work"), "Work", "New", "A", "[s]").why).toBeUndefined();
+    expect(to(world(md("https://x.y"), {}, "Work"), "Life", "New", "A", "[s]").why).toBe(undefined);
+  });
+
+  it("the root's new name taking a link to a deeper note is refused", () => {
+    const data = world("A.\n\nB.\n", { "Life/New": "x", Hub: "[[New]]" }, "Work");
+    expect(to(data, null).why).toMatch(/would lead here/);
   });
 });
 

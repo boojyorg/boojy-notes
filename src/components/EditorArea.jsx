@@ -2209,9 +2209,10 @@ const EditorArea = memo(
                     <MoveToNotePopover
                       anchor={movingOut.anchor}
                       initialTitle={movingOut.title}
-                      folder={note.folder || rootName}
-                      onCreate={async (title) => {
-                        const why = await moveToNote.move(movingOut.ids, title);
+                      sourceFolder={note.folder || null}
+                      rootName={rootName}
+                      onCreate={async (title, folder) => {
+                        const why = await moveToNote.move(movingOut.ids, title, folder);
                         if (why === null) setMovingOut(null);
                         return why;
                       }}

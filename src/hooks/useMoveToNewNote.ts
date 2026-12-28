@@ -4,12 +4,14 @@ import type { OtherFile, UntouchedNote } from "../types/global";
 import type { Block, Note, NoteData } from "../types/notes";
 import {
   fileText,
+  LINK_LOST,
   type MovePlan,
   planMove,
   runOf,
   suggestedTitle,
   whyNotMovable,
 } from "../utils/moveToNote";
+import { filesStay, type LocateFile } from "../utils/moveToNoteFiles";
 import { genBlockId, genNoteId } from "../utils/storage";
 import { persistedEquals } from "./useFileSystem";
 import type { ToastKind, ToastOptions } from "./useToast";
@@ -23,6 +25,8 @@ interface MadeNote {
   /** The note as written, and which file that made (null on the web, which has none). */
   note: Note & { id: string };
   file: string | null;
+  /** The folder chosen for it; absent when it went beside the source, wherever that is now. */
+  folder?: string | null;
 }
 
 interface Written {
@@ -34,6 +38,8 @@ interface Written {
 interface FileAPI {
   writeNote: (note: Note) => Promise<Written | { stale: true; note: Note }>;
   trashUntouchedNote: (note: UntouchedNote) => Promise<{ trashed: boolean; missing?: boolean }>;
+  readFolders?: () => Promise<string[]>;
+  locateAttachment?: LocateFile;
 }
 /** Null where notes have no files (the web build). */
 const fileAPI = (): FileAPI | null => {
@@ -56,7 +62,7 @@ interface Options {
   redo: (opts?: { rewrite?: (snapshot: Note) => Note; beside?: MadeNote }) => MadeNote | undefined;
   nextRedoBeside: () => MadeNote | undefined;
   /** The move is in the note: where the caret goes, and the new row. */
-  onMoved: (linkId: string, link: string, newId: string) => void;
+  onMoved: (made: MadeNote) => void;
   showToast: (message: string, kind?: ToastKind, options?: ToastOptions) => number;
 }
 
@@ -65,6 +71,7 @@ const TRIES = 3;
 const KEY = "move-to-new-note";
 const NOT_SAVED = "This note couldn’t be saved first, so nothing was moved.";
 const CHANGED = "The note changed while the new one was being saved, so nothing was moved.";
+const NO_FOLDER = "That folder isn’t there any more. Choose another.";
 const NOT_MADE = "The new note couldn’t be saved, so nothing was moved.";
 
 const blocksOf = (data: NoteData, id: string) => data[id]?.content?.blocks;
@@ -82,8 +89,8 @@ function freeTitle(data: NoteData, title: string, folder: string | null): string
 }
 
 /**
- * Move to new note: the selected blocks become a note of their own beside this
- * one, and a link to it takes their place. At every instant the text is in at
+ * Move to new note: the selected blocks become a note of their own, beside this
+ * one or in a folder chosen for it, and a link to it takes their place. At every instant the text is in at
  * least one file:
  *
  * - **Forward**: the new note is written and on disk under its final name
@@ -151,10 +158,15 @@ export function useMoveToNewNote(options: Options) {
       ids: string[],
       asked: string,
       newId: string,
+      to: string | null | undefined,
       apply: (plan: MovePlan, made: MadeNote) => boolean,
     ): Promise<string | null> => {
       const { noteDataRef, activeNoteRef } = o.current;
       const linkId = genBlockId();
+      const source = await saved(noteId);
+      if (!source) return NOT_SAVED;
+      const from = source.folder ?? null;
+      const folder = to === undefined ? from : to;
       const plan = (title: string) =>
         planMove({
           noteData: noteDataRef.current,
@@ -162,17 +174,31 @@ export function useMoveToNewNote(options: Options) {
           ids,
           newId,
           title,
+          folder,
           linkId,
           otherFiles: o.current.otherFiles,
         });
-      const source = await saved(noteId);
-      if (!source) return NOT_SAVED;
-      const folder = source.folder ?? null;
       const expected = freeTitle(noteDataRef.current, asked, folder);
       const first = plan(expected);
       if ("why" in first) return first.why;
 
       const api = fileAPI();
+      if (api && folder !== from) {
+        // Asked of the disk: the writer would make a folder that has gone again.
+        const folders = await api.readFolders?.().catch(() => null);
+        if (folders === null) return NOT_MADE;
+        if (folder !== null && folders && !folders.includes(folder)) return NO_FOLDER;
+        const at = runOf(source.content.blocks, ids);
+        const leaving = at ? source.content.blocks.slice(at.from, at.to + 1) : [];
+        const stay = await filesStay(
+          leaving,
+          from,
+          folder,
+          noteDataRef.current,
+          api.locateAttachment,
+        ).catch(() => false);
+        if (!stay) return LINK_LOST;
+      }
       let title = expected;
       let file: string | null = null;
       // The name asked for is what goes to the writer: numbering is its own.
@@ -228,6 +254,7 @@ export function useMoveToNewNote(options: Options) {
         link,
         note: { ...wrote, id: newId, lastModified: Date.now() },
         file,
+        ...(folder === from ? null : { folder }),
       };
       if (!apply(final, made)) return abandon(CHANGED);
       return null;
@@ -251,13 +278,13 @@ export function useMoveToNewNote(options: Options) {
     return why ? { why } : { title: suggestedTitle(blocks.slice(run.from, run.to + 1)) };
   }, []);
 
-  /** Moves the blocks; resolves with why not, or null once it is done. */
+  /** Moves the blocks to a note in `folder` (the source's unless given); resolves with why not, or null once it is done. */
   const move = useCallback(
-    (ids: string[], title: string): Promise<string | null> =>
+    (ids: string[], title: string, folder?: string | null): Promise<string | null> =>
       inTurn(async () => {
         const noteId = o.current.activeNoteRef.current;
         if (!noteId) return CHANGED;
-        return make(noteId, ids, title.trim(), genNoteId(), (plan, made) => {
+        return make(noteId, ids, title.trim(), genNoteId(), folder, (plan, made) => {
           adopt(made.note);
           o.current.syncGeneration.current++;
           o.current.commitNoteData(
@@ -270,7 +297,7 @@ export function useMoveToNewNote(options: Options) {
             }),
             { beside: made },
           );
-          o.current.onMoved(made.linkId, made.link, made.note.id);
+          o.current.onMoved(made);
           return true;
         });
       }).catch(() => NOT_MADE),
@@ -327,6 +354,7 @@ export function useMoveToNewNote(options: Options) {
         made.moved.map((b) => b.id),
         made.note.title,
         id,
+        made.folder,
         (_plan, again) => {
           if (!stillNext()) return false;
           adopt(again.note);

@@ -156,3 +156,77 @@ test("a footnote that would be parted from its reference is refused in words", a
   await expect(popover(page)).toHaveCount(0);
   expect(await source(page)).toBe(md);
 });
+
+const picker = (page: Page) => page.getByTestId("move-picker");
+const folder = (page: Page) => page.getByTestId("move-to-note-folder");
+
+/** A folder made from the sidebar's own button. */
+async function makeFolder(page: Page, called: string) {
+  await page.getByRole("button", { name: "New folder" }).first().click();
+  await page.keyboard.type(called);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("treeitem", { name: called })).toBeVisible();
+}
+
+test("the folder opens the Move to… picker; the name typed survives a choice and a cancel", async ({
+  page,
+}) => {
+  await start(page);
+  await makeFolder(page, "Trips");
+  await page.locator('[data-editor] [data-block-type="h2"]').click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+ArrowDown");
+  await openPopover(page);
+  await page.keyboard.type("Ideas");
+
+  // Escape closes the picker alone, and the name has the keys again.
+  await folder(page).click();
+  await expect(picker(page).getByRole("treeitem", { name: "Notes" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(name(page)).toBeFocused();
+  await expect(name(page)).toHaveValue("Ideas");
+  // So does a press outside both.
+  await folder(page).click();
+  await expect(picker(page)).toBeVisible();
+  await page.mouse.click(5, 400);
+  await expect(picker(page)).toHaveCount(0);
+  await expect(popover(page)).toBeVisible();
+
+  // By keys: Shift+Tab's way round to the folder, then the picker's own.
+  await name(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(folder(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(folder(page)).toHaveText("Trips");
+  await expect(name(page)).toBeFocused();
+  await expect(name(page)).toHaveValue("Ideas");
+  // The choice is what the picker ticks now, and the root can be had back.
+  await folder(page).click();
+  await expect(picker(page).getByRole("treeitem", { name: "Trips" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  await picker(page).getByRole("treeitem", { name: "Notes" }).click();
+  await expect(folder(page)).toHaveText("Notes");
+  await folder(page).click();
+  await picker(page).getByRole("treeitem", { name: "Trips" }).click();
+  await name(page).press("Enter");
+  await expect(popover(page)).toHaveCount(0);
+
+  const row = page.getByRole("treeitem", { name: /^Ideas/ });
+  await expect(row).toHaveAttribute("aria-level", "2");
+  await expect(page.locator("[data-title]").first()).toHaveText("Source");
+  expect(await source(page)).toBe("Intro\n\n[[Ideas]]\n\nEnd");
+
+  // Nothing is remembered: the next starts from the open note's folder.
+  await page.locator('[data-editor] [data-block-type="p"]').last().click();
+  await page.keyboard.press("Escape");
+  await openPopover(page);
+  await expect(folder(page)).toHaveText("Notes");
+});

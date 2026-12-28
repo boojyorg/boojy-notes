@@ -5,8 +5,10 @@
  * The rule is that **a move changes where text is, never what it says**. Text
  * that means something only beside the text it would leave (a footnote and its
  * reference, a link to a heading, a picture under a list item) is not
- * rewritten to cope: the move is refused, in words, and nothing changes. What
- * is left is proved by reading both files back (`readsBack`).
+ * rewritten to cope: the move is refused, in words, and nothing changes. The
+ * one exception is any moved note's: in another folder, a path to a note is
+ * written from there (`blocksFollow`). What is left is proved by reading both
+ * files back (`readsBack`).
  *
  * Pure: nothing here touches the disk or note state. `useMoveToNewNote` calls
  * it with the name asked for, and again with the name the file got.
@@ -22,12 +24,14 @@ import { stripMarkdownFormatting } from "./inlineFormatting";
 import {
   type BlockLink,
   type BlockPlace,
+  blocksFollow,
   blockLinks,
   linksFollow,
   pathLinkTo,
 } from "./linkRewrite";
 import { applyEol, blocksToMarkdown, markdownToBlocks } from "./markdown";
 import { genBlockId } from "./storage";
+import { vaultLinkForms } from "./vaultLinkTarget";
 import { vaultNotes } from "./vaultNotes";
 import { BREAKS_WIKILINK, linkTargetFor, wikilinkStatus } from "./wikilinkTarget";
 
@@ -182,6 +186,21 @@ function readsBack(
   });
 }
 
+/** Why blocks stay when a path in them would not mean the same from another folder. */
+export const LINK_LOST =
+  "A link or picture in these blocks wouldn’t work from that folder. Choose another.";
+
+/** A reference link's address that is a path read from the note's folder, which nothing rewrites. */
+const definesPath = (blocks: readonly Block[]) =>
+  blocks.some(
+    (b) =>
+      b.type !== "code" &&
+      b.type !== "math" &&
+      [...(b.text ?? "").matchAll(/^ {0,3}\[[^\]^][^\]]*\]:[ \t]*(\S+)/gm)].some(
+        ([, dest]) => !/^<?[/#]/.test(dest) && vaultLinkForms(dest) !== null,
+      ),
+  );
+
 /** A heading whose words are all a file name holds: nothing is lost with the line. */
 const plainHeading = (b: Block, title: string) =>
   isHeading(b) &&
@@ -215,6 +234,8 @@ export interface MoveRequest {
   /** The new note's id and name. */
   newId: string;
   title: string;
+  /** The folder the new note goes in, null for the root; the source's unless given. */
+  folder?: string | null;
   /** The link's block. */
   linkId: string;
   otherFiles: OtherFile[];
@@ -247,7 +268,8 @@ export function planMove(request: MoveRequest): MovePlan | { why: string } {
     isList(b) && depth ? { ...b, indent: (b.indent || 0) - depth, indentStr: undefined } : b,
   );
 
-  const folder = source.folder ?? null;
+  const from = source.folder ?? null;
+  const folder = request.folder === undefined ? from : request.folder;
   const noteOf = (blocks: Block[]): Note => {
     const { tightAbove: _t, looseAbove: _l, ...first } = blocks[0];
     return {
@@ -268,7 +290,7 @@ export function planMove(request: MoveRequest): MovePlan | { why: string } {
   const inList =
     isList(lead) && (isList(prev) || (isList(moved[moved.length - 1]) && isList(next)));
   const named = { ...noteData, [newId]: noteOf(moved) };
-  const link = linkTo(newId, folder, named, otherFiles);
+  const link = linkTo(newId, from, named, otherFiles);
   if (!link) return { why: "A link can’t hold this name. Choose another." };
   const { tightAbove, looseAbove, num, numRaw, marker, indentStr } = lead;
   const linkBlock = (
@@ -301,6 +323,11 @@ export function planMove(request: MoveRequest): MovePlan | { why: string } {
   // Links the new name would take from the note they mean now.
   if (linksFollow(noteData, named).links > 0) {
     return { why: "Links to another note with this name would lead here. Choose another." };
+  }
+  if (folder !== from) {
+    const followed = definesPath(moved) ? null : blocksFollow(moved, from, folder, noteData, named);
+    if (!followed) return { why: LINK_LOST };
+    moved = followed;
   }
   // Links to a heading or a ^block, in every note, still land on it.
   const left = new Set(ids);

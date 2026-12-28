@@ -170,13 +170,14 @@ const types = (page: Page) =>
       .map((el) => `${el.dataset.blockType}:${el.innerText.trim()}`),
   );
 
-test("a click on the grip opens its menu: what is selected, then Turn into, Copy, Duplicate, Delete", async () => {
+test("a click on the grip opens its menu: what is selected, then Turn into, Move to new note, Copy, Duplicate, Delete", async () => {
   await clickGrip(h.page, 0);
   await expect(menu(h.page)).toBeVisible();
   await expect(menu(h.page)).toContainText("Text");
   const mod = process.platform === "darwin" ? "⌘" : "Ctrl+";
   expect(await menu(h.page).getByRole("menuitem").allInnerTexts()).toEqual([
     "Turn into",
+    "Move to new note…",
     `Copy\n${mod}C`,
     `Duplicate\n${mod}D`,
     "Delete\n⌫",

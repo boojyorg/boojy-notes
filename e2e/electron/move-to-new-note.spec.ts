@@ -25,6 +25,10 @@ import {
 const SRC = "Intro.\n\n## Plan\n\nOne.\n\nTwo.\n\nEnd.\n";
 const LEFT = "Intro.\n\n[[Plan]]\n\nEnd.\n";
 const BODY = "One.\n\nTwo.";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 const LINUX_TRASH = "Linux CI has no desktop Trash";
 
 const roots = (page: Page) => page.locator("[data-editor] > [data-block-id]");
@@ -290,6 +294,118 @@ test("an undo whose source can't be saved keeps the new note", async () => {
     await waitForFile(vault.file("Work/Source.md"), (t) => t === SRC, { timeout: 9_000 });
   } finally {
     fs.chmodSync(dir, 0o755);
+    await h.close();
+  }
+});
+
+/** Chooses `folder` in the popover's picker, as a click does. */
+async function chooseFolder(page: Page, folder: string) {
+  await page.getByTestId("move-to-note-folder").click();
+  const picker = page.getByTestId("move-picker");
+  await picker.locator(`[data-pick-folder="${folder}"]`).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByTestId("move-to-note-folder")).toHaveText(folder || "Notes");
+}
+
+test("another folder: numbered there, its paths followed, undone, redone, and there after a restart", async () => {
+  test.skip(process.platform === "linux", LINUX_TRASH);
+  const md = "Intro.\n\n## Plan\n\nSee [other](Other.md) and ![[pic.png]].\n\nEnd.\n";
+  const h = await open({
+    "Work/Source.md": md,
+    "Work/Other.md": "Work's.\n",
+    "Life/Other.md": "Life's.\n",
+    "Life/Plan.md": "Mine already.\n",
+  });
+  const { page, vault } = h;
+  // `Other.md` from Life is Life's, so the path is written to mean Work's still.
+  const text = "## Plan\n\nSee [other](../Work/Other.md) and ![[pic.png]].";
+  const left = "Intro.\n\n[[Plan-2]]\n\nEnd.\n";
+  const before = ["Life/Other.md", "Life/Plan.md", "Work/Other.md", "Work/Source.md"];
+  try {
+    await openPopover(page, "Plan", "See");
+    await chooseFolder(page, "Life");
+    await page.keyboard.press("Enter");
+    await expect(popover(page)).toHaveCount(0);
+    await waitForFile(vault.file("Work/Source.md"), (t) => t === left);
+    expect(vault.read("Life/Plan-2.md")).toBe(text);
+    expect(vault.read("Life/Plan.md")).toBe("Mine already.\n");
+
+    await page.keyboard.press(`${MOD}+z`);
+    await waitForFile(vault.file("Work/Source.md"), (t) => t === md);
+    await expect.poll(() => mdFiles(vault).sort()).toEqual(before);
+    await page.keyboard.press(`${MOD}+Shift+z`);
+    await waitForFile(vault.file("Work/Source.md"), (t) => t === left);
+    expect(vault.read("Life/Plan-2.md")).toBe(text);
+
+    await sleep(SETTLE_MS);
+    await h.restart();
+    await expandAllFolders(h.page);
+    await h.openNote("Source");
+    await h.page.locator("[data-editor] .wikilink, [data-editor] [data-wikilink]").first().click();
+    await expect.poll(() => noteText(h.page)).toContain("See other");
+    expect(mdFiles(vault).sort()).toEqual([...before, "Life/Plan-2.md"].sort());
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a chosen folder that goes, or can't be written, moves nothing; the root still can", async () => {
+  const h = await open({ "Work/Source.md": SRC, "Life/Keep.md": "x", "Shut/Keep.md": "x" });
+  const { page, vault } = h;
+  try {
+    await openPopover(page);
+    await chooseFolder(page, "Shut");
+    fs.chmodSync(vault.file("Shut"), 0o500);
+    await page.keyboard.press("Enter");
+    await expect(popover(page).getByRole("alert")).toContainText("nothing was moved");
+    fs.chmodSync(vault.file("Shut"), 0o755);
+
+    await chooseFolder(page, "Life");
+    await expect(popover(page).getByRole("alert")).toHaveCount(0);
+    fs.rmSync(vault.file("Life"), { recursive: true });
+    // Before the app is told that it went.
+    await page.keyboard.press("Enter");
+    await expect(popover(page).getByRole("alert")).toContainText("isn’t there any more");
+    await sleep(SETTLE_MS);
+    expect(fs.existsSync(vault.file("Life"))).toBe(false);
+    expect(vault.read("Work/Source.md")).toBe(SRC);
+
+    await chooseFolder(page, "");
+    await page.keyboard.press("Enter");
+    await expect(popover(page)).toHaveCount(0);
+    await waitForFile(vault.file("Work/Source.md"), (t) => t === LEFT);
+    expect(vault.read("Plan.md")).toBe(BODY);
+  } finally {
+    fs.chmodSync(vault.file("Shut"), 0o755);
+    await h.close();
+  }
+});
+
+test("a picture that would be another one from the chosen folder keeps its blocks where they are", async () => {
+  const md = "Intro.\n\n![[a.png]]\n\nEnd.\n";
+  const h = await open({ "Work/Source.md": md, "Life/Keep.md": "x" });
+  const { page, vault } = h;
+  try {
+    fs.writeFileSync(vault.file("Work/a.png"), PNG);
+    fs.writeFileSync(vault.file("Life/a.png"), PNG);
+    await sleep(SETTLE_MS);
+    await roots(page).filter({ hasText: "Intro." }).click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Move to new note…" }).click();
+    await page.keyboard.type("Shot");
+    await chooseFolder(page, "Life");
+    await page.keyboard.press("Enter");
+    await expect(popover(page).getByRole("alert")).toContainText("wouldn’t work from that folder");
+    await expect(popover(page).getByRole("textbox")).toHaveValue("Shot");
+    expect(vault.read("Work/Source.md")).toBe(md);
+    expect(fs.existsSync(vault.file("Life/Shot.md"))).toBe(false);
+    await chooseFolder(page, "Work");
+    await page.keyboard.press("Enter");
+    await waitForFile(vault.file("Work/Shot.md"), (t) => t === "![[a.png]]");
+  } finally {
     await h.close();
   }
 });

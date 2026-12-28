@@ -18,21 +18,28 @@ const MOVED = "Intro.\n\n[[Plan]]\n\nEnd.\n";
 
 /** A disk of notes by id, behaving as the main process does for what this hook asks of it. */
 function disk() {
-  const files = new Map<string, { title: string; text: string; file: string }>();
+  const files = new Map<
+    string,
+    { title: string; text: string; file: string; folder?: string | null }
+  >();
+  const folders = ["Work", "Life"];
   let inode = 0;
   const calls: string[] = [];
-  const names = () => new Set([...files.values()].map((f) => f.title));
+  const names = (folder: string | null) =>
+    new Set([...files.values()].filter((f) => (f.folder ?? null) === folder).map((f) => f.title));
   return {
     files,
+    folders,
+    readFolders: vi.fn(async () => folders),
     calls,
     writeNote: vi.fn(async (note: Note & { id: string }) => {
       calls.push(`write ${note.id === "src" ? "source" : "new"}`);
       const own = files.get(note.id);
       let title = note.title;
       if (own?.title !== title)
-        for (let i = 2; names().has(title); i++) title = `${note.title}-${i}`;
+        for (let i = 2; names(note.folder ?? null).has(title); i++) title = `${note.title}-${i}`;
       const file = `1:${++inode}`;
-      files.set(note.id, { title, text: fileText(note), file });
+      files.set(note.id, { title, text: fileText(note), file, folder: note.folder });
       return { filePath: `/${title}.md`, title, file, ...(own ? null : { created: true }) };
     }),
     trashUntouchedNote: vi.fn(
@@ -123,10 +130,10 @@ function setup({ md = SRC, others = {} as NoteData, web = false } = {}) {
       data()
         .src.content.blocks.slice(from, to + 1)
         .map((b) => b.id),
-    move: async (ids: string[], title: string) => {
+    move: async (ids: string[], title: string, folder?: string | null) => {
       let why: string | null = "";
       await act(async () => {
-        why = await view.result.current.moved.move(ids, title);
+        why = await view.result.current.moved.move(ids, title, folder);
       });
       await settle();
       return why;
@@ -415,6 +422,81 @@ describe("redo", () => {
     expect(s.text()).toBe(MOVED);
     expect(s.newIds()).toHaveLength(1);
     expect(s.d.files.size).toBe(2);
+  });
+});
+
+describe("to a chosen folder", () => {
+  it("goes there, is numbered there, and undoes and redoes there", async () => {
+    const s = setup();
+    s.d.files.set("root", { title: "Plan", text: "x", file: "1:8" });
+    expect(await s.move(s.ids(1, 2), "Plan", "Life")).toBeNull();
+    const id = s.newIds()[0];
+    expect(s.data()[id].folder).toBe("Life");
+    expect(s.d.files.get(id)).toMatchObject({ title: "Plan", folder: "Life", text: "One." });
+    expect(s.text()).toBe(MOVED);
+    s.undo();
+    await s.settle();
+    expect(s.newIds()).toEqual([]);
+    expect(s.text()).toBe(SRC);
+    s.redo();
+    await s.settle();
+    expect(s.d.files.get(id)).toMatchObject({ title: "Plan", folder: "Life" });
+    expect(s.text()).toBe(MOVED);
+  });
+
+  it("a folder gone by then is never made again: nothing moves, nor is redone", async () => {
+    const s = setup();
+    expect(await s.move(s.ids(1, 2), "Plan", "Gone")).toMatch(/isn’t there any more/);
+    expect(s.d.calls).toEqual([]);
+    expect(s.text()).toBe(SRC);
+
+    expect(await s.move(s.ids(1, 2), "Plan", "Life")).toBeNull();
+    s.undo();
+    await s.settle();
+    s.d.folders.pop();
+    s.redo();
+    await s.settle();
+    expect(s.text()).toBe(SRC);
+    expect(s.newIds()).toEqual([]);
+    expect(s.showToast).toHaveBeenCalledWith(
+      expect.stringMatching(/^Not redone\. That folder/),
+      "warning",
+      expect.anything(),
+    );
+    // Back again, the redo still waits.
+    s.d.folders.push("Life");
+    s.redo();
+    await s.settle();
+    expect(s.text()).toBe(MOVED);
+  });
+
+  it("a folder list that can't be read moves nothing", async () => {
+    const s = setup();
+    s.d.readFolders.mockRejectedValueOnce(new Error("no"));
+    expect(await s.move(s.ids(1, 2), "Plan", "Life")).toMatch(/nothing was moved/);
+    expect(s.d.calls).toEqual([]);
+  });
+
+  it("a picture that would be another file from there stays", async () => {
+    const s = setup({ md: "Intro.\n\n![[a.png]]\n\nEnd.\n" });
+    (s.d as Record<string, unknown>).locateAttachment = async (
+      _src: string,
+      from: string | null,
+    ) => (from ? `${from}/a.png` : "a.png");
+    expect(await s.move(s.ids(1, 1), "Shot", "Life")).toMatch(/link or picture/);
+    expect(s.d.calls).toEqual([]);
+    expect(await s.move(s.ids(1, 1), "Shot", null)).toBeNull();
+  });
+
+  it("a redo of a move beside the source follows the source", async () => {
+    const s = setup();
+    await s.move(s.ids(1, 2), "Plan");
+    s.undo();
+    await s.settle();
+    s.data().src.folder = "Work";
+    s.redo();
+    await s.settle();
+    expect(s.newIds().map((id) => s.data()[id].folder)).toEqual(["Work"]);
   });
 });
 

@@ -422,11 +422,13 @@ export default function BoojyNotes() {
     undo: stepBack,
     redo: stepForward,
     nextRedoBeside,
-    onMoved: (linkId, link, newId) => {
+    onMoved: ({ linkId, link, note: made, folder }) => {
       setSelectedBlockId(null);
       focusBlockId.current = linkId;
       focusCursorPos.current = link.length;
-      markNewRows({ notes: [newId] });
+      // Beside this note its row is in reach; in a folder chosen for it, shown.
+      if (folder === undefined) markNewRows({ notes: [made.id] });
+      else moveRef.current?.revealInSidebar(folder, { notes: [made.id] });
     },
     showToast,
   });
@@ -1534,7 +1536,7 @@ export default function BoojyNotes() {
     },
     [moveFolder, revealInSidebar],
   );
-  moveRef.current = { moveNotesTo, moveFolderTo, placePin };
+  moveRef.current = { moveNotesTo, moveFolderTo, placePin, revealInSidebar };
 
   // The Move to… picker: what is being moved and where the menu that asked
   // for it stood. `subject` is `{ kind: "notes", ids }` or `{ kind: "folder", path }`.
