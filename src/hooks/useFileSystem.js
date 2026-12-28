@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { SETTLE_DRAFTS_EVENT } from "../utils/footnoteDraft";
-import { isElectron, isNative } from "../utils/platform";
+import { isElectron, isNative, isPhone } from "../utils/platform";
 import { getAPI } from "../services/apiProvider";
 import { blocksToMarkdown } from "../utils/markdown";
 import { withKeptBlockIds } from "../utils/blockIds";
@@ -30,6 +30,10 @@ export function persistedEquals(a, b) {
     blocksToMarkdown(a.content?.blocks || []) === blocksToMarkdown(b.content?.blocks || [])
   );
 }
+
+/** Whether a changed note is new or holds other blocks: a name or folder alone is where it is, not what it says. */
+const wordsChanged = (before, after) =>
+  !before || before._draft || before.content?.blocks !== after.content?.blocks;
 
 /** A note's save: its location's writer, or, for a note outside every location, its own. */
 const writeOf = (api, note) => (note.outside ? api.writeOutsideNote(note) : api.writeNote(note));
@@ -99,7 +103,8 @@ export function conflictCopyTitle(title, date = new Date()) {
  *   the one moment that means "modified in this app", whatever the edit was
  *   (typing after its commit, a checkbox, a rename, a move, a new note). It feeds
  *   the sidebar's "Most recent" order; external changes carry their own mtime
- *   and are skipped, so the watcher never double-stamps.
+ *   and are skipped, so the watcher never double-stamps. On the phone a rename
+ *   or a move alone is left out: Home shows the notes whose words changed.
  *   `unflushedNotes` is the quit/blur safety net: notes whose latest keystrokes
  *   may still be inside the text-commit debounce and so not yet in React state.
  *   A successful write here removes a note from it only when the object written
@@ -296,7 +301,10 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     externalIds.current.clear();
     if (newlyDirty.length > 0) {
       trace("dirty", newlyDirty.join(","));
-      editorLinksRef.current?.onNotesEdited?.(newlyDirty);
+      const edited = isPhone
+        ? newlyDirty.filter((id) => wordsChanged(prev[id], noteData[id]))
+        : newlyDirty;
+      if (edited.length > 0) editorLinksRef.current?.onNotesEdited?.(edited);
     }
 
     // A note opened from outside every location leaves state when its file
@@ -836,6 +844,29 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         })
       : () => {};
 
+    // The phone learnt from Dropbox that notes were last edited earlier than
+    // when their files landed. A change of record: nothing is written back. A
+    // note with edits waiting is left alone, as its time is about to be now.
+    const unsubTimes = api.onEditTimes
+      ? api.onEditTimes((times) => {
+          const links = editorLinksRef.current;
+          const pending = (id) =>
+            dirtyNotes.current.has(id) || !!links.unflushedNotes?.current?.has(id);
+          const latest = links.latestNoteDataRef?.current ?? noteDataRef.current;
+          const told = Object.keys(times).filter((id) => latest[id] && !pending(id));
+          if (told.length === 0) return;
+          for (const id of told) externalIds.current.add(id);
+          links.adoptNoteData((prev) => {
+            const next = { ...prev };
+            for (const id of told)
+              if (prev[id]) next[id] = { ...prev[id], lastModified: times[id] };
+            return next;
+          });
+          // Nor the quit/blur net, which every change of record joins.
+          for (const id of told) links.unflushedNotes?.current.delete(id);
+        })
+      : () => {};
+
     // The folder list is re-read whenever the disk may have changed it.
     const syncFoldersFromDisk = async () => {
       try {
@@ -947,6 +978,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     return () => {
       unsubChange();
       unsubMove();
+      unsubTimes();
       unsubDelete();
       unsubFolders();
       unsubOutsideGone();

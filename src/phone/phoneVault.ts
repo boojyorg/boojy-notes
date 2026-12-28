@@ -15,6 +15,7 @@ import {
 import { VAULT_FILES } from "../sync/vaultFiles";
 import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from "../utils/pinned";
 import { genNoteId } from "../utils/storage";
+import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
 
 /**
@@ -113,6 +114,8 @@ export interface PhoneVaultAPI {
   onFolderStylesChanged(cb: Listener<void>): () => void;
   onFileChanged(cb: Listener<PhoneNote>): () => void;
   onFileMoved(cb: Listener<PhoneNote>): () => void;
+  /** Notes found to have been last edited earlier than was thought, by id; their text is as it was. */
+  onEditTimes(cb: Listener<Record<string, number>>): () => void;
   onFileDeleted(cb: Listener<void>): () => void;
   onFoldersChanged(cb: Listener<void>): () => void;
   onAttachmentsChanged(cb: Listener<void>): () => void;
@@ -245,7 +248,7 @@ export function createPhoneVault(
   // apps' too, and `checkOutside` looks for what they changed.
   const stamps = new Map<string, string>();
   const hashes = new Map<string, KeptHash>();
-  /** When the latest walk began: the stamps a hash is taken at are that walk's. */
+  /** When the latest walk began: the stamps a hash or an edit time is checked at are that walk's. */
   let walkedAt = 0;
   /** A note file's stamp when its text was last read and found to be what `seen` holds. */
   const sighted = new Map<string, string>();
@@ -259,6 +262,12 @@ export function createPhoneVault(
     for (const map of [stamps, hashes, sighted])
       for (const key of [...map.keys()]) if (key.startsWith(`${path}/`)) map.delete(key);
   };
+  // When each note was last edited, where its file's modified time can't say
+  // (`editTimes.ts`). Every write the app makes is an edit unless its maker
+  // says otherwise after it; a rename, and the way into and out of the bin,
+  // carries the time along.
+  const times = createEditTimes(disk);
+  const timed = (path: string) => path.startsWith(`${VAULT}/`) || path.startsWith(`${TRASH}/`);
   const files: FileOps = {
     ...disk,
     async write(path, bytes) {
@@ -266,15 +275,26 @@ export function createPhoneVault(
         await disk.write(path, bytes);
       } finally {
         forget(path);
+        if (timed(path)) {
+          await times.load();
+          times.forget(path);
+          times.save();
+        }
       }
       attachmentMoved(null, path);
     },
     async rename(from, to) {
+      const edited = await editedBeforeBin(from, to);
       try {
         await disk.rename(from, to);
       } finally {
         forget(from, true);
         forget(to, true);
+      }
+      if (timed(from)) {
+        times.move(from, to);
+        if (edited) times.keep(to, edited);
+        times.save();
       }
       attachmentMoved(from, to);
     },
@@ -284,8 +304,32 @@ export function createPhoneVault(
       } finally {
         forget(path);
       }
+      if (timed(path)) {
+        await times.load();
+        times.forget(path);
+        times.save();
+      }
       attachmentMoved(path, null);
     },
+  };
+
+  /**
+   * The edit time of a note going into or out of the bin, when only its
+   * modified time holds it: with a picked folder that is a copy between two
+   * stores, stamped afresh. Null when there is nothing to carry; never a
+   * reason for the move to fail.
+   */
+  const editedBeforeBin = async (from: string, to: string) => {
+    if (!timed(from)) return null;
+    await times.load();
+    const crosses = from.startsWith(`${VAULT}/`) !== to.startsWith(`${VAULT}/`);
+    if (!crosses || !isNote(from) || times.has(from)) return null;
+    try {
+      const [at, bytes] = await Promise.all([disk.mtime(from), disk.read(from)]);
+      return at && bytes ? { at, hash: await contentHash(bytes) } : null;
+    } catch {
+      return null;
+    }
   };
 
   /** note id → its file, vault-relative. Kept across launches, so ids are stable. */
@@ -315,6 +359,7 @@ export function createPhoneVault(
   const listeners = {
     changed: new Set<Listener<PhoneNote>>(),
     moved: new Set<Listener<PhoneNote>>(),
+    editTimes: new Set<Listener<Record<string, number>>>(),
     deleted: new Set<Listener<void>>(),
     folders: new Set<Listener<void>>(),
     bin: new Set<Listener<void>>(),
@@ -446,7 +491,16 @@ export function createPhoneVault(
    */
   const parse = async (rel: string, known?: Known): Promise<PhoneNote | null> => {
     const raw = await readText(rel, known);
-    const mtime = async () => (known ? known.mtime : ((await files.mtime(abs(rel))) ?? Date.now()));
+    // When its words were last edited: the file's modified time, unless that is when a copy landed.
+    const lastModified = async (bytes: () => Uint8Array | null | Promise<Uint8Array | null>) => {
+      await times.load();
+      const mtime = known ? known.mtime : ((await files.mtime(abs(rel))) ?? Date.now());
+      const stamp = stamps.get(abs(rel));
+      const trusted = stamp && settled({ stamp, at: walkedAt }) ? stamp : undefined;
+      const at = await times.of(abs(rel), mtime, bytes, trusted);
+      times.save();
+      return at;
+    };
     if (raw === null) return null;
     if (raw === UNREADABLE) {
       const idx = await loadIndex();
@@ -459,7 +513,7 @@ export function createPhoneVault(
         title,
         folder: parentOf(rel),
         content: { title, blocks: [] },
-        lastModified: await mtime(),
+        lastModified: await lastModified(() => known?.bytes ?? files.read(abs(rel))),
         unreadable: "encoding",
       };
     }
@@ -475,7 +529,7 @@ export function createPhoneVault(
       title,
       folder: parentOf(rel),
       content,
-      lastModified: await mtime(),
+      lastModified: await lastModified(() => known?.bytes ?? encoder.encode(raw)),
     };
   };
 
@@ -484,6 +538,7 @@ export function createPhoneVault(
    * entries skipped. Each depth's folders are listed together, a few at a time.
    */
   const walk = async () => {
+    const began = now();
     const found = {
       files: [] as string[],
       folders: [] as string[],
@@ -522,6 +577,8 @@ export function createPhoneVault(
     found.files.sort();
     found.folders.sort();
     keepAttachments(found.files);
+    // Only now: a walk that failed must not make the last one's stamps look older than they are.
+    walkedAt = began;
     return found;
   };
 
@@ -769,7 +826,9 @@ export function createPhoneVault(
         const [kept, { files: paths, folders, mtimes }] = await Promise.all([
           loaded ? new Map<string, KeptText>() : loadTexts(),
           walk(),
+          times.load(),
         ]);
+        times.prune(VAULT, new Set(paths.map(abs)));
         const notePaths = paths.filter(listedNote);
         const keptAt = (rel: string) => {
           const known = kept.get(abs(rel));
@@ -1066,6 +1125,7 @@ export function createPhoneVault(
 
     onFileChanged: subscribe(listeners.changed),
     onFileMoved: subscribe(listeners.moved),
+    onEditTimes: subscribe(listeners.editTimes),
     onFileDeleted: subscribe(listeners.deleted),
     onFoldersChanged: subscribe(listeners.folders),
     onAttachmentsChanged: subscribe(listeners.attachments),
@@ -1254,7 +1314,6 @@ export function createPhoneVault(
     list: () =>
       lock(async () => {
         await loadHashes();
-        walkedAt = now();
         const found = await walk();
         await hashChanged(found.files);
         await saveHashes();
@@ -1281,13 +1340,40 @@ export function createPhoneVault(
         return hash;
       }),
 
-    writeIfUnchanged: (rel, bytes, expected) =>
+    editedAt: (rel, bytes) =>
+      lock(async () => {
+        await times.load();
+        const mtime = await files.mtime(abs(rel));
+        return mtime && times.of(abs(rel), mtime, () => bytes);
+      }),
+
+    adoptTimes: (same) =>
+      lock(async () => {
+        await times.load();
+        const ids = new Map(
+          Object.entries(await loadIndex()).map(([id, rel]) => [rel.toLowerCase(), id]),
+        );
+        const changed: Record<string, number> = {};
+        for (const { path, hash, at } of same) {
+          if (!isNote(path) || !times.adopt(abs(path), hash, at, stamps.get(abs(path)))) continue;
+          const id = ids.get(path.toLowerCase());
+          if (id) changed[id] = at;
+        }
+        times.save();
+        if (Object.keys(changed).length) emit(listeners.editTimes, changed);
+      }),
+
+    writeIfUnchanged: (rel, bytes, expected, editedAt) =>
       lock(async () => {
         await loadIndex();
         if ((await hashAt(rel)) !== expected || saveWaiting(rel)) return false;
         const newFolder = parentOf(rel) && !(await files.exists(abs(parentOf(rel) as string)));
         await files.write(abs(rel), bytes);
         if (isNote(rel)) {
+          if (editedAt) {
+            times.keep(abs(rel), { at: editedAt, hash: await contentHash(bytes) });
+            times.save();
+          }
           const note = await parse(rel);
           await saveIndex();
           if (note) {
@@ -1383,6 +1469,9 @@ export function createPhoneVault(
     hashesUnsaved = true;
     await saveHashes();
     forgetText(rel);
+    // Its modified time is the edit's; an entry may still wear the stamp of the text before.
+    await times.load();
+    times.forget(abs(rel));
     const note = await parse(rel, known);
     if (!note) return;
     changedAt.set(note.id, ++clock);
@@ -1469,6 +1558,7 @@ export function createPhoneVault(
           const from = idx[id];
           left.delete(id);
           idx[id] = rel;
+          times.move(abs(from), abs(rel));
           movedAt.set(id, { at: ++clock, title: baseName(from), folder: parentOf(from) });
           const note = await parse(rel, known);
           sight(rel);
@@ -1516,6 +1606,7 @@ export function createPhoneVault(
   const atRest = <T>(work: () => Promise<T>) =>
     lock(async () => {
       if (waiting.size) throw new Error("A note is still being saved. Try again in a moment.");
+      await times.saved();
       return work();
     });
 
@@ -1524,7 +1615,8 @@ export function createPhoneVault(
     store,
     checkOutside,
     atRest,
-    textsKept: () => textsSaved,
+    /** What is kept between starts (the notes' text, their edit times) is written. */
+    textsKept: () => Promise.all([textsSaved, times.saved()]),
     /** The start's notes came, in part, from kept text: a thorough look is owed. */
     textsBelieved: () => textsBelieved,
   };

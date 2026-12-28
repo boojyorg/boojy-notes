@@ -192,3 +192,28 @@ test("the page's name and Back stay at the top as Settings scrolls", async ({ pa
   await back.click();
   await expect(settings(page)).toHaveCount(0);
 });
+
+test("after a first sync, Home's cards are in the order the notes were edited", async ({
+  page,
+}) => {
+  const at = (path: string, text: string, edited: string) => ({
+    path: `/Personal/${path}`,
+    text,
+    edited,
+  });
+  await fakeDropbox(
+    page,
+    ["Personal"],
+    [
+      at("Apple.md", "a\n", "2026-03-02T09:00:00Z"),
+      at("Bread.md", "b\n", "2026-03-03T09:00:00Z"),
+      at("Cheese.md", "c\n", "2026-03-01T09:00:00Z"),
+      // Already on the phone word for word, its file stamped a minute ago.
+      at("Plan.md", "Plan.\n", "2026-02-01T09:00:00Z"),
+    ],
+  );
+  await openPhone(page, { "Plan.md": "Plan.\n" }, [], CONNECTED);
+  const cards = page.getByTestId("recent-card");
+  await expect(cards).toHaveCount(4);
+  await expect(cards).toContainText(["Bread", "Apple", "Cheese", "Plan"]);
+});

@@ -1,3 +1,5 @@
+import { contentHash } from "../sync/contentHash";
+import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
 import { VAULT_FILES } from "../sync/vaultFiles";
 
@@ -42,8 +44,9 @@ const same = (a: Uint8Array | null, b: Uint8Array) =>
  * (a file already there whole is passed over).
  *
  * Oldest first, one at a time: the folder stamps each file with the moment
- * it lands (Android offers no way to set a modified time there), so the
- * dates are lost but the order "Most recent" sorts by is kept.
+ * it lands (Android offers no way to set a modified time there). When each
+ * note was last edited is kept beside them (`editTimes.ts`); the order is
+ * for the folder's other readers.
  *
  * The folder holds one name per spelling-without-case, the app's storage
  * does not: two files that would land on one name stop the move before
@@ -65,17 +68,25 @@ export async function copyNotes(
   files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : 1));
   const there = new Map((await tree(dst, "")).files.map((f) => [f.path, f.size]));
   for (const dir of dirs) await dst.mkdir(dir);
+  const times = createEditTimes(src);
+  await times.load();
   let done = 0;
   onProgress(done, files.length);
-  for (const { path } of files) {
+  for (const { path, mtime } of files) {
     const bytes = await src.read(join(from, path));
     if (!bytes) throw new Error(`${path} could not be read`);
     if (there.get(path) !== bytes.length || !same(await dst.read(path), bytes)) {
       await dst.write(path, bytes);
       if (!same(await dst.read(path), bytes)) throw new Error(`${path} did not copy whole`);
     }
+    if (path.toLowerCase().endsWith(".md")) {
+      const at = await times.of(join(from, path), mtime, () => bytes);
+      if (at) times.keep(join(from, path), { at, hash: await contentHash(bytes) });
+    }
     onProgress(++done, files.length);
   }
+  times.save();
+  await times.saved();
   // The pinned notes and the folders' icons: the hidden files that are the notes' own.
   for (const rel of VAULT_FILES.keys()) {
     const bytes = await src.read(join(from, rel));

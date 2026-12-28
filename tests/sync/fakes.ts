@@ -109,16 +109,23 @@ export class FakeDropbox implements Remote {
     const path = this.lowerFolders
       ? f.path.slice(0, slash + 1).toLowerCase() + f.path.slice(slash + 1)
       : f.path;
-    return { kind: "file", path, id: f.id, rev: f.rev, hash: f.hash };
+    const modified = f.modified === undefined ? {} : { modified: f.modified };
+    return { kind: "file", path, id: f.id, rev: f.rev, hash: f.hash, ...modified };
   }
 
-  private async put(path: string, bytes: Uint8Array, id?: string): Promise<RemoteFile> {
+  private async put(
+    path: string,
+    bytes: Uint8Array,
+    id?: string,
+    modified?: number,
+  ): Promise<RemoteFile> {
     const file: StoredFile = {
       kind: "file",
       path,
       id: id ?? `id:${this.nextId++}`,
       rev: `rev${this.nextRev++}`,
       hash: await contentHash(bytes),
+      modified,
       bytes,
     };
     this.files.set(keyOf(path), file);
@@ -134,9 +141,10 @@ export class FakeDropbox implements Remote {
 
   // ─── What the Mac (through Dropbox's desktop app) does ───
 
-  async macWrite(path: string, content: string) {
+  /** `modified`: when it was edited there, where a test is about that. */
+  async macWrite(path: string, content: string, modified?: number) {
     const existing = this.files.get(keyOf(path));
-    return this.put(existing?.path ?? path, text(content), existing?.id);
+    return this.put(existing?.path ?? path, text(content), existing?.id, modified);
   }
 
   macDelete(path: string) {
@@ -247,14 +255,14 @@ export class FakeDropbox implements Remote {
     return result;
   }
 
-  async upload(path: string, bytes: Uint8Array, mode: WriteMode) {
+  async upload(path: string, bytes: Uint8Array, mode: WriteMode, modified?: number) {
     await this.enter("upload");
     if (this.refused.has(keyOf(path))) throw new RemoteRefusedError(path);
     if (bytes.length > this.maxUpload) throw new RemoteTooLargeError(path);
     const existing = this.files.get(keyOf(path));
     if (mode.kind === "add" && existing) throw new RemoteConflictError(path);
     if (mode.kind === "update" && existing?.rev !== mode.rev) throw new RemoteConflictError(path);
-    const file = await this.put(existing?.path ?? path, bytes, existing?.id);
+    const file = await this.put(existing?.path ?? path, bytes, existing?.id, modified);
     this.leave("upload");
     return file;
   }

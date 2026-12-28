@@ -14,6 +14,10 @@
 - **⇧-click selects from the open note** — With a note open, ⇧-clicking another in the sidebar sometimes opened that one instead of selecting the notes between. It happened after you clicked in the note, closed a menu or a selection, or moved the mouse a little during a click. The selection now starts from the last row you clicked or, failing that, from the open note.
 - **The menu key acts on the note it is pressed on** — With several notes selected in the sidebar, ⇧F10 (or the Menu key) on a note outside the selection, or on a pinned one, opened the selection's menu, so Move and Delete took the selected notes instead. It now opens that note's own menu and lets the selection go, as a right-click does.
 
+### Android (in testing)
+
+- **Home shows the notes you really edited last** — After a first sync, or whenever notes arrived from Dropbox, the cards on Home and "Most recent" went by when each note reached the phone. They now go by when it was last edited, on whichever device, also after a restart. Moving, renaming or restoring a note no longer brings it to the front, and an edit made offline keeps its own time when it syncs. A phone that already syncs puts its order right at the next sync.
+
 ## v0.26.0 — 2026-12-26
 
 ### Fixes

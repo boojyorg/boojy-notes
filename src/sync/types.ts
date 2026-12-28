@@ -15,6 +15,8 @@ export interface RemoteFile {
   id: string;
   rev: string;
   hash: string;
+  /** When its contents were last edited (ms), as whoever put it there said; absent when not known. */
+  modified?: number;
 }
 
 export interface RemoteFolder {
@@ -48,7 +50,13 @@ export interface Remote {
   /** Throws RemoteNotFoundError, RemoteUnavailableError. */
   download(path: string): Promise<{ file: RemoteFile; bytes: Uint8Array }>;
   /** Throws RemoteConflictError when the mode's condition fails, RemoteTooLargeError. */
-  upload(path: string, bytes: Uint8Array, mode: WriteMode): Promise<RemoteFile>;
+  upload(
+    path: string,
+    bytes: Uint8Array,
+    mode: WriteMode,
+    /** When the contents were edited (ms), for the other devices. */
+    modified?: number,
+  ): Promise<RemoteFile>;
   /**
    * Moves the file whose Dropbox id is `id` (wherever it now is) to `to`: by
    * id, never by its old path, which the Mac may have given to a new file
@@ -113,9 +121,19 @@ export interface LocalStore {
    * Writes `bytes` whole (temporary file, then rename) only if `path` still
    * holds bytes with content hash `expected`, or is absent when `expected` is
    * null. Returns false, writing nothing, when the file changed meanwhile.
-   * Creates missing parent folders.
+   * Creates missing parent folders. `editedAt` is when these bytes were
+   * edited, which is not when they land here.
    */
-  writeIfUnchanged(path: string, bytes: Uint8Array, expected: string | null): Promise<boolean>;
+  writeIfUnchanged(
+    path: string,
+    bytes: Uint8Array,
+    expected: string | null,
+    editedAt?: number,
+  ): Promise<boolean>;
+  /** When the file at `path`, holding `bytes`, was last edited (ms); null when not known. */
+  editedAt?(path: string, bytes: Uint8Array): Promise<number | null>;
+  /** Files Dropbox holds with the same contents (`hash`), and when it says they were edited. */
+  adoptTimes?(same: { path: string; hash: string; at: number }[]): Promise<void>;
   /** Removes `path` only if it still holds bytes with content hash `expected`. */
   removeIfUnchanged(path: string, expected: string): Promise<boolean>;
   /** Fails if `to` exists. */

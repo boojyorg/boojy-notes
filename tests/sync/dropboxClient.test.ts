@@ -187,6 +187,31 @@ describe("createDropboxRemote", () => {
     expect(JSON.parse(sent[0].headers["Dropbox-API-Arg"]).mode).toBe("add");
   });
 
+  it("says when a file was edited: the device's word, never later than its arrival", async () => {
+    const times = async (client_modified?: string, server_modified?: string) => {
+      const meta = fileMeta("/Test/A.md", { client_modified, server_modified });
+      const { remote } = remoteWith(json({ entries: [meta], cursor: "C", has_more: false }));
+      const [file] = (await remote.list()).entries;
+      return "modified" in file ? file.modified : undefined;
+    };
+    const [early, late] = ["2026-12-01T09:00:00Z", "2026-12-05T09:00:00Z"];
+    // Moved since (which only Dropbox's own time notes), then a device whose clock is fast.
+    expect(await times(early, late)).toBe(Date.parse(early));
+    expect(await times(late, early)).toBe(Date.parse(early));
+    // A file with no date of its own.
+    expect(await times("1970-01-01T00:00:00Z", late)).toBe(Date.parse(late));
+    expect(await times()).toBeUndefined();
+  });
+
+  it("sends when a note was edited, in the whole seconds Dropbox takes", async () => {
+    const { remote, sent } = remoteWith(json(fileMeta("/Test/A.md")));
+    const at = Date.UTC(2026, 11, 1, 9, 30, 5, 900);
+    await remote.upload("A.md", new Uint8Array([9]), { kind: "add" }, at);
+    expect(JSON.parse(sent[0].headers["Dropbox-API-Arg"]).client_modified).toBe(
+      "2026-12-01T09:30:05Z",
+    );
+  });
+
   it("refuses a file over the single-upload limit before sending it", async () => {
     const { remote, sent } = remoteWith();
     const big = { length: MAX_SINGLE_UPLOAD + 1 } as Uint8Array;

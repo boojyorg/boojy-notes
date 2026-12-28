@@ -226,6 +226,7 @@ class Pass {
       ...Object.keys(this.record.synced),
     ]);
     const waiting = await this.heldForAnswer(keys);
+    await this.adoptTimes();
     const order = [...keys]
       .filter(
         (key) =>
@@ -488,6 +489,25 @@ class Pass {
     return folder;
   }
 
+  /**
+   * The files both sides hold alike take Dropbox's word on when they were
+   * edited: a phone that already had the notes, or died before keeping a
+   * download's time, has only the moment each landed.
+   */
+  private async adoptTimes() {
+    if (!this.local.adoptTimes) return;
+    const same = [...this.files].flatMap(([key, { path, hash }]) => {
+      const there = this.record.remote[key];
+      return there?.modified && there.hash === hash ? [{ path, hash, at: there.modified }] : [];
+    });
+    if (same.length) await this.local.adoptTimes(same);
+  }
+
+  /** When the phone's file was edited, to go up with it; an upload never waits on not knowing. */
+  private async editedAt(path: string, bytes: Uint8Array) {
+    return (await this.local.editedAt?.(path, bytes).catch(() => null)) ?? undefined;
+  }
+
   private note(line: string) {
     this.result.log.push(line);
   }
@@ -746,6 +766,7 @@ class Pass {
         there?.path ?? here.path,
         bytes,
         there ? { kind: "update", rev: there.rev } : { kind: "add" },
+        await this.editedAt(here.path, bytes),
       );
     } catch (error) {
       if (error instanceof RemoteTooLargeError) {
@@ -780,6 +801,7 @@ class Pass {
         here?.path ?? this.localPath(got.file.path),
         got.bytes,
         here?.hash ?? null,
+        got.file.modified,
       ))
     ) {
       this.result.again = true;
@@ -956,7 +978,7 @@ class Pass {
         const got = await this.remote.download(plan.path);
         const hash = await contentHash(got.bytes);
         const placed =
-          (await this.local.writeIfUnchanged(plan.path, got.bytes, null)) ||
+          (await this.local.writeIfUnchanged(plan.path, got.bytes, null, got.file.modified)) ||
           (await this.hashOf(plan.path)) === hash;
         if (placed) {
           this.record.remote[key] = got.file;
@@ -982,7 +1004,12 @@ class Pass {
     if (bytes) {
       const hash = await contentHash(bytes);
       try {
-        const file = await this.remote.upload(plan.copyPath, bytes, { kind: "add" });
+        const file = await this.remote.upload(
+          plan.copyPath,
+          bytes,
+          { kind: "add" },
+          await this.editedAt(plan.copyPath, bytes),
+        );
         this.record.remote[keyOf(file.path)] = file;
         this.record.synced[keyOf(file.path)] = syncedFrom(file, hash);
       } catch (error) {

@@ -4,11 +4,13 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/utils/platform", () => ({
+const platform = vi.hoisted(() => ({
   isElectron: true,
   isWeb: false,
   isNative: true,
+  isPhone: false,
 }));
+vi.mock("../../src/utils/platform", () => platform);
 
 const readAllNotes = vi.fn();
 const trashNote = vi.fn();
@@ -1377,5 +1379,83 @@ describe("useFileSystem — a written version is accounted for", () => {
     await act(async () => vi.advanceTimersByTimeAsync(600));
     expect(writeNote).toHaveBeenCalledTimes(2);
     expect(writeNote).toHaveBeenLastCalledWith(more);
+  });
+});
+
+describe("useFileSystem — recent notes on the phone", () => {
+  const block = [{ id: "b", type: "p", text: "words" }];
+  const note = (id, over = {}) => ({
+    id,
+    title: id,
+    folder: null,
+    lastModified: 500,
+    content: { title: id, blocks: block },
+    ...over,
+  });
+
+  async function phone(noteData) {
+    platform.isPhone = true;
+    let told;
+    window.electronAPI = {
+      onFileChanged: vi.fn(() => () => {}),
+      onFileDeleted: vi.fn(() => () => {}),
+      onEditTimes: vi.fn((handler) => {
+        told = handler;
+        return () => {};
+      }),
+    };
+    readAllNotes.mockResolvedValue(noteData);
+    const links = makeLinks(vi.fn(), {
+      onNotesEdited: vi.fn(),
+      latestNoteDataRef: { current: noteData },
+    });
+    const hook = renderHook(
+      ({ data }) => useFileSystem(data, vi.fn(), { current: 0 }, vi.fn(), links),
+      { initialProps: { data: noteData } },
+    );
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    // The load's own render, as the disk's data reaching state would be.
+    hook.rerender({ data: { ...noteData } });
+    return { ...hook, links, told: (times) => act(() => told(times)) };
+  }
+  afterEach(() => {
+    platform.isPhone = false;
+  });
+
+  it("a move or a new name alone is no edit; new words and a new note are", async () => {
+    const start = { n1: note("n1"), n2: note("n2") };
+    const { rerender, links } = await phone(start);
+    const moved = { ...start, n1: note("n1", { folder: "Work" }) };
+    rerender({ data: moved });
+    const renamed = {
+      ...moved,
+      n2: { ...note("n2"), title: "New", content: { title: "New", blocks: block } },
+    };
+    rerender({ data: renamed });
+    expect(links.onNotesEdited).not.toHaveBeenCalled();
+    const edited = {
+      ...renamed,
+      n1: note("n1", { content: { title: "n1", blocks: [{ ...block[0], text: "new" }] } }),
+      n3: note("n3"),
+    };
+    rerender({ data: edited });
+    expect(links.onNotesEdited).toHaveBeenCalledExactlyOnceWith(["n1", "n3"]);
+  });
+
+  it("takes an earlier edit time as a change of record, and writes nothing for it", async () => {
+    const start = { n1: note("n1"), n2: note("n2") };
+    const { rerender, links, told, result } = await phone(start);
+    // Typing not yet in state: its time is about to be now.
+    links.unflushedNotes.current.add("n2");
+    told({ n1: 100, n2: 100, gone: 100 });
+    const next = links.adoptNoteData.mock.calls[0][0](start);
+    expect(next.n1.lastModified).toBe(100);
+    expect(next.n2).toBe(start.n2);
+    expect(Object.keys(next)).toEqual(["n1", "n2"]);
+    writeNote.mockClear();
+    rerender({ data: next });
+    await act(() => result.current.flushToDisk());
+    expect(links.onNotesEdited).not.toHaveBeenCalled();
+    expect(writeNote).not.toHaveBeenCalled();
   });
 });
