@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useExitGhost } from "../hooks/useExitGhost";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { TOUCH } from "../constants/layout";
 import { Z } from "../constants/zIndex";
+import { isPhone } from "../utils/platform";
 
 /**
  * Themed confirmation dialog for destructive/irreversible actions.
@@ -77,6 +79,8 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
     fontWeight: 500,
     fontFamily: "inherit",
     cursor: "pointer",
+    // A finger's size, and it grows with its words on a narrow or enlarged screen.
+    ...(isPhone && { height: "auto", minHeight: TOUCH, padding: "6px 16px" }),
   };
 
   return (
@@ -166,7 +170,14 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
             }}
           />
         )}
-        <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: isPhone ? "wrap" : undefined,
+            gap: 10,
+            justifyContent: "center",
+          }}
+        >
           <button ref={cancelRef} onClick={onCancel} className="settings-button" style={button}>
             {confirm.cancelLabel || "Cancel"}
           </button>

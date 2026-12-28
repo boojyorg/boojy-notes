@@ -6,6 +6,10 @@ import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 /** What the phone's own pages (Settings, a new location) are made of. */
 const BACK = 44;
 const PAGE_SIDE = 20;
+const HEAD_TOP = 4;
+const HEAD_GAP = 20;
+/** What `PageHead` takes below the status bar, the room under it included. */
+export const PAGE_HEAD_H = HEAD_TOP + BACK + HEAD_GAP;
 /** A page's padding. None at the top: `PageHead` clears the status bar, so nothing shows above it. */
 export const PAGE_PADDING = `0 ${PAGE_SIDE}px calc(${NAV_BAR_H} + 16px)`;
 
@@ -29,10 +33,10 @@ export const rowStyle = ({ TEXT, BG }: Theme) =>
     textAlign: "left",
   }) as const;
 
-/** Back, and the page's name centred on its line, as the note's header has it.
+/** Back, and the page's name (if it is not the page's own to say) centred on its line, as the note's header has it.
  *  It stays at the top while the page scrolls beneath it, with a line under it
  *  once it does. A direct child of the page, whose scrolling it reads. */
-export function PageHead({ title, onBack }: { title: string; onBack: () => void }) {
+export function PageHead({ title, onBack }: { title?: string; onBack: () => void }) {
   const { theme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -54,8 +58,8 @@ export function PageHead({ title, onBack }: { title: string; onBack: () => void 
         display: "grid",
         gridTemplateColumns: `${BACK}px 1fr ${BACK}px`,
         alignItems: "center",
-        margin: `0 -${PAGE_SIDE}px 20px`,
-        padding: `calc(${STATUS_BAR_H} + 4px) 8px 0`,
+        margin: `0 -${PAGE_SIDE}px ${HEAD_GAP}px`,
+        padding: `calc(${STATUS_BAR_H} + ${HEAD_TOP}px) 8px 0`,
         background: theme.BG.standard,
         boxShadow: scrolled ? `0 1px ${theme.BG.divider}` : "none",
         flexShrink: 0,
@@ -78,7 +82,9 @@ export function PageHead({ title, onBack }: { title: string; onBack: () => void 
       >
         <BackIcon />
       </button>
-      <h1 style={{ margin: 0, fontSize: 17, fontWeight: 600, textAlign: "center" }}>{title}</h1>
+      {title && (
+        <h1 style={{ margin: 0, fontSize: 17, fontWeight: 600, textAlign: "center" }}>{title}</h1>
+      )}
     </div>
   );
 }

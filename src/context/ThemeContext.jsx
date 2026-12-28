@@ -47,14 +47,18 @@ function systemPrefersDark() {
   );
 }
 
-export function ThemeProvider({ children }) {
+/**
+ * `startMode` stands in for the saved mode from the first frame: the phone's first run, on System.
+ * @param {{ children: React.ReactNode, startMode?: "day" | "night" | "auto" }} props
+ */
+export function ThemeProvider({ children, startMode }) {
   const saved = useMemo(loadThemeSettings, []);
 
   // Stored keys stay "day" / "night" / "auto" so every saved preference keeps
   // working; the product words are Light / Dark / System. "auto" follows the OS
   // appearance and nothing else (the time-of-day schedule was removed 2026-09;
   // a saved `autoMethod` is simply ignored).
-  const [themeMode, setThemeMode] = useState(saved.themeMode || "day");
+  const [themeMode, setThemeMode] = useState(startMode || saved.themeMode || "day");
   const [resolvedMode, setResolvedMode] = useState(() =>
     themeMode !== "auto" ? themeMode : systemPrefersDark() ? "night" : "day",
   );

@@ -1,14 +1,29 @@
+import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
+import GlobalStyles from "../components/GlobalStyles";
 import { ThemeProvider } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 import type { PickedFolder } from "./folderFiles";
 import { FolderLost, MovingNotes, NotMoved, PhoneSetup, type SetupAnswer } from "./PhoneSetup";
 import { StartShown } from "./startShown";
 
+/** Lays the theme's ground under the page, so the moment between a screen here and the app is no white flash. */
+function Ground() {
+  const { theme } = useTheme();
+  useLayoutEffect(() => {
+    document.documentElement.style.background = theme.BG.standard;
+  }, [theme]);
+  return null;
+}
+
 /**
  * A screen in the app's place before the app exists (the vault is built on
- * its answer): its own small tree with the theme alone, gone once answered.
+ * its answer): its own small tree with the theme and the app's styles, gone once answered.
  */
-function ask<T>(screen: (done: (answer: T) => void) => React.ReactNode): Promise<T> {
+function ask<T>(
+  screen: (done: (answer: T) => void) => React.ReactNode,
+  startMode?: "auto",
+): Promise<T> {
   return new Promise((resolve) => {
     const root = createRoot(document.getElementById("root") as HTMLElement);
     const done = (answer: T) => {
@@ -16,7 +31,9 @@ function ask<T>(screen: (done: (answer: T) => void) => React.ReactNode): Promise
       resolve(answer);
     };
     root.render(
-      <ThemeProvider>
+      <ThemeProvider startMode={startMode}>
+        <GlobalStyles />
+        <Ground />
         <StartShown />
         {screen(done)}
       </ThemeProvider>,
@@ -33,9 +50,11 @@ export const askStorage = (
   granted: PickedFolder | null,
   taken: string[] = [],
 ) =>
-  ask<SetupAnswer>((done) => (
-    <PhoneSetup folderName={folderName} granted={granted} taken={taken} onDone={done} />
-  ));
+  ask<SetupAnswer>(
+    (done) => <PhoneSetup folderName={folderName} granted={granted} taken={taken} onDone={done} />,
+    // A fresh install starts on System, as the desktop's does, from its first frame.
+    "auto",
+  );
 
 /** The chosen folder is out of reach: the folder chosen again, never another location's. */
 export const askFolderAgain = (taken: string[] = []) =>
@@ -47,6 +66,8 @@ export function showMoving() {
   const progress = (done: number, total: number) =>
     root.render(
       <ThemeProvider>
+        <GlobalStyles />
+        <Ground />
         <StartShown />
         <MovingNotes done={done} total={total} />
       </ThemeProvider>,

@@ -10,21 +10,19 @@
   text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
-- **Phone notes in a picked folder**: saves journalled, newest per path; a taken name
-  fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
-  (`forgetSync`). **Kept hashes and text hold only at a
-  stamp older than its listing** (`settled`).
-  `phoneVaultFolder.test.ts`. **App storage moves to an empty one**. `moveToFolder.test.ts`.
-- Phone Recents uses synced edit times by content hash, not arrival. `editTimes.test.ts`.
-- **Phone storage locations**: the first in place, others in `locations/`, opened by
-  restart; no shared folder. `locations.test.ts`.
-- **Optional phone sync** requires a confirmed binding (`ConfirmConnect`) and matching
-  account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
-  (`heldForAnswer`). Skip only known refusals (`heldBack`). Report only proven
-  progress. `engine.test.ts`.
-- Undo Move to new note trashes only the unchanged file once the source holds the
-  text (`trashUntouchedNote`).
-- Desktop confirms several, folders' notes counted; one, Undo.
+- **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
+  fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges;
+  outside changes found. **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
+  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
+  first. `moveToFolder.test.ts`.
+- Phone Recents uses synced edit times by content hash. `editTimes.test.ts`.
+- Phone locations open by restart, never share folders. `locations.test.ts`.
+- **Optional phone sync** requires a confirmed binding (`ConfirmConnect`, worded by a
+  listing alone) and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
+  (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
+  progress: connected is not synced. `engine.test.ts`, `syncStatus.test.ts`.
+- Undo Move to new note trashes only the unchanged file once the source holds the text (`trashUntouchedNote`).
+- Desktop confirms several, folders' notes counted; one has Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
@@ -121,5 +119,5 @@ never the host**. `attachment-names.spec.ts`.
 - **What makes one**: a session's end, the text before a first edit, a large
   delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
 - **Save points stay; Autosaves over a month thin to a day's last.**
-- A restore keeps the text first (`Before restore`), one commit ⌘Z undoes. `version-history.spec.ts`.
+- A restore keeps the text first, one commit ⌘Z undoes. `version-history.spec.ts`.
 - **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.

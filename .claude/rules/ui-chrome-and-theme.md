@@ -43,7 +43,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
 ## Icons: Lucide only
 
 `Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
-(but `FindBar`, the task tick). Two sizes (list, navigation) and two
+(but `FindBar`, the tick; Dropbox's glyph is an image). Two sizes (list, navigation) and two
 strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
 
@@ -52,7 +52,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - The window is shown on `ready-to-show` (else an empty canvas). `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
-  undocumented AppKit: check after each macOS update).
+  undocumented AppKit: check after updates).
 - **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
@@ -82,9 +82,9 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
   resets Chromium's on `dom-ready`.
-- **First-run setup** (`SetupDialog`, `PhoneSetup`): this device or
-  Dropbox. Every way out saves the folder; nothing is written until a keystroke. The desktop shows Dropbox folders found (`DropboxFolders`, Settings' too), the picker always there. The phone's folder first, then one connect
-  (`takeConnect`). `first-run.spec.ts`, `phone-dropbox.spec.ts`.
+- **First-run setup** (`SetupDialog`, `PhoneSetup`): this device or Dropbox; nothing written
+  until a keystroke. The desktop lists Dropbox folders (`DropboxFolders`). The phone: folder,
+  then one connect (`takeConnect`) over Home (`FirstConnect`), never by Settings; app storage only after a refusal. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
 
 ## Motion is two clocks
 
@@ -120,7 +120,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   (`crumbScope`); `…` shows the root. A root note's path has a folder glyph to click.
 - **A press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
-  folder ticked. Row body chooses, chevron expands. Moved folders are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
+  folder ticked. Row chooses, chevron expands. Moved folders are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
 - **Every move ends in `moveItems`, notes before folders** (a folder's rename flushes them;
   after it, they are taken as the disk's). **Shown, never announced**: revealed and marked, no
   toast; a sidebar drag skips the reveal.

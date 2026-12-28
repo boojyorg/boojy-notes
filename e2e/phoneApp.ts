@@ -169,9 +169,10 @@ export async function openPhone(
     });
   }, seed);
   await page.goto("/");
-  if (firstRun) return void (await page.getByRole("heading", { name: /^Welcome/ }).waitFor());
+  if (firstRun) return void (await page.getByRole("heading", { name: "Boojy Notes" }).waitFor());
   // Home may draw before its notes are read.
-  await page.locator(".sidebar-scroll [role='tree']").waitFor();
+  const read = page.locator(".sidebar-scroll [role='tree']").or(page.getByText("No notes yet"));
+  await read.first().waitFor();
 }
 
 /** The vault's notes on the stand-in disk, sorted. */
@@ -214,17 +215,20 @@ export interface FakeAccount {
 }
 
 /**
- * Dropbox, made up: an app folder holding `folders` and `notes` (none unless
- * given; a sync finds them in whichever folder it is connected to), for
- * whichever of `accounts` signed in last. `calls` is every request the app
+ * Dropbox, made up: an app folder holding `folders` and `files` (path → text),
+ * for whichever of `accounts` signed in last. `calls` is every request the app
  * made, so a test can say nothing was synced. Nothing leaves the machine.
  */
 export async function fakeDropbox(
   page: Page,
   folders: string[] = [],
-  notes: { path: string; text: string; edited: string }[] = [],
+  files: Record<string, string> = {},
+  edited: Record<string, string> = {},
 ) {
   const calls: string[] = [];
+  /** Where a recursive listing looked, each time. */
+  const listed: string[] = [];
+  const held = new Map<string, Promise<void>>();
   let account: FakeAccount = { id: "dbid:alex", email: "alex@example.com" };
   let reachable = true;
   const entry = (tag: string, path: string) => ({
@@ -233,24 +237,42 @@ export async function fakeDropbox(
     path_display: path,
     path_lower: path.toLowerCase(),
   });
-  const files = await Promise.all(
-    notes.map(async ({ path, text, edited }, i) => ({
-      ...entry("file", path),
-      id: `id:note${i}`,
-      rev: "1",
-      content_hash: await contentHash(new TextEncoder().encode(text)),
-      client_modified: edited,
-      server_modified: new Date().toISOString(),
-    })),
-  );
+  const file = async (path: string, text: string) => ({
+    ...entry("file", path),
+    id: `id:${path}`,
+    client_modified: edited[path.slice(1)],
+    rev: "1",
+    content_hash: await contentHash(new TextEncoder().encode(text)),
+  });
+  const under = async (root: string) => {
+    listed.push(root);
+    return Promise.all(
+      Object.entries(files)
+        .filter(([path]) => `/${path}`.startsWith(`${root}/`))
+        .map(([path, text]) => file(`/${path}`, text)),
+    );
+  };
   await page.route(/dropbox(api)?\.com/, async (route) => {
     const url = new URL(route.request().url());
     const call = url.pathname.replace("/2/", "");
     calls.push(call);
+    await held.get(call);
     if (!reachable) return route.abort("internetdisconnected");
     if (call === "files/list_folder/longpoll") return; // never answers: nothing changes
     const body = route.request().postData() ?? "";
     const arg = route.request().headers()["dropbox-api-arg"];
+    if (call === "files/download") {
+      const { path } = JSON.parse(arg);
+      const text = files[path.slice(1)];
+      return route.fulfill({
+        body: text,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-expose-headers": "Dropbox-API-Result",
+          "Dropbox-API-Result": JSON.stringify(await file(path, text)),
+        },
+      });
+    }
     const answers: Record<string, () => unknown> = {
       "/oauth2/token": () => ({
         access_token: "made-up",
@@ -263,8 +285,10 @@ export async function fakeDropbox(
         email: account.email,
         email_verified: true,
       }),
-      "files/list_folder": () => ({
-        entries: JSON.parse(body).recursive ? files : folders.map((f) => entry("folder", `/${f}`)),
+      "files/list_folder": async () => ({
+        entries: JSON.parse(body).recursive
+          ? await under(JSON.parse(body).path)
+          : folders.map((f) => entry("folder", `/${f}`)),
         cursor: "made-up",
         has_more: false,
       }),
@@ -277,25 +301,24 @@ export async function fakeDropbox(
         content_hash: "made-up",
       }),
     };
-    if (call === "files/download") {
-      const at = notes.findIndex((n) => n.path === JSON.parse(arg).path);
-      return route.fulfill({
-        body: notes[at].text,
-        headers: {
-          "access-control-allow-origin": "*",
-          "access-control-expose-headers": "Dropbox-API-Result",
-          "Dropbox-API-Result": JSON.stringify(files[at]),
-        },
-      });
-    }
     if (!answers[call]) return route.fulfill({ status: 400, json: { error_summary: call } });
     return route.fulfill({
-      json: answers[call](),
+      json: await answers[call](),
       headers: { "access-control-allow-origin": "*" },
     });
   });
   return {
     calls,
+    listed,
+    /** Leaves every `call` unanswered until the function it gives is called. */
+    hold: (call: string) => {
+      let release = () => {};
+      held.set(call, new Promise((resolve) => (release = resolve)));
+      return () => {
+        held.delete(call);
+        release();
+      };
+    },
     reach: (can: boolean) => {
       reachable = can;
     },

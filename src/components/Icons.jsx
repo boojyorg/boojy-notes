@@ -150,6 +150,7 @@ import {
   Palette as LuPalette,
   Plane as LuPlane,
   ShoppingCart as LuShoppingCart,
+  Smartphone as LuSmartphone,
   Star as LuStar,
   Utensils as LuUtensils,
   Wallet as LuWallet,
@@ -382,6 +383,9 @@ export const FolderOpenIcon = contentIcon(LuFolderOpen);
 export const CloseIcon = navIcon(LuX, ICON_CONTROL);
 /** The × beside a property's list item or tag: drawn, so it centres on the line as a glyph can't. */
 export const RemoveItemIcon = navIcon(LuX, 13);
+/** The phone itself, and a warning beside a choice: large on setup's pages, so the content stroke. */
+export const PhoneIcon = contentIcon(LuSmartphone);
+export const WarningIcon = contentIcon(LuTriangleAlert);
 export const SettingsIcon = navIcon(LuSettings);
 
 // ── Standalone controls (ICON_CONTROL) ────────────────────────────────────

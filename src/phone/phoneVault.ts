@@ -1,5 +1,4 @@
 import { contentHash } from "../sync/contentHash";
-import type { LocalStore } from "../sync/types";
 import type { Note, NoteData } from "../types/notes";
 import { attachmentRef, pickAttachment } from "../utils/attachmentPath";
 import { applyEol, blocksToMarkdown, detectEol, markdownToBlocks } from "../utils/markdown";
@@ -17,6 +16,7 @@ import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from 
 import { genNoteId } from "../utils/storage";
 import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
+import type { PhoneSyncStore } from "./phoneSync";
 
 /**
  * The phone's vault: ordinary `.md` files in the app's private storage,
@@ -1310,7 +1310,7 @@ export function createPhoneVault(
     saveTexts();
   };
 
-  const store: LocalStore & { forgetSync(): Promise<void> } = {
+  const store: PhoneSyncStore = {
     list: () =>
       lock(async () => {
         await loadHashes();
@@ -1450,6 +1450,8 @@ export function createPhoneVault(
     saveRecord: (text) => files.write(join(STATE, "sync-record.json"), encoder.encode(text)),
 
     forgetSync: () => lock(() => forgetSync(files)),
+
+    holdsFiles: () => lock(async () => (await walk()).files.length > 0),
   };
 
   // ─── What other apps change (a picked folder) ───

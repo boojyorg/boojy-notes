@@ -14,12 +14,20 @@ export const APP_FOLDER = "Boojy Notes";
  */
 export type ChooseFolder = (folders: string[]) => Promise<string | null>;
 
+/** Whether each side holds any files, in folders too; null where that couldn't be found out. */
+export interface FolderContents {
+  phone: boolean | null;
+  dropbox: boolean | null;
+}
+
 /** What a connect is about to do, for the person to check before it does. */
 export interface ConnectPlan {
   /** The email of the account signed in; null when Dropbox has none it has verified. */
   account: string | null;
   /** The Dropbox folder, "" for the app folder itself. */
   folder: string;
+  /** Looked up while the question is on show; never rejects. */
+  contents: Promise<FolderContents>;
 }
 
 /** Go on, sign in again with another account, or connect nothing. */

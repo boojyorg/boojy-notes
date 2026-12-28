@@ -359,19 +359,21 @@ describe("where a start keeps the notes", () => {
     ]);
   });
 
-  it("opens on Settings to connect Dropbox when that was chosen, with the storage kept first", async () => {
+  it("starts with a connect, not on Settings, when that was chosen, with the storage kept first", async () => {
     fresh();
     screens.askStorage.mockResolvedValueOnce({ folder: null, dropbox: true });
     await startOf(true);
     expect(disk.written).toContainEqual(["state/storage.json", '{"kind":"app"}']);
-    const { settingsPageToOpen, takeConnect } = await import("../../src/phone/reopenSettings");
-    expect(settingsPageToOpen()).not.toBeNull();
+    const { firstConnectPage, takeConnect } = await import("../../src/phone/startConnect");
+    const { settingsPageToOpen } = await import("../../src/phone/reopenSettings");
+    expect(firstConnectPage()).not.toBeNull();
+    expect(settingsPageToOpen()).toBeNull();
     expect(takeConnect()).toBe(true);
     // The next start is an ordinary one, whatever became of the sign-in.
     Object.assign(disk, { choice: "app" });
     await startOf(true);
-    const next = await import("../../src/phone/reopenSettings");
-    expect(next.settingsPageToOpen()).toBeNull();
+    const next = await import("../../src/phone/startConnect");
+    expect(next.firstConnectPage()).toBeNull();
     expect(next.takeConnect()).toBe(false);
   });
 

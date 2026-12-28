@@ -27,6 +27,8 @@ const remotes: { root: string; token: () => Promise<string> }[] = [];
 /** The folders in Apps/Boojy Notes, as Dropbox lists them. */
 let appFolders: string[] = [];
 let dropboxReachable = true;
+/** Whether a folder in Dropbox holds files, asked by its root. */
+let inDropbox: (root: string) => Promise<boolean> = async () => false;
 /** The email account A gives; null while Dropbox hasn't verified it. */
 let alexEmail: string | null = "alex@example.com";
 /** Dropbox's long-poll; by default it never answers. */
@@ -48,6 +50,7 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
       // Account A's files are found only by A's sign-ins.
       holdsAnyOf: async () => (await opts.token()) !== "access-for-theirs",
       folders: async () => appFolders,
+      holdsFiles: () => inDropbox(opts.root),
     };
   },
   refreshingToken:
@@ -94,6 +97,7 @@ import { FAILING_AFTER } from "../../src/sync/syncStatus";
 import {
   createPhoneSync,
   forgetLastSynced,
+  LOOK_MS,
   readBinding,
   readConnection,
   readSecrets,
@@ -145,6 +149,9 @@ const BINDING = "state/binding.json";
 const ABOUT = "state/dropbox-about.json";
 const BOUND_TO_A = { folder: "Personal", accountId: "dbid:A" };
 
+/** Whether the phone holds files. */
+let onPhone: () => Promise<boolean> = async () => false;
+
 /** The vault's store, as far as sync uses it: the record, kept in the phone's files. */
 const storeOn = (files: ReturnType<typeof memoryFiles>) =>
   ({
@@ -155,6 +162,7 @@ const storeOn = (files: ReturnType<typeof memoryFiles>) =>
     forgetSync: async () => {
       if (await files.exists(RECORD)) await files.remove(RECORD);
     },
+    holdsFiles: () => onPhone(),
   }) as never;
 
 /** What the phone holds: each left out when null; a string is written as it is (damaged). */
@@ -206,6 +214,8 @@ beforeEach(() => {
   remotes.length = 0;
   appFolders = [];
   dropboxReachable = true;
+  inDropbox = async () => false;
+  onPhone = async () => false;
   alexEmail = "alex@example.com";
   longpoll = hang;
   tokensUsed.length = 0;
@@ -630,6 +640,25 @@ describe("connecting", () => {
     return { files, sync, attempt };
   }
 
+  it("left from the app while it waits, cancels at once, keeps nothing and hears no late answer", async () => {
+    const files = memoryFiles();
+    const sync = createPhoneSync(files, storeOn(files));
+    await sync.start();
+    const confirm = vi.fn(async () => "connect" as const);
+    const leave = new AbortController();
+    const attempt = sync.connect({ folder: async () => "", confirm }, leave.signal);
+    const failed = expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listeners.get("appUrlOpen")?.size).toBe(1);
+    leave.abort();
+    await failed;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listeners.get("appUrlOpen")?.size ?? 0).toBe(0);
+    expect(await files.read("state/sign-in.json")).toBeNull();
+    expect(await readBinding(files)).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   // Someone new has nothing to choose between: their notes are the app folder itself.
   it("binds the app folder itself, asking nothing, while Dropbox holds no folder there", async () => {
     const choose = vi.fn(async () => "Never");
@@ -747,7 +776,9 @@ describe("connecting", () => {
       let answer = (_: "connect") => {};
       const confirm = vi.fn((_: ConnectPlan) => new Promise<"connect">((done) => (answer = done)));
       const { sync, attempt } = await connect(files, undefined, undefined, [], confirm);
-      expect(confirm.mock.calls).toEqual([[{ account: "alex@example.com", folder: "" }]]);
+      expect(confirm.mock.calls).toEqual([
+        [{ account: "alex@example.com", folder: "", contents: expect.any(Promise) }],
+      ]);
       // Waiting, however long: nothing kept, forgotten or synced, and no change goes up.
       sync.localChanged();
       fire("appStateChange", { isActive: true });
@@ -760,6 +791,49 @@ describe("connecting", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(passes).toHaveBeenCalledOnce();
       expect(sync.status.status()).toMatchObject({ state: "synced", account: "alex@example.com" });
+    });
+
+    describe("with what the two folders hold", () => {
+      const planned = async () => {
+        appFolders = ["Personal", "Work"];
+        let plan: ConnectPlan | undefined;
+        const files = memoryFiles();
+        const { attempt } = await connect(files, undefined, undefined, [], async (given) => {
+          plan = given;
+          await given.contents;
+          return null;
+        });
+        return { plan: plan as ConnectPlan, files, attempt };
+      };
+
+      it("looks in the folder chosen, keeping nothing", async () => {
+        const asked: string[] = [];
+        inDropbox = async (root) => {
+          asked.push(root);
+          return true;
+        };
+        const { plan, files, attempt } = await planned();
+        await expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
+        expect(await plan.contents).toEqual({ phone: false, dropbox: true });
+        expect(asked).toEqual(["/Personal"]);
+        expect(await kept(files)).toEqual([null, null, null, null]);
+      });
+
+      it("knows nothing of a side that fails, which stops no connect", async () => {
+        onPhone = async () => true;
+        inDropbox = async () => {
+          throw new TypeError("Failed to fetch");
+        };
+        const { plan } = await planned();
+        expect(await plan.contents).toEqual({ phone: true, dropbox: null });
+      });
+
+      it("gives up on a side that never answers", async () => {
+        inDropbox = () => new Promise(() => {});
+        const { plan } = await planned();
+        await vi.advanceTimersByTimeAsync(LOOK_MS);
+        expect(await plan.contents).toEqual({ phone: false, dropbox: null });
+      });
     });
 
     it("names the folder chosen, as Dropbox spells it", async () => {

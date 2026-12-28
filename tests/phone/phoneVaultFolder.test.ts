@@ -53,6 +53,17 @@ describe("the vault in a picked folder", () => {
     expect(await pass()).toEqual(["readMany 1"]);
   });
 
+  it("tells whether it holds any file by one listing, reading and keeping nothing", async () => {
+    const { files, fake, vault } = open();
+    fake.outside.put(".boojy/pinned.json", bytes("{}"));
+    expect(await vault.store.holdsFiles()).toBe(false);
+    fake.outside.put("a/b/Note.md", bytes("text"));
+    fake.calls.length = 0;
+    expect(await vault.store.holdsFiles()).toBe(true);
+    expect(fake.calls).toEqual(["walk"]);
+    expect(await files.list("state")).toEqual([]);
+  });
+
   // A start that read the whole vault before its first pass could bring a
   // note down: seconds, growing with every note and picture.
   describe("the hashes kept between starts", () => {
