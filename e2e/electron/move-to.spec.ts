@@ -94,6 +94,7 @@ test("Move to… from a note's menu: the picker ticks where it is, Right expands
       "Copy",
       "Duplicate",
       "Move to…",
+      "Select",
       "Delete",
     ]);
     await menuItem(h.page, "Move to…").click();
@@ -202,11 +203,11 @@ test("a bulk selection spanning two folders ticks nothing; the move takes every 
     await noteRow(h.page, "Timetable").click({ modifiers: [MOD] });
     await noteRow(h.page, "Timetable").click({ button: "right" });
     await expect(menu(h.page).getByRole("menuitem")).toHaveText([
-      "Pin",
-      "Move to…",
+      "Pin 2 notes",
+      "Move 2 notes to…",
       "Delete 2 notes",
     ]);
-    await menuItem(h.page, "Move to…").click();
+    await menuItem(h.page, "Move 2 notes to…").click();
     await expect(picker(h.page)).toHaveAttribute("aria-label", "Move 2 notes to");
     expect(await picker(h.page).locator("[aria-current]").count()).toBe(0);
     expect(await pickerRows(h.page)).toEqual(["▾ Notes", "Personal", "▸ University"]);
@@ -234,6 +235,7 @@ test("a folder's Move to… disables the folder and everything inside it, and mo
       "Icon and colour",
       "Duplicate folder",
       "Move to…",
+      "Select notes",
       "Delete folder",
     ]);
     await menuItem(h.page, "Move to…").click();

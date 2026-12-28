@@ -100,6 +100,7 @@ test("a folder row's New note makes the note inside that folder and opens the fo
       "Icon and colour",
       "Duplicate folder",
       "Move to…",
+      "Select notes",
       "Delete folder",
     ]);
     await h.page.keyboard.press("Escape");

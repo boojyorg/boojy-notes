@@ -327,6 +327,8 @@ export const TrashIcon = navIcon(LuTrash);
 export const RestoreIcon = navIcon(LuRotateCcw);
 /** Version History: the ··· item, the list's header and the past-version pill. */
 export const HistoryIcon = navIcon(LuHistory);
+/** Select, in a note's and a folder's menu. */
+export const SelectIcon = navIcon(LuListChecks);
 export const PencilIcon = navIcon(LuPencil);
 /** Icon and colour, in a folder's menu. */
 export const PaletteIcon = navIcon(LuPalette);

@@ -20,7 +20,7 @@ import { useBlockOperations } from "./hooks/useBlockOperations";
 import { useInlineFormatting } from "./hooks/useInlineFormatting";
 import { useBlockDrag } from "./hooks/useBlockDrag";
 import { useSidebarDrag } from "./hooks/useSidebarDrag";
-import { useMultiSelect } from "./hooks/useMultiSelect";
+import { isGroup, useMultiSelect } from "./hooks/useMultiSelect";
 import { useEditorHandlers } from "./hooks/useEditorHandlers";
 import { useTheme } from "./hooks/useTheme";
 import { Z } from "./constants/zIndex";
@@ -80,7 +80,7 @@ import { FOOTNOTE_REF_CLASS } from "./utils/footnotes";
 import { linkTargetIn } from "./utils/embedTarget";
 import { useEditorFocusUX } from "./hooks/useEditorFocusUX";
 import { hasWindowStrip, isElectron, isPhone, isWeb, keyBarInWeb } from "./utils/platform";
-import { usePinned } from "./hooks/usePinned";
+import { usePinned, usePinnedCollapsed } from "./hooks/usePinned";
 import { useFolderStyles } from "./hooks/useFolderStyles";
 import { FolderStylesContext } from "./context/FolderStylesContext";
 import { STATUS_BAR_H, drawnScale } from "./utils/uiScale";
@@ -925,6 +925,7 @@ export default function BoojyNotes() {
   });
   const multiSelectRef = useRef(null);
   const clearSelectionRef = useRef(null);
+  const passSelectionRef = useRef(null);
   // Read by the paste handler (frozen at mount) to paint wikilinks when it
   // repaints a block directly; filled below once useWikilinkHandlers runs.
   const noteTitleSetRef = useRef(null);
@@ -938,7 +939,7 @@ export default function BoojyNotes() {
     placePin: (id, before) => moveRef.current?.placePin(id, before),
     sidebarScrollRef,
     selectedNotesRef: multiSelectRef,
-    clearSelectionRef: clearSelectionRef,
+    clearSelectionRef: passSelectionRef,
     moveFolder: (path, parent, opts) => moveRef.current?.moveFolderTo(path, parent, opts),
     setFolderOpen: (path, open) =>
       setExpanded((prev) => (!!prev[path] === open ? prev : { ...prev, [path]: open })),
@@ -1314,23 +1315,56 @@ export default function BoojyNotes() {
   });
 
   // ── Multi-select ────────────────────────────────────────────────────
-  const { selectedNotes, handleNoteClick, clearSelection } = useMultiSelect({
+  const pinnedCollapsed = usePinnedCollapsed();
+  const {
+    selectedNotes,
+    selecting,
+    startSelecting,
+    handleNoteClick,
+    clearSelection,
+    passSelection,
+    endSelectionOf,
+  } = useMultiSelect({
     folderTree,
     sortedRootNotes,
     expanded,
+    noteData,
     noteDataRef,
     openNote: setActiveNote,
+    activeNote,
+    pinsShown: pinnedCollapsed ? null : pinned,
+    vaultKey: notesDir,
+    sidebarVisible,
   });
+  // Select notes, in a folder's menu: the folder opens, and nothing is picked yet.
+  const selectInFolder = useCallback(
+    (path) => {
+      setExpanded((prev) => (prev[path] ? prev : { ...prev, [path]: true }));
+      startSelecting();
+    },
+    [setExpanded, startSelecting],
+  );
+  // A group action from the menu ends picking; a ⌘-click selection stands, so
+  // the same menu can take a pin back.
+  const pinSelection = useCallback(
+    (ids, on) => {
+      setPins(ids, on);
+      if (selecting) clearSelection();
+    },
+    [setPins, selecting, clearSelection],
+  );
 
   multiSelectRef.current = selectedNotes;
   clearSelectionRef.current = clearSelection;
+  passSelectionRef.current = passSelection;
 
   // The foot of a note's ··· menu (the header's, or one row's): its length and
   // when it was last edited, by the sort's own clock (`recencyOf`). A note
   // whose text is not here (offloaded, unreadable) has no count; one with no
   // file yet (a draft) has no time.
   const menuNote =
-    (ctxMenu?.type === "header" || (ctxMenu?.type === "note" && selectedNotes.size <= 1)) &&
+    (ctxMenu?.type === "header" ||
+      (ctxMenu?.type === "note" && !isGroup(selectedNotes, ctxMenu.id))) &&
     ctxMenu.id
       ? noteData[ctxMenu.id]
       : null;
@@ -1430,9 +1464,9 @@ export default function BoojyNotes() {
         }
         return next;
       });
-      clearSelection();
+      endSelectionOf(ids);
     },
-    [adoptNoteData, clearSelection],
+    [adoptNoteData, endSelectionOf],
   );
 
   // ── Moving, from wherever it was asked ──────────────────────────────
@@ -1488,13 +1522,13 @@ export default function BoojyNotes() {
         (id) => noteDataRef.current[id] && (noteDataRef.current[id].folder || null) !== dest,
       );
       if (moving.length === 0) {
-        clearSelection();
+        endSelectionOf(ids);
         return;
       }
       bulkMoveNotes(moving, dest);
       if (reveal) revealInSidebar(dest, { notes: moving });
     },
-    [noteDataRef, bulkMoveNotes, clearSelection, revealInSidebar],
+    [noteDataRef, bulkMoveNotes, endSelectionOf, revealInSidebar],
   );
   const moveFolderTo = useCallback(
     (path, parent, { reveal = true } = {}) => {
@@ -1840,6 +1874,9 @@ export default function BoojyNotes() {
             selectedNotes={selectedNotes}
             handleNoteClick={handleNoteClick}
             clearSelection={clearSelection}
+            passSelection={passSelection}
+            selecting={selecting}
+            bulkDeleteNotes={bulkDeleteNotes}
             onOpenSearch={openSearch}
             deleteNote={confirmDeleteNote}
             deleteFolder={confirmDeleteFolder}
@@ -2013,7 +2050,9 @@ export default function BoojyNotes() {
         pinned={pinned}
         onTogglePin={toggleNotePin}
         // The phone has no multi-select yet, nor its vault the call.
-        onSetPins={isPhone ? undefined : setPins}
+        onSetPins={isPhone ? undefined : pinSelection}
+        onSelectNote={isPhone || selecting ? undefined : startSelecting}
+        onSelectInFolder={isPhone || selecting ? undefined : selectInFolder}
       />
       {binOpen && (
         <RecentlyDeletedMenu

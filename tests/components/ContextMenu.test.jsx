@@ -442,10 +442,10 @@ describe("the highlight belongs to one open", () => {
     props.ctxMenu = { type: "note", id: "n1", x: 100, y: 100 };
     const { getAllByRole, getByText } = render(<ContextMenu {...props} />);
     expect(getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
-      "Move to…",
+      "Move 2 notes to…",
       "Delete 2 notes",
     ]);
-    fireEvent.click(getByText("Move to…"));
+    fireEvent.click(getByText("Move 2 notes to…"));
     expect(props.onMoveTo).toHaveBeenCalledWith(
       { kind: "notes", ids: ["n1", "n2"] },
       { top: 100, bottom: 100, left: 100, right: 100 },
@@ -458,20 +458,44 @@ describe("the highlight belongs to one open", () => {
     props.ctxMenu = { type: "note", id: "n1", x: 100, y: 100 };
     const { getAllByRole, rerender } = render(<ContextMenu {...props} />);
     const labels = () => getAllByRole("menuitem").map((el) => el.textContent);
-    expect(labels()).toEqual(["Pin", "Move to…", "Delete 2 notes"]);
+    expect(labels()).toEqual(["Pin 2 notes", "Move 2 notes to…", "Delete 2 notes"]);
 
     // Mixed: the clicked note is pinned, the other is not.
     rerender(<ContextMenu {...props} pinned={["n1", "n9"]} />);
-    expect(labels()[0]).toBe("Pin");
+    expect(labels()[0]).toBe("Pin 2 notes");
     fireEvent.click(getAllByRole("menuitem")[0]);
     expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], true);
 
     rerender(<ContextMenu {...props} pinned={["n2", "n9", "n1"]} />);
-    expect(labels()[0]).toBe("Unpin");
+    expect(labels()[0]).toBe("Unpin 2 notes");
     fireEvent.click(getAllByRole("menuitem")[0]);
     expect(props.onSetPins).toHaveBeenLastCalledWith(["n1", "n2"], false);
     expect(props.onTogglePin).not.toHaveBeenCalled();
     expect(props.setCtxMenu).toHaveBeenCalledWith(null);
+  });
+
+  it("Select starts with the note, Select notes with the folder, and neither shows without a handler", () => {
+    const props = { ...baseProps(), onSelectNote: vi.fn(), onSelectInFolder: vi.fn() };
+    props.ctxMenu = { type: "note", id: "n1", x: 1, y: 1 };
+    const { getByText, queryByText, rerender } = render(<ContextMenu {...props} />);
+    fireEvent.click(getByText("Select"));
+    expect(props.onSelectNote).toHaveBeenCalledWith("n1");
+    const folder = { type: "folder", id: "Work", x: 1, y: 1 };
+    rerender(<ContextMenu {...props} ctxMenu={folder} />);
+    fireEvent.click(getByText("Select notes"));
+    expect(props.onSelectInFolder).toHaveBeenCalledWith("Work");
+    rerender(<ContextMenu {...props} ctxMenu={folder} onSelectInFolder={undefined} />);
+    expect(queryByText("Select notes")).toBeNull();
+  });
+
+  it("a note outside the selection keeps its own menu while the selection stands", () => {
+    const props = baseProps();
+    props.selectedNotes = new Set(["n2", "n3"]);
+    props.ctxMenu = { type: "note", id: "n1", x: 1, y: 1 };
+    const { getByText, queryByText } = render(<ContextMenu {...props} />);
+    expect(queryByText("Delete 2 notes")).toBeNull();
+    fireEvent.click(getByText("Delete"));
+    expect(props.deleteNote).toHaveBeenCalledWith("n1");
   });
 
   it("a folder's Move to… names the folder", () => {

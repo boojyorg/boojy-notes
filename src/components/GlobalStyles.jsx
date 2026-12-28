@@ -314,6 +314,17 @@ export default function GlobalStyles() {
         .sidebar-row:hover, .sidebar-row.is-held, :where(html:not(.is-phone)) .sidebar-row.is-open {
           background-color: ${theme.BG.hover};
         }
+        /* While notes are being picked, grey means picked: a row merely
+           pointed at is fainter, so a click that takes one away shows under
+           the pointer. The picked rows keep their ···, which acts on them all. */
+        .is-picking .sidebar-note.sidebar-row:hover:not(.is-held) {
+          background-color: color-mix(in srgb, ${theme.BG.hover} 45%, transparent);
+        }
+        .is-picking .sidebar-note.is-held .sidebar-note-more { opacity: 1; width: 20px; }
+        .is-picking .sidebar-file { opacity: 0.5; cursor: default !important; }
+        .is-picking .sidebar-file:hover { background-color: transparent; }
+        .sidebar-picking-root, body.row-dragging .sidebar-picking { display: none; }
+        body.row-dragging .sidebar-picking-root { display: inline; }
         /* Off the phone a tree row's grey and ink change at once, in and
            out: a fade is always a step behind a pointer sweeping down the
            list. The rows outside the tree (New note, Recently Deleted) are

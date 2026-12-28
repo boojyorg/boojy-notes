@@ -130,13 +130,12 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - Above the scroller: the window row, the `New note` pill (the one labelled
   action). In it: Pinned, the **sticky** vault row (New folder, Sort, on hover; three
   glyphs), the tree; one `data-drop-zone`.
-- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. A selection pins as one, or unpins if all are (`setPins`). `pinned*.spec.ts`.
+- **Pinned is a second route, never a move** (`usePinned`): shown only with a pin; its name folds it; the open note is lit in both; namesakes show a folder. **Only it is ordered** (`pinDrop.ts`): a pin slides, a tree note lands at a teal line, ⌘⇧↑/↓ moves; one Tab stop. `pinned*.spec.ts`.
 - **The row shows the storage location's name** (its folder's, or a label). It
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
-- The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG; hovered,
-  its N alone lights (`litMark`). `chrome-tooltips.spec.ts`.
+- The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG. `chrome-tooltips.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
@@ -146,18 +145,19 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
   at once, eight across; the chosen tile is `BG.chosen`, past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
-- **A row stays lit while its menu or folder picker is open.**
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
   (`rowMenuAnchor`) so a flipped menu clears the row.
-- A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
+- A note renames inline on double-click; a folder only from its menu. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
   folder.
 - **The tree is one Tab stop** (roving: last focused row, else the open note).
   `visibleTreeRows` / `treeMove` (`treeNav.ts`) are the order and the arrows; rows
   carry `aria-level`/`setsize`/`posinset`. Enter opens, F2 renames, ⌘⌫ deletes, Shift+F10 its
-  menu, Escape back to the note; ⌃⌘S lands on the open
-  row. Focus returns to the row after a rename, its neighbour after a delete.
+  menu, Escape back to the note; ⌃⌘S lands on the open row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
+- **Select (a row's menu) makes a plain click pick, not open** (`useMultiSelect`, `selecting`):
+  the location row counts and has Done, in place; no toolbar. Grey then means picked,
+  never open. Only what shows stays picked. `sidebar-select.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
 - **The divider is 1px; hovered or held, 2px centred**; mid-drag nothing
   else takes the pointer. `chrome-row.spec.ts`.

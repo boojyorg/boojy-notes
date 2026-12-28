@@ -22,6 +22,8 @@ import { useRowHold } from "../phone/useRowHold";
 import { setPinnedCollapsed, usePinnedCollapsed } from "../hooks/usePinned";
 import { pinHints } from "../utils/pinned";
 import { focusNote } from "../utils/domHelpers";
+import { POINTER_FOCUS } from "../utils/focusRing";
+import { isGroup } from "../hooks/useMultiSelect";
 import { useDrawnScale, useSettings } from "../context/SettingsContext";
 import {
   AttachmentsIcon,
@@ -464,6 +466,58 @@ function VaultLabel({ name, open, onOpen }) {
   );
 }
 
+/**
+ * The location row while notes are being picked: how many, and the way out.
+ * It changes in place, so nothing under it moves. A drag needs the row back as
+ * the root's name, which it lights: both are here and CSS shows one
+ * (`.sidebar-picking` in GlobalStyles).
+ */
+function PickingLabel({ count, name, onDone, TEXT }) {
+  const text = {
+    fontSize: 14,
+    fontWeight: 500,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    minWidth: 0,
+  };
+  return (
+    <>
+      <span
+        role="status"
+        data-testid="selection-count"
+        className="sidebar-picking"
+        style={{ ...text, color: TEXT.primary }}
+      >
+        {count} selected
+      </span>
+      <span aria-hidden="true" className="sidebar-picking-root" style={text}>
+        {name}
+      </span>
+      <button
+        type="button"
+        className="sidebar-vault-label sidebar-picking"
+        onClick={onDone}
+        style={{
+          flexShrink: 0,
+          marginLeft: "auto",
+          color: TEXT.primary,
+          height: 26,
+          padding: "0 8px",
+          border: "none",
+          borderRadius: 8,
+          fontFamily: "inherit",
+          fontSize: 14,
+          fontWeight: 500,
+          cursor: "pointer",
+        }}
+      >
+        Done
+      </button>
+    </>
+  );
+}
+
 const NO_PINS = [];
 
 const Sidebar = memo(function Sidebar({
@@ -484,6 +538,11 @@ const Sidebar = memo(function Sidebar({
   selectedNotes,
   handleNoteClick,
   clearSelection,
+  // A menu on a note outside the selection (hooks/useMultiSelect.js).
+  passSelection,
+  // Notes are being picked (Select in a row's menu): a click picks.
+  selecting = false,
+  bulkDeleteNotes,
   ctxMenuNoteId,
   ctxMenuFolderId,
   // Desktop only: the Notes row's Search glyph opens the search palette.
@@ -585,7 +644,10 @@ const Sidebar = memo(function Sidebar({
   // active. The app shows a hidden sidebar first and asks once it has arrived.
   useEffect(() => {
     if (!vaultMenuRequest) return;
-    const label = document.querySelector('[data-testid="vault-label"]');
+    // While notes are being picked the name is away: its row stands in.
+    const label =
+      document.querySelector('[data-testid="vault-label"]') ??
+      document.querySelector(".sidebar-section-header[data-drop-root]");
     if (!label) return;
     onVaultMenuOpen?.();
     setVaultMenuState({ anchor: label.getBoundingClientRect(), fromKeyboard: true });
@@ -624,6 +686,25 @@ const Sidebar = memo(function Sidebar({
     setFocusKey(key);
     treeRef.current?.querySelector(`[data-tree-key="${CSS.escape(key)}"]`)?.focus();
   };
+  // Picking begins from a menu, which hands focus back to the note's text,
+  // where Escape and Enter are the editor's. The list takes it, unringed until
+  // a key is used.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs as picking begins
+  useEffect(() => {
+    if (!selecting) return;
+    const frame = requestAnimationFrame(() => {
+      const list = sidebarScrollRef.current;
+      if (!list || list.contains(document.activeElement)) return;
+      const [first] = selectedNotes;
+      const id = first && CSS.escape(first);
+      const row =
+        (id && list.querySelector(`[data-note-id="${id}"], [data-pinned-id="${id}"]`)) ||
+        treeRef.current?.querySelector('[tabindex="0"]');
+      row?.focus({ preventScroll: true });
+      row?.setAttribute(POINTER_FOCUS, "");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selecting]);
   const rowProps = (key) => {
     const r = rowByKey.get(key);
     if (!r) return { tabIndex: -1 };
@@ -690,6 +771,8 @@ const Sidebar = memo(function Sidebar({
     if (!row || e.defaultPrevented) return;
     const mod = e.metaKey || e.ctrlKey;
     if (e.key === "Escape" && !mod) {
+      // Picking notes ends first (useMultiSelect).
+      if (selecting) return;
       // A layer that is open (a row's menu still taking focus) owns Escape.
       if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
@@ -704,6 +787,10 @@ const Sidebar = memo(function Sidebar({
     }
     if ((mod && e.key === "Backspace") || (!mod && e.key === "Delete")) {
       e.preventDefault();
+      if (selecting && row.kind === "note" && isGroup(selectedNotes, row.id)) {
+        bulkDeleteNotes?.([...selectedNotes]);
+        return;
+      }
       const i = treeRows.indexOf(row);
       // Past a folder's own contents: its next sibling, else the row above.
       let j = i + 1;
@@ -721,7 +808,7 @@ const Sidebar = memo(function Sidebar({
       const r = rowEl.getBoundingClientRect();
       const anchor = rowMenuAnchor({ left: r.right - 28, right: r.right }, r);
       // As a right-click: a note outside the selection is acted on alone.
-      if (row.kind === "note" && !selectedNotes?.has(row.id)) clearSelection?.();
+      if (row.kind === "note" && !selectedNotes?.has(row.id)) passSelection?.();
       setCtxMenu({ x: anchor.left, y: anchor.bottom, anchor, type: row.kind, id: row.id });
       return;
     }
@@ -737,7 +824,8 @@ const Sidebar = memo(function Sidebar({
   const renderNote = (nId, depth) => {
     const n = noteData[nId];
     if (!n || n._draft) return null;
-    const act = activeNote === nId;
+    // While picking, grey means picked: the open note gives its own up.
+    const act = activeNote === nId && !selecting;
     const sel = selectedNotes?.has(nId);
     // The row that opened the note menu (··· or right-click) holds its hover
     // pill and keeps its dots visible until the menu closes.
@@ -757,13 +845,13 @@ const Sidebar = memo(function Sidebar({
         key={nId}
         data-note-id={nId}
         role="treeitem"
-        aria-selected={act && !isPhone}
+        aria-selected={selecting ? sel : act && !isPhone}
         {...rowProps(noteKey(nId))}
         onClick={(e) => handleNoteClick(nId, e)}
         // Double-click = rename in place: the row swaps its title for the same
         // inline input folders use. The two single-clicks it also fires just
         // open the note, harmlessly.
-        onDoubleClick={renamingNote !== nId ? () => setRenamingNote(nId) : undefined}
+        onDoubleClick={renamingNote !== nId && !selecting ? () => setRenamingNote(nId) : undefined}
         className={[
           "sidebar-note sidebar-row",
           sel || menuOpen ? "is-held" : "",
@@ -777,7 +865,7 @@ const Sidebar = memo(function Sidebar({
           .join(" ")}
         onContextMenu={(e) => {
           e.preventDefault();
-          if (!sel && clearSelection) clearSelection();
+          if (!sel) passSelection?.();
           setCtxMenu({ x: e.clientX, y: e.clientY, type: "note", id: nId });
         }}
         style={{
@@ -853,7 +941,7 @@ const Sidebar = memo(function Sidebar({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            if (!sel && clearSelection) clearSelection();
+            if (!sel) passSelection?.();
             const btn = e.currentTarget.getBoundingClientRect();
             const row = e.currentTarget.closest("[data-note-id]").getBoundingClientRect();
             // Drop below the row, left edge shifted left of the dots, growing
@@ -1041,7 +1129,7 @@ const Sidebar = memo(function Sidebar({
   const renderFile = (path, depth, label = baseName(path)) => {
     const { shown: name, type } = nameAndType(label);
     const menuOpen = ctxMenuFileId === path;
-    const shown = openFilePath === path;
+    const shown = openFilePath === path && !selecting;
     return (
       <button
         key={path}
@@ -1051,8 +1139,11 @@ const Sidebar = memo(function Sidebar({
         aria-label={label}
         aria-selected={shown && !isPhone}
         {...rowProps(fileKey(path))}
+        // Not a note, so not to be picked: faded, and a click neither opens it
+        // nor loses what is.
+        aria-disabled={selecting || undefined}
         className={`sidebar-file sidebar-row${menuOpen ? " is-held" : ""}${shown ? " is-open" : ""}`}
-        onClick={() => onOpenFile?.(path)}
+        onClick={() => !selecting && onOpenFile?.(path)}
         onContextMenu={(e) => {
           e.preventDefault();
           setCtxMenu({ x: e.clientX, y: e.clientY, type: "file", id: path });
@@ -1162,11 +1253,12 @@ const Sidebar = memo(function Sidebar({
       e.preventDefault();
       const r = e.currentTarget.getBoundingClientRect();
       const anchor = rowMenuAnchor({ left: r.right - 28, right: r.right }, r);
-      clearSelection?.();
+      passSelection?.();
       setCtxMenu({ x: anchor.left, y: anchor.bottom, anchor, type: "note", id: nId });
       return;
     }
     if (e.key === "Escape" && !mod) {
+      if (selecting) return;
       if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
       focusNote();
@@ -1175,8 +1267,10 @@ const Sidebar = memo(function Sidebar({
   const renderPinned = (nId) => {
     const n = noteData[nId];
     const menuOpen = ctxMenuNoteId === nId;
+    const sel = selecting && selectedNotes.has(nId);
+    const act = activeNote === nId && !selecting;
     const openMenu = (anchor, x, y) => {
-      if (clearSelection) clearSelection();
+      passSelection?.();
       setCtxMenu({ x, y, anchor, type: "note", id: nId });
     };
     return (
@@ -1187,11 +1281,12 @@ const Sidebar = memo(function Sidebar({
         tabIndex={nId === pinStop ? 0 : -1}
         onFocus={() => setPinFocus(nId)}
         onKeyDown={(e) => onPinKeyDown(e, nId)}
-        onClick={() => handleNoteClick(nId, {})}
+        aria-pressed={selecting ? sel : undefined}
+        onClick={(e) => handleNoteClick(nId, selecting ? e : {})}
         className={[
           "sidebar-note sidebar-row",
-          menuOpen ? "is-held" : "",
-          activeNote === nId ? "is-open" : "",
+          sel || menuOpen ? "is-held" : "",
+          act ? "is-open" : "",
         ]
           .filter(Boolean)
           .join(" ")}
@@ -1200,7 +1295,7 @@ const Sidebar = memo(function Sidebar({
           openMenu(undefined, e.clientX, e.clientY);
         }}
         style={{
-          ...treeRowStyle(0, activeNote === nId ? undefined : TEXT.secondary),
+          ...treeRowStyle(0, sel ? TEXT.primary : act ? undefined : TEXT.secondary),
           gap: 5,
           appearance: "none",
           WebkitAppearance: "none",
@@ -1360,7 +1455,14 @@ const Sidebar = memo(function Sidebar({
       >
         <SectionHeader
           label={
-            vaults.length > 0 ? (
+            selecting ? (
+              <PickingLabel
+                count={selectedNotes.size}
+                name={vaultName}
+                onDone={clearSelection}
+                TEXT={TEXT}
+              />
+            ) : vaults.length > 0 ? (
               <VaultLabel
                 name={vaultName}
                 open={vaultMenu !== null}
@@ -1374,22 +1476,26 @@ const Sidebar = memo(function Sidebar({
           dropRoot
           menuOpen={sortMenuAnchor !== null || vaultMenu !== null}
         >
-          <SectionAction
-            onClick={() => createFolder(null)}
-            label="New folder"
-            shortcut={SHORTCUTS.newFolder}
-          >
-            <NewFolderIcon size={SECTION_GLYPH} />
-          </SectionAction>
-          <SectionAction
-            onClick={(e) => setSortMenuAnchor(e.currentTarget.getBoundingClientRect())}
-            label="Sort"
-            aria-haspopup="menu"
-            aria-expanded={sortMenuAnchor !== null}
-            active={sortMenuAnchor !== null}
-          >
-            <SortIcon size={SECTION_GLYPH} />
-          </SectionAction>
+          {!selecting && (
+            <>
+              <SectionAction
+                onClick={() => createFolder(null)}
+                label="New folder"
+                shortcut={SHORTCUTS.newFolder}
+              >
+                <NewFolderIcon size={SECTION_GLYPH} />
+              </SectionAction>
+              <SectionAction
+                onClick={(e) => setSortMenuAnchor(e.currentTarget.getBoundingClientRect())}
+                label="Sort"
+                aria-haspopup="menu"
+                aria-expanded={sortMenuAnchor !== null}
+                active={sortMenuAnchor !== null}
+              >
+                <SortIcon size={SECTION_GLYPH} />
+              </SectionAction>
+            </>
+          )}
         </SectionHeader>
       </div>
     </>
@@ -1584,8 +1690,14 @@ const Sidebar = memo(function Sidebar({
           tree on a phone. */}
         <div
           ref={sidebarScrollRef}
-          className="sidebar-scroll"
+          className={selecting ? "sidebar-scroll is-picking" : "sidebar-scroll"}
           onPointerDown={handleSidebarPointerDown}
+          // A click in the empty space under the list ends picking. Only there:
+          // the slivers between rows are too easily hit.
+          onClick={(e) => {
+            const end = treeRef.current?.getBoundingClientRect().bottom;
+            if (selecting && end !== undefined && e.clientY > end) clearSelection();
+          }}
           style={{
             flex: 1,
             overflow: "auto",
@@ -1665,7 +1777,13 @@ const Sidebar = memo(function Sidebar({
           sortedRootNotes.length > 0 ||
           filesIn("").length > 0 ||
           fileGroups.attachments ? (
-            <div role="tree" aria-label={vaultName} ref={treeRef} onKeyDown={onTreeKeyDown}>
+            <div
+              role="tree"
+              aria-label={vaultName}
+              aria-multiselectable={selecting || undefined}
+              ref={treeRef}
+              onKeyDown={onTreeKeyDown}
+            >
               {folderTree.map((f) => renderFolder(f, 0))}
               {/* No breath before the root notes: the guide line ending
                   says the folder ended; the row rhythm stays even. */}

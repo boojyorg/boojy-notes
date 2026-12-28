@@ -137,7 +137,7 @@ test("a selection is pinned together, keeping the pins and order there are, and 
       await row(h.page, title).click({ modifiers: ["ControlOrMeta"] });
     await row(h.page, "Ideas").click({ button: "right" });
     const items = h.page.getByRole("menu", { name: "Context menu" }).getByRole("menuitem");
-    await expect(items).toHaveText(["Pin", "Move to…", "Delete 2 notes"]);
+    await expect(items).toHaveText(["Pin 2 notes", "Move 2 notes to…", "Delete 2 notes"]);
     await items.first().click();
     await expect(pins(h.page)).toHaveText(["Zebra", "Ideas", "Brief"]);
     expect(onDisk(h)).toEqual(["Zebra.md", "Ideas.md", "Work/Brief.md"]);
@@ -146,7 +146,7 @@ test("a selection is pinned together, keeping the pins and order there are, and 
     await expect(row(h.page, "Ideas")).toHaveClass(/is-held/);
     await expect(row(h.page, "Brief")).toHaveClass(/is-held/);
     await row(h.page, "Brief").click({ button: "right" });
-    await expect(items.first()).toHaveText("Unpin");
+    await expect(items.first()).toHaveText("Unpin 2 notes");
     await items.first().click();
     await expect(pins(h.page)).toHaveText(["Zebra"]);
     expect(onDisk(h)).toEqual(["Zebra.md"]);
@@ -173,7 +173,7 @@ test("the menu key on a row outside a selection is that note's alone, in the tre
     await selectTwo();
     await row(h.page, "Brief").focus();
     await h.page.keyboard.press("Shift+F10");
-    await expect(items).toHaveText(["Pin", "Move to…", "Delete 2 notes"]);
+    await expect(items).toHaveText(["Pin 2 notes", "Move 2 notes to…", "Delete 2 notes"]);
     await h.page.keyboard.press("Escape");
     await expect(row(h.page, "Ideas")).toHaveClass(/is-held/);
 

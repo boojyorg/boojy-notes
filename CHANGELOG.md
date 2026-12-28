@@ -5,7 +5,8 @@
 ### Features
 
 - **Folder icons and colours** — Right-click a folder, or hold it on the phone, and choose "Icon and colour" to give it one of 24 icons and eight colours. Each choice applies at once, and only the icon is coloured. The first colour and the first icon put the ordinary folder back. The choices are kept in the storage location itself (a small file, `.boojy/folders.json`), so they follow a folder you rename or move in the app and sync between the Mac and the phone with your notes.
-- **Pin several notes at once** — Select notes in the sidebar with ⌘-click or ⇧-click (Ctrl on Windows and Linux), right-click, and choose Pin. Notes already pinned keep their place and the others join after them. When every note you selected is pinned, the menu says Unpin and takes them all out together.
+- **Select several notes with plain clicks** — Right-click a note in the sidebar, or press its ···, and choose Select. From then on a click adds a note or takes it away instead of opening it, and the row above the list says how many you have, with Done beside it. Right-click any selected note to pin, move or delete them all, or drag one to take them all to a folder. A folder's menu has "Select notes", which opens the folder and starts with none. Done, Esc or a click in the empty space under the list stops without changing anything. ⌘-click and ⇧-click work as before.
+- **Pin several notes at once** — Select notes in the sidebar, right-click, and choose Pin. Notes already pinned keep their place and the others join after them. When every note you selected is pinned, the menu says Unpin and takes them all out together. The menu now says how many notes each action is for.
 
 ### Fixes
 

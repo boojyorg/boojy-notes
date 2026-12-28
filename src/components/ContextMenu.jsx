@@ -16,6 +16,7 @@ import {
   SourceViewIcon,
   TrashIcon,
   HistoryIcon,
+  SelectIcon,
   LinkIcon,
   OpenNoteIcon,
   PaletteIcon,
@@ -28,6 +29,7 @@ const LINK_PAGE_KEY = isMac ? "⌥⌘L" : "Ctrl+Alt+L";
 import { shortcutLabel } from "./Tooltip";
 import { useSettings } from "../context/SettingsContext";
 import Menu, { MenuRule } from "./Menu";
+import { isGroup } from "../hooks/useMultiSelect";
 import { editedLabel } from "../utils/versionTime";
 
 /** `1,632 words`: the number a note is measured by (nobody writes a note to a
@@ -110,6 +112,10 @@ const ContextMenu = memo(function ContextMenu({
   pinned = [],
   onTogglePin,
   onSetPins,
+  // Start picking notes: with this one, or in this folder with none yet
+  // (hooks/useMultiSelect.js). Absent while picking, when a click does it.
+  onSelectNote,
+  onSelectInFolder,
 }) {
   const { theme } = useTheme();
   const { TEXT } = theme;
@@ -147,7 +153,8 @@ const ContextMenu = memo(function ContextMenu({
   // edited in place and nothing more: no location's Duplicate, Move or Trash,
   // and its Version History is not kept, which the greyed item says.
   const outside = isHeader && outsideNote;
-  const isBulk = ctxMenu.type === "note" && selectedNotes.size > 1;
+  const isBulk = ctxMenu.type === "note" && isGroup(selectedNotes, ctxMenu.id);
+  const groupName = `${selectedNotes.size} notes`;
 
   // A selection is unpinned only when all of it is pinned; a mixed one is
   // pinned, the notes already there keeping their places.
@@ -340,22 +347,37 @@ const ContextMenu = memo(function ContextMenu({
           ...(onSetPins
             ? [
                 {
-                  label: selectionPinned ? "Unpin" : "Pin",
+                  label: `${selectionPinned ? "Unpin" : "Pin"} ${groupName}`,
                   icon: selectionPinned ? <PinOffIcon /> : <PinIcon />,
                   action: run(() => onSetPins([...selectedNotes], !selectionPinned)),
                 },
               ]
             : []),
-          moveItem({ kind: "notes", ids: [...selectedNotes] }),
           {
-            label: `Delete ${selectedNotes.size} notes`,
+            ...moveItem({ kind: "notes", ids: [...selectedNotes] }),
+            label: `Move ${groupName} to…`,
+          },
+          {
+            label: `Delete ${groupName}`,
             icon: <TrashIcon />,
             action: run(() => bulkDeleteNotes([...selectedNotes])),
             danger: true,
           },
         ]
       : ctxMenu.type === "note"
-        ? [...noteItems(ctxMenu.id), deleteItem(ctxMenu.id)]
+        ? [
+            ...noteItems(ctxMenu.id),
+            ...(onSelectNote
+              ? [
+                  {
+                    label: "Select",
+                    icon: <SelectIcon />,
+                    action: run(() => onSelectNote(ctxMenu.id)),
+                  },
+                ]
+              : []),
+            deleteItem(ctxMenu.id),
+          ]
         : ctxMenu.type === "file"
           ? fileItems(ctxMenu.id)
           : ctxMenu.type === "viewed-file" && viewedFile
@@ -397,6 +419,15 @@ const ContextMenu = memo(function ContextMenu({
                       },
                     ]),
                 moveItem({ kind: "folder", path: ctxMenu.id }),
+                ...(onSelectInFolder
+                  ? [
+                      {
+                        label: "Select notes",
+                        icon: <SelectIcon />,
+                        action: run(() => onSelectInFolder(ctxMenu.id)),
+                      },
+                    ]
+                  : []),
                 {
                   label: "Delete folder",
                   icon: <TrashIcon />,
