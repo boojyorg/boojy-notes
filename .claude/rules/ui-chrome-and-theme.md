@@ -120,7 +120,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   (`crumbScope`); `…` shows the root. A root note's path has a folder glyph to click.
 - **A press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
-  folder ticked. Row body chooses, chevron expands. Folders being moved and their subtrees are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
+  folder ticked. Row body chooses, chevron expands. Moved folders are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
 - **Every move ends in `moveItems`, notes before folders** (a folder's rename flushes them;
   after it, they are taken as the disk's). **Shown, never announced**: revealed and marked, no
   toast; a sidebar drag skips the reveal.
@@ -142,7 +142,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
-- The active note is never bold or accent; only structure and actions get a glyph.
+- The active note is never bold; only structure and actions get a glyph.
 - **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
   at once; the chosen tile is `BG.chosen`. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
@@ -151,8 +151,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   what is counted: a row in a selected folder is the folder's (`selectedRows`), the open note
   gives up its pill. **One has its own menu; two or more share one**, by key too; a row outside acts alone. `sidebar-selection.spec.ts`.
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
-  role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
-  (`rowMenuAnchor`) so a flipped menu clears the row.
+  role="button" tabIndex={-1}` (axe: no nested button). A flipped menu clears its row
+  (`rowMenuAnchor`).
 - A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical.
 - **The tree is one Tab stop** (roving: last focused row, else the open note).
   `visibleTreeRows` / `treeMove` (`treeNav.ts`) are the order and the arrows. Enter opens, F2 renames, ⌘⌫ deletes, Shift+F10 its
