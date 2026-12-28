@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useExitGhost } from "../hooks/useExitGhost";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -12,6 +12,8 @@ import { Z } from "../constants/zIndex";
  * confirm shape: { title, message, confirmLabel?, cancelLabel?, danger?, confirmIcon? }
  * `confirmIcon` is a glyph drawn before the confirm label (Change notes folder
  * carries the open folder its next step shows).
+ * `field` ({ label }) asks for a name: Enter in it confirms, a blank one
+ * cannot, and the promise resolves with the name typed instead of true.
  *
  * Enter activates the focused button, natively: a destructive dialog opens
  * with Cancel focused, so Enter cancels until the user Tabs to the other
@@ -28,6 +30,9 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
   const cancelRef = useRef(null);
   const confirmRef = useRef(null);
   const danger = confirm?.danger;
+  const field = confirm?.field;
+  const [name, setName] = useState("");
+  const blank = !!field && !name.trim();
   // The callbacks are fresh arrows every render; read through a ref so the
   // effect below runs once per dialog rather than refocusing the default
   // button on every app re-render (a toast expiring undid a Tab).
@@ -38,8 +43,10 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
 
   useEffect(() => {
     if (!confirm) return;
+    setName("");
     // For destructive actions, focus Cancel by default (safer); otherwise focus Confirm.
-    (danger ? cancelRef.current : confirmRef.current)?.focus();
+    // A name asked for takes the focus itself (autoFocus).
+    if (!confirm.field) (danger ? cancelRef.current : confirmRef.current)?.focus();
 
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -52,6 +59,10 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
   }, [confirm, danger]);
 
   if (!confirm) return null;
+
+  const accept = () => {
+    if (!blank) onConfirm(field ? name.trim() : true);
+  };
 
   // One button for every choice, the app's bordered one; the confirm is told
   // by its weight, and a destructive one by its red ink.
@@ -89,7 +100,7 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
       <div
         ref={dialogRef}
         className="motion-pop motion-from-center"
-        role="alertdialog"
+        role={field ? "dialog" : "alertdialog"}
         aria-modal="true"
         aria-label={confirm.title || "Confirm"}
         onClick={(e) => e.stopPropagation()}
@@ -125,6 +136,36 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
             {confirm.message}
           </p>
         )}
+        {field && (
+          <input
+            // biome-ignore lint/a11y/noAutofocus: the dialog exists to ask for this name
+            autoFocus
+            aria-label={field.label}
+            placeholder={field.label}
+            value={name}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              accept();
+            }}
+            style={{
+              width: "100%",
+              height: 34,
+              boxSizing: "border-box",
+              margin: "6px 0 22px",
+              padding: "0 10px",
+              borderRadius: 8,
+              border: `1px solid ${theme.button.border}`,
+              background: theme.BG.editor,
+              color: theme.TEXT.primary,
+              fontSize: 14,
+              fontFamily: "inherit",
+            }}
+          />
+        )}
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
           <button ref={cancelRef} onClick={onCancel} className="settings-button" style={button}>
             {confirm.cancelLabel || "Cancel"}
@@ -137,11 +178,13 @@ export default function ConfirmDialog({ confirm, onConfirm, onCancel, onAlt }) {
           )}
           <button
             ref={confirmRef}
-            onClick={onConfirm}
+            onClick={accept}
+            disabled={blank}
             className="settings-button"
             style={{
               ...button,
-              color: danger ? theme.SEMANTIC.error : theme.TEXT.primary,
+              color: danger ? theme.SEMANTIC.error : blank ? theme.TEXT.muted : theme.TEXT.primary,
+              cursor: blank ? "default" : "pointer",
               fontWeight: 600,
               display: "inline-flex",
               alignItems: "center",

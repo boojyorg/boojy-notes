@@ -430,7 +430,7 @@ describe("PathTreeMenu as the Move to… picker", () => {
     const { container, onPick, onClose } = mountPick({
       label: "Move “University” to",
       current: null,
-      excluded: "University",
+      excluded: ["University"],
     });
     expect(pickRows(container)).toEqual(["▾ Notes ✓", "Personal", "× University"]);
     const uni = pickRow(container, "University");

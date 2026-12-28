@@ -128,6 +128,8 @@ export default function MoveToNotePopover({
       // The blocks it is about stay selected behind it.
       data-selection-surface=""
       onKeyDown={(e) => {
+        // The picker's, from the press that opened it: it takes focus a frame later.
+        if (pickingRef.current) return;
         // The keys are this surface's: the editor is an ancestor in React's tree.
         e.stopPropagation();
         if (e.nativeEvent.isComposing) return;
@@ -268,6 +270,7 @@ export default function MoveToNotePopover({
           pick={{
             label: "Create in",
             current: folder,
+            rootName,
             onPick: (to) => {
               setChosen(to);
               setWhy(null);

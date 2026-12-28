@@ -6,6 +6,7 @@
  * OS Trash and a restart, so proven in the real app.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import {
   type AppHandle,
@@ -72,6 +73,18 @@ const moved = async (h: AppHandle, name = "Plan", folder = "") => {
   );
   return h.vault.read(`${folder}${name}.md`);
 };
+
+/**
+ * Makes every save of `rel` fail, on every platform, until the returned
+ * function is called: a directory stands where the save writes its temp file
+ * (`tempPathFor`). A folder's permission bits stop no write on Windows.
+ */
+function refuseWrites(h: AppHandle, rel: string) {
+  const at = h.vault.file(rel);
+  const inTheWay = path.join(path.dirname(at), `.~${path.basename(at)}.tmp`);
+  fs.mkdirSync(inTheWay);
+  return () => fs.rmdirSync(inTheWay);
+}
 
 async function open(files: Record<string, string> = { "Source.md": SRC }) {
   const h = await launchApp(files);
@@ -235,15 +248,14 @@ test("the source edited outside after a move: the undo never goes over it", asyn
 test("a new note that can't be written leaves the source as it was, and can be tried again", async () => {
   const h = await open({ "Work/Source.md": SRC });
   const { page, vault } = h;
-  const dir = vault.file("Work");
   try {
     await openPopover(page);
     await expect(page.getByTestId("move-to-note-folder")).toHaveText("Work");
-    fs.chmodSync(dir, 0o500);
+    const allow = refuseWrites(h, "Work/Plan.md");
     await page.keyboard.press("Enter");
     await expect(popover(page).getByRole("alert")).toContainText("nothing was moved");
     expect(await noteText(page)).toBe("Intro.\nPlan\nOne.\nTwo.\nEnd.");
-    fs.chmodSync(dir, 0o755);
+    allow();
     expect(mdFiles(vault)).toEqual(["Work/Source.md"]);
     expect(vault.read("Work/Source.md")).toBe(SRC);
 
@@ -252,7 +264,6 @@ test("a new note that can't be written leaves the source as it was, and can be t
     await waitForFile(vault.file("Work/Source.md"), (t) => t === LEFT);
     expect(vault.read("Work/Plan.md")).toBe(BODY);
   } finally {
-    fs.chmodSync(dir, 0o755);
     await h.close();
   }
 });
@@ -280,20 +291,20 @@ test("the source changed outside while the new note is being saved: nothing move
 test("an undo whose source can't be saved keeps the new note", async () => {
   const h = await open({ "Work/Source.md": SRC });
   const { page, vault } = h;
-  const dir = vault.file("Work");
   try {
     await moveOut(page);
     await waitForFile(vault.file("Work/Source.md"), (t) => t === LEFT);
     await sleep(SETTLE_MS);
-    fs.chmodSync(dir, 0o500);
+    const allow = refuseWrites(h, "Work/Source.md");
     await page.keyboard.press(`${MOD}+z`);
     await expect(toast(page).filter({ hasText: "“Plan” was kept" })).toBeVisible();
-    fs.chmodSync(dir, 0o755);
+    // The save did fail: the file still holds the link, not the blocks.
+    expect(vault.read("Work/Source.md")).toBe(LEFT);
+    allow();
     expect(vault.read("Work/Plan.md")).toBe(BODY);
     // The app's own retry brings the source home.
     await waitForFile(vault.file("Work/Source.md"), (t) => t === SRC, { timeout: 9_000 });
   } finally {
-    fs.chmodSync(dir, 0o755);
     await h.close();
   }
 });
@@ -304,7 +315,7 @@ async function chooseFolder(page: Page, folder: string) {
   const picker = page.getByTestId("move-picker");
   await picker.locator(`[data-pick-folder="${folder}"]`).click();
   await expect(picker).toHaveCount(0);
-  await expect(page.getByTestId("move-to-note-folder")).toHaveText(folder || "Notes");
+  await expect(page.getByTestId("move-to-note-folder")).toHaveText(folder || "vault");
 }
 
 test("another folder: numbered there, its paths followed, undone, redone, and there after a restart", async () => {
@@ -356,10 +367,11 @@ test("a chosen folder that goes, or can't be written, moves nothing; the root st
   try {
     await openPopover(page);
     await chooseFolder(page, "Shut");
-    fs.chmodSync(vault.file("Shut"), 0o500);
+    const allow = refuseWrites(h, "Shut/Plan.md");
     await page.keyboard.press("Enter");
     await expect(popover(page).getByRole("alert")).toContainText("nothing was moved");
-    fs.chmodSync(vault.file("Shut"), 0o755);
+    expect(fs.existsSync(vault.file("Shut/Plan.md"))).toBe(false);
+    allow();
 
     await chooseFolder(page, "Life");
     await expect(popover(page).getByRole("alert")).toHaveCount(0);
@@ -377,7 +389,6 @@ test("a chosen folder that goes, or can't be written, moves nothing; the root st
     await waitForFile(vault.file("Work/Source.md"), (t) => t === LEFT);
     expect(vault.read("Plan.md")).toBe(BODY);
   } finally {
-    fs.chmodSync(vault.file("Shut"), 0o755);
     await h.close();
   }
 });
@@ -390,10 +401,10 @@ test("a picture that would be another one from the chosen folder keeps its block
     fs.writeFileSync(vault.file("Work/a.png"), PNG);
     fs.writeFileSync(vault.file("Life/a.png"), PNG);
     await sleep(SETTLE_MS);
-    await roots(page).filter({ hasText: "Intro." }).click();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Shift+F10");
+    const root = page.locator('[data-editor] > [data-block-type="image"]');
+    const box = (await root.boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.getByTestId("block-drag-handle").click();
     await page.getByRole("menuitem", { name: "Move to new note…" }).click();
     await page.keyboard.type("Shot");
     await chooseFolder(page, "Life");

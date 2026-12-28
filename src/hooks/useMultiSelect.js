@@ -1,62 +1,97 @@
-import { useState, useCallback, useRef } from "react";
-import { treeNoteLabel, visibleTreeRows } from "../utils/treeNav";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { selectedRows } from "../utils/rowSelection";
+import { folderKey, noteKey, treeNoteLabel, visibleTreeRows } from "../utils/treeNav";
 
-export function useMultiSelect({ folderTree, sortedRootNotes, expanded, noteDataRef, openNote }) {
-  const [selectedNotes, setSelectedNotes] = useState(new Set());
-  const lastClickedNote = useRef(null);
+const NONE = new Set();
 
-  const clearSelection = useCallback(() => {
-    setSelectedNotes(new Set());
-    lastClickedNote.current = null;
-  }, []);
+/**
+ * The sidebar's selection of notes and folders, by row key (utils/treeNav).
+ * Cmd/Ctrl-click toggles a row, Shift-click takes the rows from the last one
+ * clicked, or from the open note when there is none; a plain click lets the
+ * selection go and does what the row does.
+ */
+export function useMultiSelect({
+  folderTree,
+  sortedRootNotes,
+  expanded,
+  noteDataRef,
+  activeNote,
+  openNote,
+  toggleFolder,
+  // The storage location: another one's rows are never the ones selected.
+  resetKey,
+}) {
+  const [keys, setKeys] = useState(NONE);
+  const anchor = useRef(null);
 
-  const handleNoteClick = useCallback(
-    (noteId, event) => {
-      const isMeta = event.metaKey || event.ctrlKey;
-      const isShift = event.shiftKey;
-
-      if (isMeta) {
-        // Toggle note in/out of selection
-        setSelectedNotes((prev) => {
-          const next = new Set(prev);
-          if (next.has(noteId)) {
-            next.delete(noteId);
-          } else {
-            next.add(noteId);
-          }
-          return next;
-        });
-        lastClickedNote.current = noteId;
-      } else if (isShift && lastClickedNote.current) {
-        // Select range from anchor to target, over the rows the sidebar shows.
-        const visible = visibleTreeRows(folderTree, sortedRootNotes, expanded, (id) =>
-          treeNoteLabel(noteDataRef.current[id]),
-        )
-          .filter((row) => row.kind === "note")
-          .map((row) => row.id);
-        const anchorIdx = visible.indexOf(lastClickedNote.current);
-        const targetIdx = visible.indexOf(noteId);
-        if (anchorIdx !== -1 && targetIdx !== -1) {
-          const start = Math.min(anchorIdx, targetIdx);
-          const end = Math.max(anchorIdx, targetIdx);
-          const range = new Set(visible.slice(start, end + 1));
-          setSelectedNotes(range);
-        }
-      } else {
-        // Plain click: clear selection, open note, and anchor a later
-        // Shift-click's range here (Finder's rule). Clearing the anchor too
-        // left Shift-click after a plain click doing nothing but open.
-        clearSelection();
-        lastClickedNote.current = noteId;
-        openNote(noteId);
-      }
-    },
-    [folderTree, sortedRootNotes, expanded, noteDataRef, openNote, clearSelection],
+  const rows = useCallback(
+    () =>
+      visibleTreeRows(folderTree, sortedRootNotes, expanded, (id) =>
+        treeNoteLabel(noteDataRef.current[id]),
+      ),
+    [folderTree, sortedRootNotes, expanded, noteDataRef],
+  );
+  const selection = useMemo(
+    () => (keys.size ? new Set(selectedRows(rows(), keys)) : NONE),
+    [keys, rows],
   );
 
-  return {
-    selectedNotes,
-    handleNoteClick,
-    clearSelection,
-  };
+  // A row that stops showing is let go, not selected again when it returns.
+  useEffect(() => {
+    if (selection.size !== keys.size) setKeys(selection);
+  }, [selection, keys]);
+
+  const clearSelection = useCallback(() => {
+    setKeys(NONE);
+    anchor.current = null;
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the location changes
+  useEffect(clearSelection, [resetKey]);
+
+  const selectRows = useCallback((next) => setKeys(new Set(next)), []);
+
+  /** Whether the click was the selection's; if not, the row does its own thing. */
+  const pick = useCallback(
+    (key, event) => {
+      if (event.metaKey || event.ctrlKey) {
+        const next = new Set(selection);
+        if (!next.delete(key)) next.add(key);
+        setKeys(next);
+        anchor.current = key;
+        return true;
+      }
+      if (event.shiftKey) {
+        const shown = rows().map((row) => row.key);
+        // A menu, a drag or a click in the note forgets the last row clicked;
+        // the open note is still lit, so the range is read from there.
+        const start = shown.includes(anchor.current) ? anchor.current : noteKey(activeNote);
+        const from = shown.indexOf(start);
+        const to = shown.indexOf(key);
+        if (from >= 0 && to >= 0) {
+          setKeys(new Set(shown.slice(Math.min(from, to), Math.max(from, to) + 1)));
+          return true;
+        }
+      }
+      // A later Shift-click ranges from here (Finder's rule).
+      setKeys(NONE);
+      anchor.current = key;
+      return false;
+    },
+    [selection, rows, activeNote],
+  );
+
+  const handleNoteClick = useCallback(
+    (id, event) => {
+      if (!pick(noteKey(id), event)) openNote(id);
+    },
+    [pick, openNote],
+  );
+  const handleFolderClick = useCallback(
+    (path, event) => {
+      if (!pick(folderKey(path), event)) toggleFolder(path);
+    },
+    [pick, toggleFolder],
+  );
+
+  return { selection, handleNoteClick, handleFolderClick, selectRows, clearSelection };
 }

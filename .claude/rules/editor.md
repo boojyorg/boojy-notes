@@ -203,7 +203,7 @@ shows `Heading N`. `heading-placeholder.spec.ts`.
 `SourceView`: the note as `blocksToMarkdown` writes it. **Each note
 keeps its own view, saved** (`useSourceView`).
 
-- **Switching commits nothing**, so it changes no byte. Each input is parsed
+- **Switching commits nothing.** Each input is parsed
   (`markdownToBlocks`) and committed (`commitTextChange`).
 - **It repaints only when the blocks aren't the ones it committed** (by identity). The caret
   crosses by block (`sourceView.ts`). `source-view.spec.ts`.
@@ -239,8 +239,8 @@ never holds a byte sequence the syntax cannot.**
 - **`data-inline-field`** (cell, callout body) marks a field that owns its inline formatting
   (`formatInlineField`). `special-block-fields.spec.ts`.
 - **A field repaints only when it doesn't hold the ref's latest text** (`useOwnedField`);
-  structural operations reshape the block as the ref holds it.
-- The serializer enforces the syntax: a cell's newline is `<br>`, a callout title's a space.
+  structural operations read the ref.
+- The serializer enforces it: a cell's newline is `<br>`, a callout title's a space.
 - **An empty callout title shows its type word, title-cased, and is never written**
   (`shownTitle`); a type change leaves the title alone. `callout-picker.spec.ts`.
 - **A callout's fold is a view, never an edit**: `-` folded, `+` open, reset when the note
@@ -296,9 +296,9 @@ view** (`paintMarkdownCode`); a callout's `[!type]` only where the parser opens 
 - **The grip's click opens `BlockMenu` on its run** or text's lines (`gripSelection`;
   right-click, Shift+F10); the gutter picks one. `block-menu-run.spec.ts`.
 - **Move to new note** (`useMoveToNewNote`): the new file is written before the source gives up its
-  blocks; a move that changes a meaning (a parted footnote, a `#heading` link) is refused,
-  never rewritten (`planMove`). Its undo entry carries the note (`beside`): undo and redo are
-  the hook's. `move-to-new-note.spec.ts`.
+  blocks; a move that changes a meaning (a parted footnote, a `#heading` link, from another
+  folder a file's path) is refused (`planMove`, `filesStay`); a note's path follows. A folder
+  gone is never remade. Undo and redo are the hook's (`beside`). `move-to-new-note.spec.ts`.
 - **Arrows stop on a divider, image or embed, enter every block with a field**; deletion
   steps over code.
 - **A caret taken back never scrolls** (`preventScroll`). `caret-navigation.spec.ts`.

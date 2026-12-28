@@ -8,6 +8,9 @@ import { MOD } from "./fixtures";
 const popover = (page: Page) => page.getByRole("dialog", { name: "Move to new note" });
 const name = (page: Page) => popover(page).getByRole("textbox", { name: "Name" });
 const create = (page: Page) => popover(page).getByRole("button", { name: "Create" });
+const folder = (page: Page) => page.getByTestId("move-to-note-folder");
+const picker = (page: Page) => page.getByTestId("move-picker");
+const FOLDER = "Untitled Folder";
 const item = (page: Page) => page.getByRole("menuitem", { name: "Move to new note…" });
 
 async function source(page: Page) {
@@ -106,12 +109,17 @@ test("Escape, Cancel and a press outside change nothing, and the keys are the no
 test("Tab stays inside, and Enter on Cancel cancels", async ({ page }) => {
   await start(page);
   await openPopover(page);
+  const cancel = popover(page).getByRole("button", { name: "Cancel" });
   await page.keyboard.press("Tab");
-  await expect(popover(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(folder(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(name(page)).toBeFocused();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(popover(page)).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /^Plan/ })).toHaveCount(0);
@@ -157,22 +165,12 @@ test("a footnote that would be parted from its reference is refused in words", a
   expect(await source(page)).toBe(md);
 });
 
-const picker = (page: Page) => page.getByTestId("move-picker");
-const folder = (page: Page) => page.getByTestId("move-to-note-folder");
-
-/** A folder made from the sidebar's own button. */
-async function makeFolder(page: Page, called: string) {
-  await page.getByRole("button", { name: "New folder" }).first().click();
-  await page.keyboard.type(called);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("treeitem", { name: called })).toBeVisible();
-}
-
 test("the folder opens the Move to… picker; the name typed survives a choice and a cancel", async ({
   page,
 }) => {
   await start(page);
-  await makeFolder(page, "Trips");
+  await page.getByRole("button", { name: "New folder" }).click();
+  await expect(page.getByRole("treeitem", { name: FOLDER })).toBeVisible();
   await page.locator('[data-editor] [data-block-type="h2"]').click();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Shift+ArrowDown");
@@ -203,19 +201,19 @@ test("the folder opens the Move to… picker; the name typed survives a choice a
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(folder(page)).toHaveText("Trips");
+  await expect(folder(page)).toHaveText(FOLDER);
   await expect(name(page)).toBeFocused();
   await expect(name(page)).toHaveValue("Ideas");
   // The choice is what the picker ticks now, and the root can be had back.
   await folder(page).click();
-  await expect(picker(page).getByRole("treeitem", { name: "Trips" })).toHaveAttribute(
+  await expect(picker(page).getByRole("treeitem", { name: FOLDER })).toHaveAttribute(
     "aria-current",
     "location",
   );
   await picker(page).getByRole("treeitem", { name: "Notes" }).click();
   await expect(folder(page)).toHaveText("Notes");
   await folder(page).click();
-  await picker(page).getByRole("treeitem", { name: "Trips" }).click();
+  await picker(page).getByRole("treeitem", { name: FOLDER }).click();
   await name(page).press("Enter");
   await expect(popover(page)).toHaveCount(0);
 

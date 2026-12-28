@@ -118,12 +118,12 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 - `PathTreeMenu` shows the crumb's parent's contents with the path to the open note expanded
   (`crumbScope`); `…` shows the root. A root note's path has a folder glyph to click.
-- Tree keys on a document listener; **a press outside closes and is not swallowed** (no backdrop).
+- **A press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
-  folder ticked. Row body chooses, chevron expands. A folder being moved and its subtree are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
-- **Every move ends in `moveNotesTo` / `moveFolderTo`**: notes via `bulkMoveNotes`.
-  **The destination is shown, never announced**: revealed and
-  marked in a showing sidebar, no toast; a sidebar drag skips the reveal.
+  folder ticked. Row body chooses, chevron expands. Moved folders are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
+- **Every move ends in `moveItems`, notes before folders** (a folder's rename flushes them;
+  after it, they are taken as the disk's). **Shown, never announced**: revealed and marked, no
+  toast; a sidebar drag skips the reveal.
 
 ## Sidebar
 
@@ -142,29 +142,27 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
-- The active note is never bold or accent; only structure and actions get a glyph; an unnamed note reads `Untitled`, muted.
+- The active note is never bold; only structure and actions get a glyph.
 - **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
-  at once, eight across; the chosen tile is `BG.chosen`, past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
+  at once; the chosen tile is `BG.chosen`. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
 - **A row stays lit while its menu or folder picker is open.**
+- **Notes and folders are selected together** (`useMultiSelect`; ⌘-click; ⇧-click, from the
+  last click, else the open note). Lit is counted, a folder and a note in it
+  as two; an action takes `topLevel`. The open note, no pill. **Two or more share one menu**, by key too; one outside, its own. `sidebar-selection.spec.ts`.
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
-  role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
-  (`rowMenuAnchor`) so a flipped menu clears the row.
-- A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical; the root is a
-  folder.
+  role="button" tabIndex={-1}` (axe: no nested button). A flipped menu clears its row
+  (`rowMenuAnchor`).
+- A note renames inline on double-click; a folder only from its menu, committing once. One `role="tree"`, the vault row a sibling (axe). Folders first, alphabetical.
 - **The tree is one Tab stop** (roving: last focused row, else the open note).
-  `visibleTreeRows` / `treeMove` (`treeNav.ts`) are the order and the arrows; rows
-  carry `aria-level`/`setsize`/`posinset`. Enter opens, F2 renames, ⌘⌫ deletes, Shift+F10 its
+  `visibleTreeRows` / `treeMove` (`treeNav.ts`) are the order and the arrows. Enter opens, F2 renames, ⌘⌫ deletes, Shift+F10 its
   menu, Escape back to the note; ⌃⌘S lands on the open
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
-- **The divider is 1px; hovered or held, 2px centred**; mid-drag nothing
-  else takes the pointer. `chrome-row.spec.ts`.
+- **The divider is 1px; hovered or held, 2px centred**. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
-  popup too): a folder, or the location row (the popup's head row; empty space under the
-  rows lights it), only if the drop would move something. A rest opens a closed folder, a
-  cancel shuts it. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
+  popup too): a folder, or the location row (empty space under the rows lights it), only if the drop would move something. A rest opens a closed folder. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
 
 ## Search is a palette, not a panel
 

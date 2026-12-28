@@ -173,11 +173,9 @@ describe("the Move to… picker's helpers", () => {
   });
 
   it("the folder being moved and its subtree are disabled, kept in place, and never open", () => {
-    const rows = pickerRows(
-      tree,
-      new Set(["University", "University/Archive"]),
+    const rows = pickerRows(tree, new Set(["University", "University/Archive"]), [
       "University/Archive",
-    );
+    ]);
     expect(rows.map((r) => `${r.name}${r.disabled ? "×" : ""}${r.open ? "▾" : ""}`)).toEqual([
       "Notes▾",
       "Personal",

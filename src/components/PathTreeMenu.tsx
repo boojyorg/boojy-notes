@@ -93,8 +93,10 @@ export interface PickTarget {
   label: string;
   /** Where the thing is now: a folder path, null for the root, undefined for more than one folder. */
   current: string | null | undefined;
-  /** A folder being moved: it and its subtree take nothing. */
-  excluded?: string | null;
+  /** What the root is called, where the surface under the picker names it too. */
+  rootName?: string;
+  /** The folders being moved: each and its subtree take nothing. */
+  excluded?: readonly string[];
   onPick: (folder: string | null) => void;
 }
 
@@ -162,7 +164,7 @@ export default function PathTreeMenu({
     () => scopeContents(folderTree, sortedRootNotes, scope),
     [folderTree, sortedRootNotes, scope],
   );
-  const excluded = pick?.excluded ?? null;
+  const excluded = pick?.excluded;
   const rows: (TreeRow | PickRow)[] = useMemo(
     () => (pick ? pickerRows(folderTree, expanded, excluded) : visibleRows(contents, expanded)),
     [pick, folderTree, excluded, contents, expanded],
@@ -370,7 +372,7 @@ export default function PathTreeMenu({
         }}
       >
         <FolderGlyph path={row.path} open={row.open} plain={row.disabled} />
-        <span style={labelStyle}>{row.name}</span>
+        <span style={labelStyle}>{(isRoot && pick?.rootName) || row.name}</span>
         {current && (
           <span
             data-testid="pick-current"

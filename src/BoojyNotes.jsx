@@ -32,7 +32,8 @@ const SetupDialog = React.lazy(() => import("./components/settings/SetupDialog")
 import ContextMenu from "./components/ContextMenu";
 import PathTreeMenu from "./components/PathTreeMenu";
 import FolderStylePicker from "./components/FolderStylePicker";
-import { sharedFolder } from "./utils/pathTree";
+import { itemCount, sharedParent, topLevel } from "./utils/rowSelection";
+import { folderKey } from "./utils/treeNav";
 import SlashMenu from "./components/SlashMenu";
 import LinkPicker from "./components/LinkPicker";
 import TagMenu from "./components/TagMenu";
@@ -830,6 +831,7 @@ export default function BoojyNotes() {
     moveFolder,
     deleteFolder,
     createFolder,
+    createNamedFolder,
     duplicateFolder,
     createDraftNote,
     discardDraft,
@@ -953,23 +955,22 @@ export default function BoojyNotes() {
     setToolbarState,
     blockSelectionRef,
   });
-  const multiSelectRef = useRef(null);
+  const selectionRef = useRef(null);
   const clearSelectionRef = useRef(null);
   // Read by the paste handler (frozen at mount) to paint wikilinks when it
   // repaints a block directly; filled below once useWikilinkHandlers runs.
   const noteTitleSetRef = useRef(null);
-  // The drag's moves are the app's own (`moveNotesTo`, `moveFolderTo`,
-  // defined below with the selection they clear), read through a ref at drop
+  // The drag's moves are the app's own (`moveItems`, defined below
+  // with the selection it clears), read through a ref at drop
   // time; the hook's handlers are made once.
   const moveRef = useRef(null);
   const { sidebarDrag, handleSidebarPointerDown, cancelSidebarDrag, rowTouch } = useSidebarDrag({
     noteDataRef,
-    moveNotes: (ids, folder, opts) => moveRef.current?.moveNotesTo(ids, folder, opts),
+    moveItems: (items, folder, opts) => moveRef.current?.moveItems(items, folder, opts),
     placePin: (id, before) => moveRef.current?.placePin(id, before),
     sidebarScrollRef,
-    selectedNotesRef: multiSelectRef,
+    selectionRef,
     clearSelectionRef: clearSelectionRef,
-    moveFolder: (path, parent, opts) => moveRef.current?.moveFolderTo(path, parent, opts),
     setFolderOpen: (path, open) =>
       setExpanded((prev) => (!!prev[path] === open ? prev : { ...prev, [path]: open })),
   });
@@ -1344,24 +1345,30 @@ export default function BoojyNotes() {
   });
 
   // ── Multi-select ────────────────────────────────────────────────────
-  const { selectedNotes, handleNoteClick, clearSelection } = useMultiSelect({
-    folderTree,
-    sortedRootNotes,
-    expanded,
-    noteDataRef,
-    openNote: setActiveNote,
-  });
+  const { selection, handleNoteClick, handleFolderClick, selectRows, clearSelection } =
+    useMultiSelect({
+      folderTree,
+      sortedRootNotes,
+      expanded,
+      noteDataRef,
+      activeNote,
+      openNote: setActiveNote,
+      toggleFolder: toggle,
+      resetKey: notesDir,
+    });
 
-  multiSelectRef.current = selectedNotes;
+  selectionRef.current = selection;
   clearSelectionRef.current = clearSelection;
+
+  // The row a menu was opened from, one of several selected or not.
+  const menuRowType = ctxMenu?.rowType ?? ctxMenu?.type;
 
   // The foot of a note's ··· menu (the header's, or one row's): its length and
   // when it was last edited, by the sort's own clock (`recencyOf`). A note
   // whose text is not here (offloaded, unreadable) has no count; one with no
   // file yet (a draft) has no time.
   const menuNote =
-    (ctxMenu?.type === "header" || (ctxMenu?.type === "note" && selectedNotes.size <= 1)) &&
-    ctxMenu.id
+    (ctxMenu?.type === "header" || ctxMenu?.type === "note") && ctxMenu.id
       ? noteData[ctxMenu.id]
       : null;
   const menuFooter = menuNote
@@ -1428,41 +1435,37 @@ export default function BoojyNotes() {
     ],
   );
 
+  const countNotesIn = useCallback(
+    (folderPath) =>
+      Object.values(noteDataRef.current || {}).filter(
+        (n) => n.folder && withinFolder(n.folder, folderPath),
+      ).length,
+    [noteDataRef],
+  );
   const confirmDeleteFolder = useCallback(
     async (folderPath) => {
-      const count = Object.values(noteDataRef.current || {}).filter(
-        (n) => n.folder && withinFolder(n.folder, folderPath),
-      ).length;
+      const count = countNotesIn(folderPath);
       const name = baseName(folderPath);
       if (!(await askBeforeDeleting("folder", { count, name }))) return;
       deleteFolder(folderPath);
     },
-    [deleteFolder, askBeforeDeleting, noteDataRef],
+    [deleteFolder, askBeforeDeleting, countNotesIn],
   );
 
-  const bulkDeleteNotes = useCallback(
-    async (ids) => {
-      if (!(await askBeforeDeleting("bulk", { count: ids.length }))) return;
-      for (const id of ids) deleteNote(id);
+  // The sidebar's selection: always asked about, the notes inside its folders
+  // counted, once each. The title counts the rows selected.
+  const confirmDeleteItems = useCallback(
+    async (items) => {
+      const { notes, folders } = topLevel(items, noteDataRef.current);
+      const inside = folders.reduce((sum, path) => sum + countNotesIn(path), 0);
+      const count = notes.length + inside;
+      const ctx = { count, inside, folders: items.folders.length, selected: itemCount(items) };
+      if (!(await askBeforeDeleting("bulk", ctx))) return;
+      for (const path of folders) deleteFolder(path);
+      for (const id of notes) deleteNote(id);
       clearSelection();
     },
-    [deleteNote, clearSelection, askBeforeDeleting],
-  );
-
-  // A location is a change of record, adopted without an undo entry; undo
-  // never moves a file (see restoreSnapshot in useHistory).
-  const bulkMoveNotes = useCallback(
-    (ids, folder) => {
-      adoptNoteData((prev) => {
-        const next = { ...prev };
-        for (const id of ids) {
-          if (next[id]) next[id] = { ...next[id], folder: folder || null };
-        }
-        return next;
-      });
-      clearSelection();
-    },
-    [adoptNoteData, clearSelection],
+    [deleteNote, deleteFolder, clearSelection, askBeforeDeleting, countNotesIn, noteDataRef],
   );
 
   // ── Moving, from wherever it was asked ──────────────────────────────
@@ -1509,37 +1512,62 @@ export default function BoojyNotes() {
       document.querySelector(`[data-note-id="${activeNote}"]`)?.scrollIntoView({ block: "center" }),
     );
   }, [revealSidebar, revealInSidebar, noteDataRef, activeNote]);
-  const moveNotesTo = useCallback(
-    (ids, folder, { reveal = true } = {}) => {
+  const moveItems = useCallback(
+    async (items, folder, { reveal = true } = {}) => {
+      const { notes, folders } = topLevel(items, noteDataRef.current);
       const dest = folder || null;
+      if (dest && folders.some((path) => withinFolder(dest, path))) return;
+      clearSelection();
       // Only what actually changes place is written or lit; a note dropped on
       // the folder it is in stays exactly as it was, pending edits included.
-      const moving = ids.filter(
+      const moving = notes.filter(
         (id) => noteDataRef.current[id] && (noteDataRef.current[id].folder || null) !== dest,
       );
-      if (moving.length === 0) {
-        clearSelection();
-        return;
+      // A location is a change of record, adopted without an undo entry; undo
+      // never moves a file (see restoreSnapshot in useHistory). The notes go
+      // first: a folder's move writes everything pending before it renames,
+      // and the change it then takes from the disk is never written.
+      if (moving.length > 0)
+        adoptNoteData((prev) => {
+          const next = { ...prev };
+          for (const id of moving) if (next[id]) next[id] = { ...next[id], folder: dest };
+          return next;
+        });
+      // One directory at a time. The disk names each one's final path (a
+      // de-duplicated name), so the reveal waits for the answers; one that
+      // could not move is said (useNoteCrud), and stays selected.
+      const landed = [];
+      const failed = [];
+      for (const path of folders) {
+        if (parentFolder(path) === dest) continue;
+        const at = await moveFolder(path, dest);
+        if (at) landed.push(at);
+        else failed.push(folderKey(path));
       }
-      bulkMoveNotes(moving, dest);
-      if (reveal) revealInSidebar(dest, { notes: moving });
+      if (reveal && moving.length + landed.length > 0)
+        revealInSidebar(dest, { notes: moving, folders: landed });
+      if (failed.length > 0 && notes.length + folders.length > 1) selectRows(failed);
     },
-    [noteDataRef, bulkMoveNotes, clearSelection, revealInSidebar],
+    [noteDataRef, adoptNoteData, moveFolder, clearSelection, selectRows, revealInSidebar],
   );
-  const moveFolderTo = useCallback(
-    (path, parent, { reveal = true } = {}) => {
-      // The disk names the folder's final path (a de-duplicated name), so the
-      // reveal waits for the answer.
-      moveFolder(path, parent || null).then((landed) => {
-        if (landed && reveal) revealInSidebar(parent || null, { folder: landed });
-      });
-    },
-    [moveFolder, revealInSidebar],
-  );
-  moveRef.current = { moveNotesTo, moveFolderTo, placePin, revealInSidebar };
+  moveRef.current = { moveItems, placePin, revealInSidebar };
 
+  // New folder with 3 items: named first, so a cancel makes nothing. It is
+  // made where the selected rows are, or at the root when they are apart.
+  const newFolderWith = async (items) => {
+    const parent = sharedParent(items, noteDataRef.current) ?? null;
+    const name = await requestConfirm({
+      title: `New folder with ${itemCount(items)}`,
+      message: parent ? `In “${baseName(parent)}”` : undefined,
+      field: { label: "Folder name" },
+      confirmLabel: "Create",
+    });
+    if (!name) return;
+    const path = await createNamedFolder(parent, name);
+    if (path) await moveItems(items, path);
+  };
   // The Move to… picker: what is being moved and where the menu that asked
-  // for it stood. `subject` is `{ kind: "notes", ids }` or `{ kind: "folder", path }`.
+  // for it stood. `subject` is `{ notes, folders }`.
   const [movePicker, setMovePicker] = useState(null);
   const openMovePicker = useCallback((subject, anchor) => setMovePicker({ subject, anchor }), []);
 
@@ -1605,6 +1633,7 @@ export default function BoojyNotes() {
     redo,
     createNote,
     createFolder,
+    clearRowSelection: selection.size > 0 ? clearSelection : undefined,
     revealSidebar,
     toggleSidebar,
     openSearch,
@@ -1656,27 +1685,19 @@ export default function BoojyNotes() {
   const closeMovePicker = useCallback(() => setMovePicker(null), []);
   const pickTarget = React.useMemo(() => {
     if (!movePicker) return null;
-    const { subject } = movePicker;
-    if (subject.kind === "folder") {
-      return {
-        label: `Move “${baseName(subject.path)}” to`,
-        current: parentFolder(subject.path),
-        excluded: subject.path,
-        onPick: (folder) => moveFolderTo(subject.path, folder),
-      };
-    }
-    const { ids } = subject;
-    const label =
-      ids.length === 1
-        ? `Move “${noteData[ids[0]]?.title || "Untitled"}” to`
-        : `Move ${ids.length} notes to`;
+    const { notes = [], folders = [] } = movePicker.subject;
+    const one = folders[0] ? baseName(folders[0]) : noteData[notes[0]]?.title || "Untitled";
     return {
-      label,
+      label:
+        notes.length + folders.length === 1
+          ? `Move “${one}” to`
+          : `Move ${itemCount(movePicker.subject)} to`,
       // Spread over more than one folder, the picker ticks nothing.
-      current: sharedFolder(ids.map((id) => noteData[id]?.folder ?? null)),
-      onPick: (folder) => moveNotesTo(ids, folder),
+      current: sharedParent(movePicker.subject, noteData),
+      excluded: folders,
+      onPick: (folder) => moveItems(movePicker.subject, folder),
     };
-  }, [movePicker, noteData, moveFolderTo, moveNotesTo]);
+  }, [movePicker, noteData, moveItems]);
 
   // The sidebar's divider, desktop only and only while the sidebar shows
   // (collapsed, its fill left a hairline down the window's left edge). On
@@ -1833,6 +1854,12 @@ export default function BoojyNotes() {
       {/* === MAIN AREA === */}
       <div
         id="main-content"
+        // A click anywhere but on a note's or a folder's row lets the
+        // sidebar's selection go; the rows decide for themselves.
+        onClick={(e) => {
+          if (selection.size > 0 && !e.target.closest("[data-note-id], [data-folder-path]"))
+            clearSelection();
+        }}
         style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}
       >
         {/* Sidebar wrapper */}
@@ -1860,19 +1887,21 @@ export default function BoojyNotes() {
             toggle={toggle}
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
-            ctxMenuNoteId={ctxMenu?.type === "note" ? ctxMenu.id : null}
-            ctxMenuFolderId={ctxMenu?.type === "folder" ? ctxMenu.id : (stylePicker?.path ?? null)}
+            ctxMenuNoteId={menuRowType === "note" ? ctxMenu.id : null}
+            ctxMenuFolderId={menuRowType === "folder" ? ctxMenu.id : (stylePicker?.path ?? null)}
             renameFolder={renameFolder}
             createFolder={createFolder}
             createNote={createNote}
             handleSidebarPointerDown={handleSidebarPointerDown}
             rowTouch={rowTouch}
-            selectedNotes={selectedNotes}
+            selection={selection}
             handleNoteClick={handleNoteClick}
+            handleFolderClick={handleFolderClick}
             clearSelection={clearSelection}
             onOpenSearch={openSearch}
             deleteNote={confirmDeleteNote}
             deleteFolder={confirmDeleteFolder}
+            deleteItems={confirmDeleteItems}
             notesDir={notesDir}
             vaults={vaults}
             otherFiles={otherFiles}
@@ -2029,8 +2058,8 @@ export default function BoojyNotes() {
         createFolder={createFolder}
         setRenamingFolder={setRenamingFolder}
         onRenameNote={startNoteRename}
-        selectedNotes={selectedNotes}
-        bulkDeleteNotes={bulkDeleteNotes}
+        onDeleteItems={confirmDeleteItems}
+        onNewFolderWith={newFolderWith}
         onMoveTo={openMovePicker}
         onStyleFolder={(path, anchor) => setStylePicker({ path, anchor })}
         footer={menuFooter}
@@ -2174,7 +2203,7 @@ export default function BoojyNotes() {
 
       <ConfirmDialog
         confirm={confirmState}
-        onConfirm={() => resolveConfirm(true)}
+        onConfirm={resolveConfirm}
         onCancel={() => resolveConfirm(false)}
         onAlt={() => resolveConfirm("alt")}
       />
