@@ -35,7 +35,8 @@ import {
   type TreeRow,
   visibleRows,
 } from "../utils/pathTree";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon } from "./Icons";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from "./Icons";
+import FolderGlyph from "./FolderGlyph";
 import Collapsible, { GuidedGroup } from "./Collapsible";
 import { treeIndent } from "../utils/treeStep";
 import { fromTouch } from "../utils/touch";
@@ -368,7 +369,7 @@ export default function PathTreeMenu({
           boxShadow: highlighted && keyed && !row.disabled ? ring : undefined,
         }}
       >
-        <FolderIcon open={row.open} />
+        <FolderGlyph path={row.path} open={row.open} plain={row.disabled} />
         <span style={labelStyle}>{row.name}</span>
         {current && (
           <span
@@ -480,7 +481,7 @@ export default function PathTreeMenu({
             boxShadow: highlighted && keyed ? ring : undefined,
           }}
         >
-          <FolderIcon open={isOpen} />
+          <FolderGlyph path={folder._path} open={isOpen} />
           <span style={labelStyle}>{folder.name}</span>
         </button>
         {hasChildren && (
@@ -607,7 +608,7 @@ export default function PathTreeMenu({
                   userSelect: "none",
                 }}
               >
-                <FolderIcon open />
+                <FolderGlyph path={scope} open />
                 <span style={labelStyle}>{scopeName}</span>
               </div>
               {/* No role: these are the tree's own top-level items, drawn

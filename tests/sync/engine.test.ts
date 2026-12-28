@@ -8,6 +8,11 @@ import {
   syncPass,
 } from "../../src/sync/engine";
 import { RemoteFolderMissingError, RemoteNotFoundError } from "../../src/sync/types";
+import {
+  type FolderStyle,
+  parseFolderStyles,
+  serializeFolderStyles,
+} from "../../src/utils/folderStyles";
 import { parsePins, serializePins } from "../../src/utils/pinned";
 import { Crash, FakeDropbox, FakeLocal } from "./fakes";
 
@@ -1789,7 +1794,7 @@ describe("the account check, made while Dropbox is asked what changed", () => {
   });
 });
 
-describe("the pinned notes: the one hidden file that syncs, merged when both sides change it", () => {
+describe("the pinned notes: a hidden file that syncs, merged when both sides change it", () => {
   const PINS = ".boojy/pinned.json";
   const pins = (...paths: string[]) => serializePins(paths);
   const NOTES = { "A.md": "a", "B.md": "b", "C.md": "c", "D.md": "d" };
@@ -1803,7 +1808,7 @@ describe("the pinned notes: the one hidden file that syncs, merged when both sid
     return env;
   };
 
-  it("comes down from Dropbox and goes up from the phone; no other hidden file does", async () => {
+  it("comes down from Dropbox and goes up from the phone; a hidden file that is not the app's own does not", async () => {
     const env = await started({ ...NOTES, [PINS]: pins("A.md"), ".boojy/other.json": "{}" });
     expect(env.phone.paths()).toEqual([PINS, ...Object.keys(NOTES)]);
     env.phone.type(PINS, pins("A.md", "B.md"));
@@ -1984,5 +1989,78 @@ describe("the pinned notes: the one hidden file that syncs, merged when both sid
       expect((await env.settle()).attention).toEqual([]);
       expect(env.phone.paths()).toEqual([PINS]);
     });
+  });
+});
+
+describe("folders' icons and colours sync as the pins do, in a file of their own", () => {
+  const STYLES = ".boojy/folders.json";
+  const PINS = ".boojy/pinned.json";
+  const styles = (folders: Record<string, FolderStyle>) =>
+    serializeFolderStyles(new Map(Object.entries(folders)));
+  const bothHold = (env: ReturnType<typeof setup>, folders: Record<string, FolderStyle>) => {
+    expect(Object.fromEntries(parseFolderStyles(env.phone.text(STYLES)))).toEqual(folders);
+    expect(env.dropbox.read(STYLES)).toBe(env.phone.text(STYLES));
+  };
+  const WORK = { Work: { icon: "star", colour: "blue" } };
+  const begun = () =>
+    started({ "Work/A.md": "a", [STYLES]: styles(WORK), [PINS]: serializePins(["Work/A.md"]) });
+
+  it("goes across whichever side changed it, and then there is nothing to do", async () => {
+    const env = await begun();
+    bothHold(env, WORK);
+    env.phone.type(STYLES, styles({ Work: { icon: "house" } }));
+    await env.settle();
+    bothHold(env, { Work: { icon: "house" } });
+    await env.dropbox.macWrite(STYLES, styles({ Work: { icon: "car" } }));
+    await env.settle();
+    bothHold(env, { Work: { icon: "car" } });
+    expect(await env.callsDuring(env.sync)).toEqual(["listContinue"]);
+  });
+
+  it("an icon changed on the phone and a colour on the Mac are both kept, with no conflicted copy", async () => {
+    const env = await begun();
+    env.phone.type(STYLES, styles({ Work: { icon: "house", colour: "blue" } }));
+    await env.dropbox.macWrite(STYLES, styles({ Work: { icon: "star" }, New: { colour: "red" } }));
+    await env.settle();
+    bothHold(env, { Work: { icon: "house" }, New: { colour: "red" } });
+    expect(env.dropbox.paths()).toEqual([STYLES, PINS, "Work/A.md"]);
+    expect(parsePins(env.phone.text(PINS))).toEqual(["Work/A.md"]);
+  });
+
+  it("a merge cut short comes to the same", async () => {
+    const env = await begun();
+    env.phone.type(STYLES, styles({ Work: { icon: "house", colour: "blue" } }));
+    await env.dropbox.macWrite(STYLES, styles({ Work: { icon: "star", colour: "pink" } }));
+    env.dropbox.failAt("upload");
+    await expect(env.sync()).rejects.toBeInstanceOf(Crash);
+    await env.settle();
+    bothHold(env, { Work: { icon: "house", colour: "pink" } });
+  });
+
+  it("is never deleted by a sync, and an unreadable one has no say", async () => {
+    const env = await begun();
+    env.dropbox.macDelete(STYLES);
+    await env.settle();
+    bothHold(env, WORK);
+    env.phone.type(STYLES, styles({ Work: { colour: "green" } }));
+    await env.dropbox.macWrite(STYLES, "{ not json");
+    await env.settle();
+    bothHold(env, { Work: { colour: "green" } });
+  });
+
+  it("a phone that synced before the app knew the file takes it, and still merges its pins", async () => {
+    const env = await begun();
+    // The record as the version before wrote it: no bases, the pins' own, the file never synced.
+    const record = JSON.parse(env.phone.record ?? "{}");
+    record.pins = { hash: record.bases[PINS].hash, pinned: ["Work/A.md"] };
+    delete record.bases;
+    delete record.synced[STYLES];
+    env.phone.record = JSON.stringify(record);
+    env.phone.files.delete(STYLES);
+    env.phone.type(PINS, serializePins([]));
+    await env.dropbox.macWrite(PINS, serializePins(["Work/A.md", "B.md"]));
+    await env.settle();
+    bothHold(env, WORK);
+    expect(parsePins(env.dropbox.read(PINS))).toEqual(["B.md"]);
   });
 });

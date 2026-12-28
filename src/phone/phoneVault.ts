@@ -3,6 +3,16 @@ import type { LocalStore } from "../sync/types";
 import type { Note, NoteData } from "../types/notes";
 import { attachmentRef, pickAttachment } from "../utils/attachmentPath";
 import { applyEol, blocksToMarkdown, detectEol, markdownToBlocks } from "../utils/markdown";
+import {
+  changeFolderStyles,
+  FOLDER_STYLES_FILE,
+  type FolderStyleChange,
+  type FolderStyleChoice,
+  type FolderStyleList,
+  parseFolderStyles,
+  serializeFolderStyles,
+} from "../utils/folderStyles";
+import { VAULT_FILES } from "../sync/vaultFiles";
 import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from "../utils/pinned";
 import { genNoteId } from "../utils/storage";
 import type { FileOps } from "./files";
@@ -97,6 +107,10 @@ export interface PhoneVaultAPI {
   togglePin(id: string): Promise<string[]>;
   placePin(id: string, beforeId: string | null): Promise<string[]>;
   onPinsChanged(cb: Listener<void>): () => void;
+  /** Folders' icons and colours, by path (`.boojy/folders.json`). */
+  readFolderStyles(): Promise<FolderStyleList>;
+  styleFolder(path: string, choice: FolderStyleChoice): Promise<FolderStyleList>;
+  onFolderStylesChanged(cb: Listener<void>): () => void;
   onFileChanged(cb: Listener<PhoneNote>): () => void;
   onFileMoved(cb: Listener<PhoneNote>): () => void;
   onFileDeleted(cb: Listener<void>): () => void;
@@ -306,6 +320,7 @@ export function createPhoneVault(
     bin: new Set<Listener<void>>(),
     attachments: new Set<Listener<void>>(),
     pins: new Set<Listener<void>>(),
+    folderStyles: new Set<Listener<void>>(),
   };
   const emit = <T>(set: Set<Listener<T>>, payload: T) => {
     for (const cb of set) cb(payload);
@@ -342,8 +357,8 @@ export function createPhoneVault(
 
   // ─── Pinned notes: `.boojy/pinned.json`, the desktop's file by the desktop's rules ───
 
-  const pinsText = async () => {
-    const bytes = await files.read(abs(PINS_FILE));
+  const vaultFileText = async (rel: string) => {
+    const bytes = await files.read(abs(rel));
     return bytes ? new TextDecoder().decode(bytes) : null;
   };
   /**
@@ -351,7 +366,7 @@ export function createPhoneVault(
    * the list comes out as it went in, and only a pin makes the file.
    */
   const changePinFile = async (change: PinChange) => {
-    const text = await pinsText();
+    const text = await vaultFileText(PINS_FILE);
     if (text === null && !("toggle" in change || "placed" in change)) return;
     const before = parsePins(text);
     const after = changePins(before, change);
@@ -368,7 +383,7 @@ export function createPhoneVault(
   /** The pinned notes this phone knows, by id, in order. */
   const pinnedIds = async () => {
     await loadIndex();
-    return parsePins(await pinsText()).flatMap((rel) => idAt(rel) ?? []);
+    return parsePins(await vaultFileText(PINS_FILE)).flatMap((rel) => idAt(rel) ?? []);
   };
   const pinChange = (change: (rel: string) => PinChange, id: string) =>
     lock(async () => {
@@ -376,6 +391,27 @@ export function createPhoneVault(
       if (rel) await changePinFile(change(rel));
       return pinnedIds();
     });
+
+  // ─── Folders' icons and colours: `.boojy/folders.json`, by the same rules ───
+
+  const changeFolderStylesFile = async (change: FolderStyleChange) => {
+    const text = await vaultFileText(FOLDER_STYLES_FILE);
+    if (text === null && !("path" in change)) return;
+    const before = parseFolderStyles(text);
+    const next = serializeFolderStyles(changeFolderStyles(before, change));
+    if (next === serializeFolderStyles(before)) return;
+    await files.write(abs(FOLDER_STYLES_FILE), encoder.encode(next));
+    emit(listeners.folderStyles, undefined);
+    onLocalChange();
+  };
+  const folderStylesFollow = (change: FolderStyleChange) =>
+    changeFolderStylesFile(change).catch((error) =>
+      console.error("The folders' icons could not be updated", error),
+    );
+  const folderStyleList = async (): Promise<FolderStyleList> => [
+    ...parseFolderStyles(await vaultFileText(FOLDER_STYLES_FILE)),
+  ];
+
   const idAt = (rel: string) => {
     const key = rel.toLowerCase();
     for (const [id, p] of Object.entries(index ?? {})) if (p.toLowerCase() === key) return id;
@@ -898,6 +934,8 @@ export function createPhoneVault(
         const name = sanitizeFolderName(rel.split("/").pop() ?? "");
         const path = await freeName(parentOf(rel), name, "");
         await files.mkdir(abs(path));
+        // A new folder is plain, whatever a folder once here was given.
+        await folderStylesFollow({ removed: path });
         onLocalChange();
         return { path };
       }),
@@ -922,6 +960,7 @@ export function createPhoneVault(
           if (rel.startsWith(`${from}/`)) idx[id] = path + rel.slice(from.length);
         }
         await saveIndex();
+        await folderStylesFollow({ moved: [from, path] });
         onLocalChange();
         return { path };
       }),
@@ -937,7 +976,10 @@ export function createPhoneVault(
           return true;
         };
         const removed = await removeIfEmpty(rel);
-        if (removed) onLocalChange();
+        if (removed) {
+          await folderStylesFollow({ removed: rel });
+          onLocalChange();
+        }
         return { removed };
       }),
 
@@ -1034,6 +1076,14 @@ export function createPhoneVault(
     placePin: (id: string, beforeId: string | null) =>
       pinChange((rel) => ({ placed: rel, before: (beforeId && index?.[beforeId]) || null }), id),
     onPinsChanged: subscribe(listeners.pins),
+
+    readFolderStyles: () => lock(folderStyleList),
+    styleFolder: (path: string, choice: FolderStyleChoice) =>
+      lock(async () => {
+        if (await files.exists(abs(path))) await changeFolderStylesFile({ path, choice });
+        return folderStyleList();
+      }),
+    onFolderStylesChanged: subscribe(listeners.folderStyles),
   };
 
   // ─── What the sync engine calls ───
@@ -1208,9 +1258,10 @@ export function createPhoneVault(
         const found = await walk();
         await hashChanged(found.files);
         await saveHashes();
-        // The one hidden file that syncs, asked for by name: the walk and
-        // every other listing go on leaving dot files out.
-        if (await files.exists(abs(PINS_FILE))) found.files.push(PINS_FILE);
+        // The hidden files that sync, asked for by name: the walk and every
+        // other listing go on leaving dot files out.
+        for (const rel of VAULT_FILES.keys())
+          if (await files.exists(abs(rel))) found.files.push(rel);
         return found;
       }),
     read: (rel) => lock(() => files.read(abs(rel))),
@@ -1246,6 +1297,7 @@ export function createPhoneVault(
         }
         if (newFolder) emit(listeners.folders, undefined);
         if (rel === PINS_FILE) emit(listeners.pins, undefined);
+        if (rel === FOLDER_STYLES_FILE) emit(listeners.folderStyles, undefined);
         return true;
       }),
 

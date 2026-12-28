@@ -18,6 +18,7 @@ import {
   HistoryIcon,
   LinkIcon,
   OpenNoteIcon,
+  PaletteIcon,
 } from "./Icons";
 import { SHOW_IN_FOLDER_LABEL } from "./settings/SettingsPrimitives";
 import { isMac, isPhone } from "../utils/platform";
@@ -85,6 +86,8 @@ const ContextMenu = memo(function ContextMenu({
   // Opens the Move to… picker for `subject` ({ kind: "notes", ids } or
   // { kind: "folder", path }) at this menu's anchor; the menu closes first.
   onMoveTo,
+  // Opens the icon and colour picker for the folder at `path`, at this menu's anchor.
+  onStyleFolder,
   // A file that is not a note (a PDF, an attachment), by its vault path.
   openFile,
   revealFile,
@@ -345,7 +348,7 @@ const ContextMenu = memo(function ContextMenu({
           : ctxMenu.type === "viewed-file" && viewedFile
             ? viewedItems(viewedFile)
             : [
-                // Five items, each with its glyph, and no rule: the menu opens
+                // Each item with its glyph, and no rule: the menu opens
                 // from the folder's own row, so the anchoring already says
                 // "here". Duplicate and Delete keep their noun, because each
                 // takes the whole tree, notes and other files alike. The glyphs
@@ -364,6 +367,11 @@ const ContextMenu = memo(function ContextMenu({
                   label: "Rename",
                   icon: <PencilIcon />,
                   action: run(() => setRenamingFolder(ctxMenu.id)),
+                },
+                {
+                  label: "Icon and colour",
+                  icon: <PaletteIcon />,
+                  action: run(() => onStyleFolder?.(ctxMenu.id, anchor)),
                 },
                 // The phone's vault cannot copy a folder yet: offered there, it only failed.
                 ...(isPhone

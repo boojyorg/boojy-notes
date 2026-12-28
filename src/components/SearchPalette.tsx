@@ -25,7 +25,8 @@ import { NAV_BAR_H, STATUS_BAR_H, atScale } from "../utils/uiScale";
 import { tagPillStyle } from "../styles/tagPill";
 import type { NoteData } from "../types/notes";
 import { otherFileKind, splitExtension, type OtherFile } from "../utils/otherFiles";
-import { CloseIcon, FolderIcon, OtherFileIcon, PlusIcon, SearchIcon } from "./Icons";
+import { CloseIcon, OtherFileIcon, PlusIcon, SearchIcon } from "./Icons";
+import FolderGlyph from "./FolderGlyph";
 import { renderHighlightedTitle, renderSnippet } from "./SearchParts";
 import { SCRIM } from "./settings/SettingsPrimitives";
 import { fromTouch } from "../utils/touch";
@@ -530,7 +531,7 @@ export default function SearchPalette({
               }}
             >
               <span style={glyph}>
-                <FolderIcon size={13} />
+                <FolderGlyph path={folderFilter} size={13} />
               </span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {folderName}
@@ -688,7 +689,7 @@ export default function SearchPalette({
                   return (
                     <button key={rowKey(row)} {...rowProps(i)} onClick={() => act(row)}>
                       {glyphRow(
-                        <FolderIcon size={14} />,
+                        <FolderGlyph path={row.folder.path} size={14} />,
                         renderHighlightedTitle(row.folder.name, row.folder.nameRanges, accentText),
                         folderPath(row.folder.parent),
                       )}

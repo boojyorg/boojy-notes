@@ -9,6 +9,18 @@ import {
   saveIndex,
   walkNoteFiles,
 } from "./noteFileManager.js";
+import {
+  changeFolderStylesFile,
+  folderStylesFollow,
+  onFolderStylesChanged,
+  readFolderStyles,
+} from "./folderStyles.js";
+import {
+  FOLDER_COLOURS,
+  FOLDER_ICONS,
+  type FolderStyleChoice,
+  type FolderStyleList,
+} from "../src/utils/folderStyles.js";
 import { isDeletableOsCruft, isSameEntry, isSkippedName } from "./vaultFs.js";
 
 /**
@@ -179,7 +191,10 @@ export function createFolder(notesDir: string, requestedRel: string): { path: st
   const { parentAbs, name } = splitTarget(notesDir, requestedRel);
   const finalAbs = ensureUniqueDirPath(path.join(parentAbs, sanitizeFolderName(name)));
   fs.mkdirSync(finalAbs);
-  return { path: realRelPath(notesDir, finalAbs) };
+  const rel = realRelPath(notesDir, finalAbs);
+  // A new folder is plain, whatever a folder once here was given.
+  folderStylesFollow(notesDir, { removed: rel });
+  return { path: rel };
 }
 
 /**
@@ -226,7 +241,9 @@ export function renameFolder(
   }
   saveIndex(notesDir);
 
-  return { path: realRelPath(notesDir, finalAbs) };
+  const rel = realRelPath(notesDir, finalAbs);
+  folderStylesFollow(notesDir, { moved: [oldRel, rel] });
+  return { path: rel };
 }
 
 /** What a folder copy answers with: the path the disk holds, every folder
@@ -268,6 +285,7 @@ export function duplicateFolder(
   saveIndex(notesDir);
 
   const newRel = realRelPath(notesDir, targetAbs);
+  folderStylesFollow(notesDir, { copied: [rel, newRel] });
   const folders = readAllFolders(notesDir).filter(
     (f) => f === newRel || f.startsWith(`${newRel}/`),
   );
@@ -300,14 +318,43 @@ export function deleteFolderIfEmpty(
 ): { removed: boolean } {
   const abs = resolveVaultDir(notesDir, rel);
   if (!abs) throw new Error("The folder path is not inside the vault");
-  if (!isDirectory(abs)) return { removed: true };
-  if (!isEffectivelyEmpty(abs)) return { removed: false };
-  guard.suppressTree(abs);
-  fs.rmSync(abs, { recursive: true, force: true });
+  if (isDirectory(abs)) {
+    if (!isEffectivelyEmpty(abs)) return { removed: false };
+    guard.suppressTree(abs);
+    fs.rmSync(abs, { recursive: true, force: true });
+  }
+  folderStylesFollow(notesDir, { removed: rel });
   return { removed: true };
 }
 
-export function registerFolderIPC(getNotesDir: () => string, guard: FolderWatcherGuard) {
+/**
+ * The icon or colour picked for a folder, kept in the vault: only for a folder
+ * that is there, and only what the picker offers.
+ */
+export function styleFolder(notesDir: string, rel: string, choice: FolderStyleChoice) {
+  const abs = resolveVaultDir(notesDir, rel);
+  const icon = FOLDER_ICONS.find(({ id }) => id === choice?.icon);
+  const colour = FOLDER_COLOURS.find(({ id }) => id === choice?.colour);
+  if (!abs || !isDirectory(abs) || (!icon && !colour)) return readFolderStyles(notesDir);
+  return changeFolderStylesFile(notesDir, {
+    path: rel,
+    choice: { ...(icon && { icon: icon.id }), ...(colour && { colour: colour.id }) },
+  });
+}
+
+export function registerFolderIPC(
+  getNotesDir: () => string,
+  guard: FolderWatcherGuard,
+  tellWindow: (channel: string) => void,
+) {
+  onFolderStylesChanged(() => tellWindow("folder-styles-changed"));
+  ipcMain.handle("read-folder-styles", (): FolderStyleList => [...readFolderStyles(getNotesDir())]);
+  ipcMain.handle(
+    "style-folder",
+    (_event, rel: string, choice: FolderStyleChoice): FolderStyleList => [
+      ...styleFolder(getNotesDir(), rel, choice),
+    ],
+  );
   ipcMain.handle("read-folders", () => readAllFolders(getNotesDir()));
   ipcMain.handle("read-other-files", () => readOtherFiles(getNotesDir()));
   ipcMain.handle("create-folder", (_event, rel: string) => createFolder(getNotesDir(), rel));

@@ -31,6 +31,7 @@ const PhoneSettings = React.lazy(() => import("./phone/PhoneSettings"));
 const SetupDialog = React.lazy(() => import("./components/settings/SetupDialog"));
 import ContextMenu from "./components/ContextMenu";
 import PathTreeMenu from "./components/PathTreeMenu";
+import FolderStylePicker from "./components/FolderStylePicker";
 import { sharedFolder } from "./utils/pathTree";
 import SlashMenu from "./components/SlashMenu";
 import LinkPicker from "./components/LinkPicker";
@@ -80,6 +81,8 @@ import { linkTargetIn } from "./utils/embedTarget";
 import { useEditorFocusUX } from "./hooks/useEditorFocusUX";
 import { hasWindowStrip, isElectron, isPhone, isWeb, keyBarInWeb } from "./utils/platform";
 import { usePinned } from "./hooks/usePinned";
+import { useFolderStyles } from "./hooks/useFolderStyles";
+import { FolderStylesContext } from "./context/FolderStylesContext";
 import { STATUS_BAR_H, drawnScale } from "./utils/uiScale";
 import { usePhoneScreens } from "./phone/usePhoneScreens";
 import { toastFoot } from "./phone/HomeChrome";
@@ -993,6 +996,12 @@ export default function BoojyNotes() {
   // This location's pinned notes, and the one toggle for the menus, ⇧⌘P and
   // File → Pin or Unpin (hooks/usePinned.ts).
   const { pinned, togglePin: toggleNotePin, placePin } = usePinned(notesDir || "web");
+  // Its folders' icons and colours, and the folder whose picker is open
+  // ({ path, anchor }: where its menu stood).
+  const { folderStyles, styleFolder } = useFolderStyles(notesDir || "web", (message) =>
+    showToast(message, "error"),
+  );
+  const [stylePicker, setStylePicker] = useState(null);
   useEffect(() => {
     if (activeNote) recordRecent(recentKey, activeNote);
   }, [activeNote, recentKey]);
@@ -1689,7 +1698,7 @@ export default function BoojyNotes() {
   );
 
   // ── Render ──────────────────────────────────────────────────────────
-  return (
+  const app = (
     <div
       data-testid="app-ground"
       className="theme-fade"
@@ -1822,7 +1831,7 @@ export default function BoojyNotes() {
             renameNote={renameNote}
             setCtxMenu={setCtxMenu}
             ctxMenuNoteId={ctxMenu?.type === "note" ? ctxMenu.id : null}
-            ctxMenuFolderId={ctxMenu?.type === "folder" ? ctxMenu.id : null}
+            ctxMenuFolderId={ctxMenu?.type === "folder" ? ctxMenu.id : (stylePicker?.path ?? null)}
             renameFolder={renameFolder}
             createFolder={createFolder}
             createNote={createNote}
@@ -1991,6 +2000,7 @@ export default function BoojyNotes() {
         selectedNotes={selectedNotes}
         bulkDeleteNotes={bulkDeleteNotes}
         onMoveTo={openMovePicker}
+        onStyleFolder={(path, anchor) => setStylePicker({ path, anchor })}
         footer={menuFooter}
         hour12={versionHistory.hour12}
         sourceView={sourceView}
@@ -2040,6 +2050,14 @@ export default function BoojyNotes() {
           activeNote={null}
           onClose={closeMovePicker}
           pick={pickTarget}
+        />
+      )}
+      {stylePicker && (
+        <FolderStylePicker
+          path={stylePicker.path}
+          anchor={stylePicker.anchor}
+          onChoose={(choice) => styleFolder(stylePicker.path, choice)}
+          onClose={() => setStylePicker(null)}
         />
       )}
 
@@ -2196,4 +2214,6 @@ export default function BoojyNotes() {
       )}
     </div>
   );
+  // What the user's folders look like, wherever one is drawn (FolderGlyph).
+  return <FolderStylesContext.Provider value={folderStyles}>{app}</FolderStylesContext.Provider>;
 }

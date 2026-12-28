@@ -88,7 +88,7 @@ test("a folder row's New note makes the note inside that folder and opens the fo
     await expect(folderRow(h.page, "Work/Sub")).toHaveAttribute("aria-expanded", "true");
     await expect.poll(() => h.vault.exists("Work/Sub/Untitled.md")).toBe(true);
 
-    // ··· opens the folder's own menu: five items, nothing else.
+    // ··· opens the folder's own menu, nothing else.
     await folderRow(h.page, "Work").hover();
     await folderRow(h.page, "Work").locator("[title='Folder actions']").click();
     await expect(h.page.getByRole("menu")).toBeVisible();
@@ -97,6 +97,7 @@ test("a folder row's New note makes the note inside that folder and opens the fo
       "New note",
       "New folder",
       "Rename",
+      "Icon and colour",
       "Duplicate folder",
       "Move to…",
       "Delete folder",

@@ -27,7 +27,6 @@ import {
   AttachmentsIcon,
   TrashIcon,
   FoldChevronIcon,
-  FolderIcon,
   OffloadedIcon,
   UnreadableIcon,
   NewFolderIcon,
@@ -57,6 +56,7 @@ import RecentCards from "../phone/RecentCards";
 import { liveRows } from "../phone/locations";
 import { syncFolderName } from "../phone/syncFolder";
 import RenameField from "./RenameField";
+import FolderGlyph from "./FolderGlyph";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
 import { isElectronMac, isPhone } from "../utils/platform";
 import { treeIndent } from "../utils/treeStep";
@@ -888,8 +888,9 @@ const Sidebar = memo(function Sidebar({
     const isOpen = !!expanded[folderPath];
     const files = filesIn(folderPath);
     const hasChildren = folder.children.length > 0 || folder.notes.length > 0 || files.length > 0;
-    // The row that opened the folder menu (··· or right-click) holds its
-    // actions visible until the menu closes, as a note row holds its dots.
+    // The row that opened the folder menu (··· or right-click) holds its pill
+    // and its actions until the menu, or the icon and colour picker it led to,
+    // closes, as a note row does.
     const folderMenuOpen = ctxMenuFolderId === folderPath;
     return (
       <div key={folderPath}>
@@ -900,6 +901,7 @@ const Sidebar = memo(function Sidebar({
           {...rowProps(folderKey(folderPath))}
           className={[
             "sidebar-folder sidebar-row lift-ink",
+            folderMenuOpen ? "is-held" : "",
             renamingFolder === folderPath ? "is-renaming" : "",
             // A folder the app has just made wears the row pill for a beat, so
             // the copy is found rather than hunted for (SidebarContext).
@@ -922,8 +924,8 @@ const Sidebar = memo(function Sidebar({
         >
           {/* No disclosure chevron — the whole row toggles, the open-folder icon
               and indented children carry the state. aria-expanded still announces
-              it. The glyph inherits the row's currentColor like the other nav icons. */}
-          <FolderIcon open={isOpen} />
+              it. A plain glyph inherits the row's currentColor like the other nav icons. */}
+          <FolderGlyph path={folderPath} open={isOpen} />
           {renamingFolder === folderPath ? (
             <RenameField
               name={folder.name}

@@ -113,7 +113,7 @@ describe("ContextMenu", () => {
     expect(props.setCtxMenu).toHaveBeenCalledWith(null);
   });
 
-  it("the folder menu is exactly six glyphed items in order, with no rule (2026-09-20)", () => {
+  it("the folder menu is exactly seven glyphed items in order, with no rule (2026-09-20)", () => {
     const props = baseProps();
     props.ctxMenu = { type: "folder", id: "f1", x: 100, y: 100 };
     const { getAllByRole, getByRole } = render(<ContextMenu {...props} />);
@@ -122,6 +122,7 @@ describe("ContextMenu", () => {
       "New note",
       "New folder",
       "Rename",
+      "Icon and colour",
       "Duplicate folder",
       "Move to…",
       "Delete folder",
@@ -129,6 +130,18 @@ describe("ContextMenu", () => {
     // Every row carries a Lucide glyph, as the note menu's rows do.
     for (const el of items) expect(el.querySelector("svg.lucide")).not.toBeNull();
     expect(getByRole("menu").querySelector("[role='separator'], hr")).toBeNull();
+  });
+
+  it("Icon and colour opens the folder's picker where the menu stood", () => {
+    const props = { ...baseProps(), onStyleFolder: vi.fn() };
+    props.ctxMenu = { type: "folder", id: "f1", x: 100, y: 120 };
+    const { getByText } = render(<ContextMenu {...props} />);
+    fireEvent.click(getByText("Icon and colour"));
+    expect(props.setCtxMenu).toHaveBeenCalledWith(null);
+    expect(props.onStyleFolder).toHaveBeenCalledWith(
+      "f1",
+      expect.objectContaining({ top: 120, left: 100 }),
+    );
   });
 
   it("takes a row's rect anchor over the point, so a flipped menu sits above the row", () => {

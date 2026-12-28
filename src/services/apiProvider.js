@@ -1,4 +1,9 @@
 import { onCommand } from "../phone/commands";
+import {
+  changeFolderStyles,
+  parseFolderStyles,
+  serializeFolderStyles,
+} from "../utils/folderStyles";
 import { changePins } from "../utils/pinned";
 import { isElectron, isPhone, keyBarInWeb } from "../utils/platform";
 
@@ -59,7 +64,24 @@ const webPinChange = (change) => {
   return next;
 };
 
+// Nor for its folders' icons and colours: kept here by path. A folder renamed
+// in the web build, a development surface, loses its own.
+const WEB_FOLDER_STYLES = "boojy-folder-styles";
+const webFolderStyles = () => {
+  try {
+    return parseFolderStyles(localStorage.getItem(WEB_FOLDER_STYLES));
+  } catch {
+    return new Map();
+  }
+};
+
 const webAPI = {
+  readFolderStyles: async () => [...webFolderStyles()],
+  styleFolder: async (path, choice) => {
+    const next = changeFolderStyles(webFolderStyles(), { path, choice });
+    localStorage.setItem(WEB_FOLDER_STYLES, serializeFolderStyles(next));
+    return [...next];
+  },
   readPins: async () => webPins(),
   togglePin: async (id) => webPinChange({ toggle: id }),
   placePin: async (id, before) => webPinChange({ placed: id, before }),

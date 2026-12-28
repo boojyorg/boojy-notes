@@ -61,6 +61,15 @@ for (const theme of [NIGHT, DAY]) {
       }
     }
 
+    // A folder's icon, in the tree, the menus and the note's popup; and on the
+    // square that marks it chosen in the picker.
+    for (const [name, ink] of Object.entries(theme.folderColours)) {
+      it(`a ${name} folder's icon shows on every ground`, () => {
+        for (const ground of [...GROUNDS, "chosen"])
+          expect(contrast(ink, theme.BG[ground])).toBeGreaterThanOrEqual(3);
+      });
+    }
+
     // The Markdown view's inks, on the sheet and, in a `markdown` code block,
     // on the code block's ground.
     for (const [name, ink] of Object.entries({

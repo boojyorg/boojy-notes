@@ -13,7 +13,7 @@
 - **Accent is never a desktop surface**: identity, focus rings, thin markers, links, caret.
   **One button, bordered and neutral**: the asked-for action is bold, Delete red ink.
   The only tints: the tag pill, a mode that is on (the lit `</>`),
-  a note's selection (`bandFill`, below the ==highlight==), a search hit's words.
+  a note's selection (`bandFill`, below the ==highlight==), a search hit's words, a folder's glyph.
 - **A menu is `Menu`** (`Menu.tsx`): portalled, placed via `cssZoom`, keys on its own
   element (over a selection, never focused: keys in capture), rows as pills, the highlight state
   alone. A choice is ticked in the row's ink, never accent; a surface it cannot be uses `menuSurface`. `Menu.test.tsx`.
@@ -38,14 +38,13 @@ a key, the newer replacing the older, and end when it stops being true** (`write
   selector(::-webkit-scrollbar)`.
 - State rules set `background-color`, never `background` (it resets the clip).
 - The editor keeps `scrollbar-gutter: stable`; its track starts below the chrome row.
-- `.editor-scroll` stays a class: components query it.
 - **The phone styles no scrollbar**: Android draws its own over the content.
 
 ## Icons: Lucide only
 
 `Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
 (but `FindBar`, the task tick). Two sizes (list, navigation) and two
-strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). Hit boxes are
+strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
 
 ## Window chrome
@@ -54,7 +53,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
   undocumented AppKit: check after each macOS update).
-- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Window and Help are the Mac's; the system's buttons the overlay. Fixed chrome stands
+- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
   regions in DOM order. Regions stand down while a popup is open; a surface that floats into the row (the
@@ -77,9 +76,9 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 ## Settings, setup and UI scale
 
-- Settings is one pane on the palette's surface. **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, languages are ticked in a menu. `SpellingSection.test.tsx`.
-- **Interface size is one segmented control; every press applies at once**. The figure commits on Enter/blur; an outside change cancels it. `stepScale` is shared with `⌘±`.
-- **Settings keeps the scale it opened with**, so the pane holds still. Centred by a wrapper,
+- **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, languages are ticked in a menu. `SpellingSection.test.tsx`.
+- **Interface size is one segmented control; every press applies at once**. The figure commits on Enter/blur; an outside change cancels it.
+- **Settings keeps the scale it opened with**. Centred by a wrapper,
   never a transform (it would contain the `fixed` children). A menu inside it passes `overSettings` (else it stacks under) and owns Escape; the scale keys are the one shortcut over Settings. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
@@ -93,7 +92,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 (`MOTION_*`) moves popovers, dialogs, toasts, ticks and presses; never a spring.
 
 - **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`, inert); mounted, it would keep its focus trap and keys. Its root
-  is `position: fixed`. A menu is measured at its resting `scale` (`useMenuPosition`).
+  is `position: fixed`.
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
   `phone-press.spec.ts`. **A desktop tree row never fades** (it would trail the
@@ -144,6 +143,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
 - The active note is never bold or accent; only structure and actions get a glyph; an unnamed note reads `Untitled`, muted.
+- **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
+  `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
+  at once, eight across; the chosen tile is `BG.chosen`, past hover. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
+- **A row stays lit while its menu or folder picker is open.**
 - Row controls (note ···, folder New note + ···) are zero-width at rest and `span
   role="button" tabIndex={-1}` (axe: no nested button). A row's ··· passes its rectangle
   (`rowMenuAnchor`) so a flipped menu clears the row.
@@ -183,12 +186,12 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
 
 - **A PDF, a picture, or a card for any other file stands where the note would** (`FileView`,
   `useFileView`); no note, even a draft, is open meanwhile. `file-view.spec.ts`.
-- PDF.js draws it; ⌘± stays the UI scale; zoom and page are per file. Its controls stand left of the ··· and the path ends before them (`chromePathRightInset`).
+- ⌘± stays the UI scale; zoom and page are per file. Its controls stand left of the ··· and the path ends before them (`chromePathRightInset`).
 - **Link Page in Note** (⌥⌘L): the page's link at the left note's cursor, written as the picker's.
 
 ## Narrow desktop and the phone
 
-- **No touch layout, no overlay sidebar** at any desktop width.
+- **No touch layout, no overlay sidebar**.
 - **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
   (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
@@ -198,4 +201,4 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar alone is bolder). H
   **Cards: the last six edited, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **`PhoneSettings`: locations, ticked at the press; paths in details**.
   **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at
-  most `rhythm.measure` ems**, centred under the name; margins go first, then gutters.
+  most `rhythm.measure` ems**; margins go first, then gutters.

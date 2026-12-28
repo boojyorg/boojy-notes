@@ -1,6 +1,4 @@
-import fs from "node:fs";
 import path from "node:path";
-import { writeFileAtomic } from "./atomicWrite.js";
 import {
   changePins,
   type PinChange,
@@ -8,6 +6,7 @@ import {
   PINS_FILE,
   serializePins,
 } from "../src/utils/pinned.js";
+import { readVaultFile, vaultFileExists, writeVaultFile } from "./vaultFile.js";
 
 /**
  * The vault's pinned notes on disk (`.boojy/pinned.json`, `src/utils/pinned.ts`).
@@ -19,8 +18,6 @@ import {
  * never written into) and then stays, empty after the last unpin: an empty
  * list says "unpinned", which a missing file would not.
  */
-const fileOf = (notesDir: string) => path.join(notesDir, ...PINS_FILE.split("/"));
-
 let changed: () => void = () => {};
 /** Called whenever the pins the window should show may have changed. */
 export function onPinsChanged(listener: () => void) {
@@ -31,15 +28,8 @@ export const pinsChanged = () => changed();
 /** An index path as the file writes it. */
 export const pinPath = (relPath: string) => relPath.split(path.sep).join("/");
 
-function readText(notesDir: string): string | null {
-  try {
-    return fs.readFileSync(fileOf(notesDir), "utf-8");
-  } catch {
-    return null;
-  }
-}
-
-export const readPins = (notesDir: string): string[] => parsePins(readText(notesDir));
+export const readPins = (notesDir: string): string[] =>
+  parsePins(readVaultFile(notesDir, PINS_FILE));
 
 /**
  * Apply one change. Nothing is written when the list comes out as it went in,
@@ -47,14 +37,10 @@ export const readPins = (notesDir: string): string[] => parsePins(readText(notes
  * Throws when the file cannot be written.
  */
 export function changePinFile(notesDir: string, change: PinChange): string[] {
-  const text = readText(notesDir);
-  const before = parsePins(text);
+  const before = readPins(notesDir);
   const after = changePins(before, change);
   if (after.length === before.length && after.every((p, i) => p === before[i])) return before;
-  const file = fileOf(notesDir);
-  // Not recursive: a vault that has gone missing is never made again.
-  if (text === null && !fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file));
-  writeFileAtomic(file, serializePins(after));
+  writeVaultFile(notesDir, PINS_FILE, serializePins(after));
   changed();
   return after;
 }
@@ -79,7 +65,7 @@ export function pinsFollowIndex(
   before: string | null,
   index: Record<string, string>,
 ) {
-  if (!fs.existsSync(fileOf(notesDir))) return;
+  if (!vaultFileExists(notesDir, PINS_FILE)) return;
   let was: Record<string, string> = {};
   try {
     was = before ? JSON.parse(before) : {};
@@ -95,5 +81,5 @@ export function pinsFollowIndex(
 
 /** A note the user deleted in the app is no longer pinned; restored, it is not pinned again. */
 export function forgetPin(notesDir: string, relPath: string) {
-  if (fs.existsSync(fileOf(notesDir))) quietly(notesDir, { removed: [pinPath(relPath)] });
+  if (vaultFileExists(notesDir, PINS_FILE)) quietly(notesDir, { removed: [pinPath(relPath)] });
 }
