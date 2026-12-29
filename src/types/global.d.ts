@@ -303,6 +303,10 @@ declare global {
         rename: (id: string, name: string) => Promise<void>;
         remove: (id: string) => Promise<void>;
       };
+      /** `settle` is asked before the app starts again to ask for a lost folder; false holds the restart. */
+      onFolderLost: (settle: () => Promise<boolean>) => void;
+      /** What this start did with typing the last one couldn't save; null once asked. */
+      takePutBack: () => import("../phone/unsaved").PutBack | null;
       /** The folder the notes are in, as a person reads it; null when they are inside the app. */
       notesFolder: string | null;
       /** Moves notes kept in the app's storage into a picked folder; absent when they are in one. */

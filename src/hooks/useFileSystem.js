@@ -5,12 +5,14 @@ import { getAPI } from "../services/apiProvider";
 import { blocksToMarkdown } from "../utils/markdown";
 import { withKeptBlockIds } from "../utils/blockIds";
 import { genNoteId } from "../utils/storage";
-import { localDay } from "../utils/localDay";
+import { conflictCopyTitle } from "../utils/conflictCopy";
 import { trace } from "../utils/trace";
 import { remapFolderPath, withinFolder, baseName } from "../utils/vaultPath";
 
 const WRITE_DEBOUNCE_MS = 500;
 const WRITE_RETRY_MS = 5000;
+/** How often the edits may change under a restart's last save before it is put off. */
+const SETTLE_TRIES = 3;
 
 /**
  * Whether two versions of a note would be written as the same file: same
@@ -55,11 +57,6 @@ const sayTaken = (notes) => {
   const versions = notes.filter((n) => n?._version).map((n) => [n.id, n._version]);
   if (versions.length > 0) getAPI()?.versionsTaken?.(versions);
 };
-
-/** The name a note's unsaved version is kept under when the file changed outside the app. */
-export function conflictCopyTitle(title, date = new Date()) {
-  return `${title || "Untitled"} (conflicted copy ${localDay(date)})`;
-}
 
 /**
  * @param editorLinks `{ unflushedNotes, latestNoteDataRef, activeNoteRef,
@@ -343,6 +340,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   // put the local version over the outside edit.
   const conflicted = useRef(new Map());
   const copyInFlight = useRef(new Map());
+  // How many copies each note's edits have gone to (`saveNote`).
+  const copiesMade = useRef(new Map());
 
   const scheduleRetry = () => {
     if (retryTimer.current !== null) return;
@@ -350,6 +349,37 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
       retryTimer.current = null;
       flushRef.current();
     }, WRITE_RETRY_MS);
+  };
+
+  // ─── Notes whose saves fail, kept beside the app (the phone) ───
+  // While a save fails the edits are only in this window, and the phone's can
+  // go at any moment: Android closes the app, or a lost folder starts it
+  // again. So every flush hands the vault what is failing, as it is now, and
+  // the next start puts it back (`phone/unsaved.ts`). The desktop has no such
+  // store: there the window ends only when the user closes it.
+  const keptUnsaved = useRef(new Map());
+  const latestOf = (id) =>
+    editorLinksRef.current?.latestNoteDataRef?.current?.[id] ?? noteDataRef.current[id];
+  const keepUnsaved = async () => {
+    const api = getAPI();
+    if (typeof api?.keepUnsaved !== "function") return;
+    const failing = new Map();
+    for (const id of dirtyNotes.current) {
+      const note = latestOf(id);
+      if (!reportedWriteFailures.current.has(id) || !note || note._draft || note.unreadable)
+        continue;
+      failing.set(id, { note, clash: conflicted.current.has(id) });
+    }
+    const was = keptUnsaved.current;
+    const same = ([id, { note, clash }]) =>
+      was.get(id)?.note === note && was.get(id).clash === clash;
+    if (failing.size === was.size && [...failing].every(same)) return;
+    try {
+      await api.keepUnsaved([...failing.values()]);
+      keptUnsaved.current = failing;
+    } catch (err) {
+      console.error("useFileSystem: unsaved notes could not be kept", err);
+    }
   };
 
   // The note's folder must exist in the sidebar's list.
@@ -407,6 +437,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
         trace("conflict copy written", id, "→", copyId, JSON.stringify(written?.title));
         const disk = conflicted.current.get(id) ?? external;
         conflicted.current.delete(id);
+        copiesMade.current.set(id, (copiesMade.current.get(id) ?? 0) + 1);
         reportedWriteFailures.current.delete(id);
         // The links object is rebuilt on every render; read it after the await.
         const links = editorLinksRef.current;
@@ -675,6 +706,7 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
           console.error("useFileSystem: after-flush work failed", err);
         }
       }
+      await keepUnsaved();
       editorLinksRef.current?.onNamesWritten?.();
       return saved;
       // Deps deliberately not exhaustive: onError is not stable
@@ -702,6 +734,49 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
       links?.unflushedNotes ? [...links.unflushedNotes.current] : undefined,
     );
   }, []);
+
+  // Writes everything, and answers for one note: whether what it held is in
+  // its own file, so its history may be asked about it. Another note's failure
+  // is not this one's; edits that went to a conflict copy are not in the file.
+  const saveNote = useCallback(
+    async (id) => {
+      if (!isNative) return true;
+      const copies = copiesMade.current.get(id);
+      await flushAll();
+      return (
+        !reportedWriteFailures.current.has(id) &&
+        !conflicted.current.has(id) &&
+        copiesMade.current.get(id) === copies
+      );
+    },
+    [flushAll],
+  );
+
+  // Before the app starts again: whether every edit is on disk, or kept for
+  // the next start. Typed into meanwhile, it tries again.
+  const settleForRestart = useCallback(async () => {
+    const settled = () => {
+      const links = editorLinksRef.current;
+      const pending = [
+        ...dirtyNotes.current,
+        ...conflicted.current.keys(),
+        ...(links?.unflushedNotes?.current ?? []),
+      ];
+      return pending.every((id) => {
+        const note = latestOf(id);
+        return (
+          !note || note._draft || note.unreadable || keptUnsaved.current.get(id)?.note === note
+        );
+      });
+    };
+    for (let tries = 0; tries < SETTLE_TRIES; tries++) {
+      await Promise.all(copyInFlight.current.values());
+      await flushAll();
+      if (settled()) return true;
+    }
+    return false;
+    // Deps deliberately not exhaustive: refs only
+  }, [flushAll]);
 
   // An offloaded note, downloaded to be shown. The text is the disk's; a
   // rename or move still waiting to be written keeps its name and folder.
@@ -1195,6 +1270,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     addVault,
     flushToDisk: flush,
     flushAll,
+    saveNote,
+    settleForRestart,
     downloadOffloaded,
     rereadNote,
     openOutside,

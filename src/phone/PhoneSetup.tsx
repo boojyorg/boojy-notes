@@ -436,11 +436,14 @@ export function PhoneSetup({
  */
 export function FolderLost({
   taken = [],
+  unsaved = false,
   onDone,
   access = FolderAccess,
 }: {
   /** The folders other storage locations keep their notes in. */
   taken?: string[];
+  /** Typing that couldn't be saved is kept in the app, to go back once a folder is chosen. */
+  unsaved?: boolean;
   onDone: (folder: PickedFolder) => void;
   access?: FolderAccessPlugin;
 }) {
@@ -458,6 +461,11 @@ export function FolderLost({
         It was moved, renamed or removed, or its permission was taken away. Boojy Notes has changed
         nothing. Choose the folder again to carry on.
       </p>
+      {unsaved && (
+        <p style={{ margin: "12px 0 0", color: theme.TEXT.secondary }}>
+          Your latest edits are kept safe in the app, and go back into your notes once you choose.
+        </p>
+      )}
       {refused && (
         <p role="alert" style={{ margin: "12px 0 0", fontSize: 14, color: theme.SEMANTIC.error }}>
           {WHY_NOT[refused]}

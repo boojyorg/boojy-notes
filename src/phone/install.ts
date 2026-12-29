@@ -35,6 +35,7 @@ import { routedFiles } from "./routedFiles";
 import { settingsPageToOpen } from "./reopenSettings";
 import { firstConnectPage, startWithConnect } from "./startConnect";
 import { selectWordAt } from "./selectWord";
+import { anyUnsaved, type PutBack } from "./unsaved";
 import { hasBeenUsed, readStorage, startFor, writeChoice } from "./storageChoice";
 import { askFolderAgain, askStorage, sayNotMoved, showMoving } from "./storageScreens";
 
@@ -139,7 +140,7 @@ async function notesFolder(priv: PrivateFiles, others: string[]): Promise<Picked
   if (start === "folder" || start === "lost") {
     let folder = granted;
     if (!folder) {
-      folder = await askFolderAgain(others);
+      folder = await askFolderAgain(others, await anyUnsaved(priv));
       await reachableFolder(FolderAccess, folder, others);
       // The folder chosen may be another, or the old one made again and
       // empty (the same address then): the record would read every note as
@@ -323,6 +324,13 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
     onLocalChange: () => sync?.localChanged(),
     place: folder?.tree ?? "",
   });
+  // What was typed as the last start lost its folder goes back before anything reads or syncs.
+  let putBack: PutBack | null = await vault.putBackUnsaved().catch((error) => {
+    console.error("[unsaved]", error);
+    return null;
+  });
+  /** The window's part of starting again: its typing saved, or kept for the next start. */
+  let settled: () => Promise<boolean> = async () => true;
   // The Dropbox folders the other locations sync with are theirs alone.
   // The list as this start found it, for the first frame; the open one's folder as just settled.
   const listed = locationRows(locations, kept).map((l) =>
@@ -434,6 +442,15 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         if (kept) await FolderAccess.release({ tree: kept.tree }).catch(() => {});
       },
     },
+    onFolderLost: (settle: () => Promise<boolean>) => {
+      settled = settle;
+    },
+    // Said once, however often the app asks.
+    takePutBack: () => {
+      const said = putBack;
+      putBack = null;
+      return said;
+    },
     // Where the notes are, for Settings: the folder as a person reads it, or null inside the app.
     notesFolder: folder ? folderLabel(folder) : null,
     // Offered only where there is a folder to move to, and the notes are not in one.
@@ -463,7 +480,12 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const watch = watchOutside({
     check: vault.checkOutside,
     stillThere: async () => (await folderReached(folder)) !== null,
-    lost: () => location.reload(),
+    // Never over typing that is nowhere else: then the notes stay on screen, and the next look asks again.
+    lost: async () => {
+      if (!(await settled().catch(() => false))) return false;
+      location.reload();
+      return true;
+    },
   });
   watch.active(true, false);
   let front = true;

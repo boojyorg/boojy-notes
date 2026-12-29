@@ -13,11 +13,11 @@ afterEach(() => {
 });
 
 describe("where the phone keeps its notes, for Settings", () => {
-  const hook = (over: Record<string, unknown>, flushAll = vi.fn()) => {
+  const hook = (over: Record<string, unknown>, settleForRestart = vi.fn(async () => true)) => {
     api = over;
     const showToast = vi.fn();
-    const { result } = renderHook(() => usePhoneStorage({ showToast, flushAll }));
-    return { result, showToast, flushAll };
+    const { result } = renderHook(() => usePhoneStorage({ showToast, settleForRestart }));
+    return { result, showToast, settleForRestart };
   };
 
   // It rode on sync's state once: with none, a folder read as "inside the app".
@@ -36,9 +36,9 @@ describe("where the phone keeps its notes, for Settings", () => {
       await saved();
       return "moving";
     });
-    const { result, showToast, flushAll } = hook({ moveToFolder: move });
+    const { result, showToast, settleForRestart } = hook({ moveToFolder: move });
     await act(async () => result.current.moveToFolder?.());
-    expect(flushAll).toHaveBeenCalledOnce();
+    expect(settleForRestart).toHaveBeenCalledOnce();
     expect(showToast).not.toHaveBeenCalled();
   });
 
@@ -73,12 +73,12 @@ describe("where the phone keeps its notes, for Settings", () => {
     });
 
     it("writes the editor's waiting edits before another is opened", async () => {
-      const { result, locations, flushAll } = withLocations();
+      const { result, locations, settleForRestart } = withLocations();
       await act(async () => {
         expect(await result.current.openLocation("work")).toBe(true);
       });
       expect(locations.open).toHaveBeenCalledWith("work", expect.any(Function), undefined);
-      expect(flushAll).toHaveBeenCalledOnce();
+      expect(settleForRestart).toHaveBeenCalledOnce();
     });
 
     // Settings' press fades out first: started again mid-press, the row stood grey until the new page.
@@ -99,7 +99,7 @@ describe("where the phone keeps its notes, for Settings", () => {
         ["in-use", /Another storage location/],
         ["refused", /on this phone/],
       ] as const) {
-        const { result, locations, showToast, flushAll } = withLocations({
+        const { result, locations, showToast, settleForRestart } = withLocations({
           add: vi.fn(async () => answer),
         });
         await act(async () => {});
@@ -107,7 +107,7 @@ describe("where the phone keeps its notes, for Settings", () => {
           await result.current.addLocation();
         });
         expect(locations.list).toHaveBeenCalledTimes(2);
-        expect(flushAll).not.toHaveBeenCalled();
+        expect(settleForRestart).not.toHaveBeenCalled();
         if (said) expect(showToast.mock.calls[0][0]).toMatch(said);
         else expect(showToast).not.toHaveBeenCalled();
         cleanup();
@@ -163,7 +163,9 @@ describe("where the phone keeps its notes, for Settings", () => {
       ["in-use", /Another storage location/],
       ["cancelled", null],
     ] as const) {
-      const { result, showToast, flushAll } = hook({ moveToFolder: vi.fn(async () => answer) });
+      const { result, showToast, settleForRestart } = hook({
+        moveToFolder: vi.fn(async () => answer),
+      });
       await act(async () => result.current.moveToFolder?.());
       if (said)
         expect(showToast).toHaveBeenCalledWith(
@@ -172,9 +174,75 @@ describe("where the phone keeps its notes, for Settings", () => {
           expect.anything(),
         );
       else expect(showToast).not.toHaveBeenCalled();
-      expect(flushAll).not.toHaveBeenCalled();
+      expect(settleForRestart).not.toHaveBeenCalled();
       cleanup();
     }
+  });
+
+  // Each starts the app again, which would drop typing that is nowhere else.
+  it("neither moves nor switches while the latest edits are neither saved nor kept", async () => {
+    const restarted = vi.fn();
+    const begin = async (saved: () => Promise<unknown>) => {
+      await saved();
+      restarted();
+    };
+    const unsaved = vi.fn(async () => false);
+    const { result, showToast } = hook(
+      {
+        moveToFolder: begin,
+        locations: { list: async () => [], open: (_: string, saved: never) => begin(saved) },
+      },
+      unsaved,
+    );
+    await act(async () => result.current.moveToFolder?.());
+    await act(async () => {
+      expect(await result.current.openLocation("work")).toBe(false);
+    });
+    expect(restarted).not.toHaveBeenCalled();
+    expect(showToast.mock.calls.map(([said]) => said)).toEqual([
+      expect.stringMatching(/Couldn't move your notes: your latest edits couldn't be saved/),
+      expect.stringMatching(/Couldn't switch: your latest edits couldn't be saved/),
+    ]);
+  });
+
+  it("settles the typing before a lost folder starts the app again, and says when it can't", async () => {
+    let lost: () => Promise<boolean> = async () => true;
+    const settle = vi.fn(async () => true);
+    const { showToast } = hook({ onFolderLost: (cb: typeof lost) => (lost = cb) }, settle);
+    expect(await lost()).toBe(true);
+    expect(showToast).not.toHaveBeenCalled();
+    settle.mockResolvedValue(false);
+    expect(await lost()).toBe(false);
+    expect(showToast.mock.calls[0]).toEqual([
+      expect.stringMatching(/still on screen/),
+      "error",
+      expect.anything(),
+    ]);
+  });
+
+  it("says where the last start's unsaved typing went", () => {
+    const said = (done: { back?: string[]; copies?: string[]; left?: number } | null) => {
+      const { showToast } = hook({
+        takePutBack: () => done && { back: [], copies: [], left: 0, ...done },
+      });
+      cleanup();
+      return showToast.mock.calls.map(([words, kind]) => [kind, words]);
+    };
+    expect(said(null)).toEqual([]);
+    expect(said({})).toEqual([]);
+    expect(said({ back: ["Shopping"] })).toEqual([
+      ["notice", "Your unsaved edits were put back in “Shopping”."],
+    ]);
+    expect(said({ back: ["A", "B"], copies: ["C (conflicted copy)"] })).toEqual([
+      [
+        "notice",
+        "Your unsaved edits were put back in 2 notes. A note had changed, so your unsaved edits are in “C (conflicted copy)”.",
+      ],
+    ]);
+    expect(said({ copies: ["C", "D"], left: 1 })[0]).toEqual([
+      "warning",
+      expect.stringMatching(/2 notes had changed.*couldn't be put back/),
+    ]);
   });
 
   it("says a move that could not start", async () => {

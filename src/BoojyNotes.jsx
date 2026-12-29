@@ -354,6 +354,8 @@ export default function BoojyNotes() {
     refreshVaults,
     addVault,
     flushAll,
+    saveNote,
+    settleForRestart,
     downloadOffloaded,
     rereadNote,
     openOutside,
@@ -384,7 +386,7 @@ export default function BoojyNotes() {
   const savePoint = useSavePoint({
     activeNote,
     activeNoteRef,
-    flushAll,
+    saveNote,
     toasts,
     showToast,
     updateToast,
@@ -392,8 +394,9 @@ export default function BoojyNotes() {
   });
   const versionHistory = useVersionHistory({
     activeNote,
+    activeNoteRef,
     noteDataRef,
-    flushAll,
+    saveNote,
     commitNoteData,
     syncGeneration,
     pauseSourceView,
@@ -449,7 +452,7 @@ export default function BoojyNotes() {
     },
   });
   // Where the phone keeps its notes, for its Settings page.
-  const phoneStorage = usePhoneStorage({ showToast, flushAll });
+  const phoneStorage = usePhoneStorage({ showToast, settleForRestart });
   // A start that opens on Settings has its page loaded already: no frame of Home first.
   const [PhoneSettingsPage] = useState(() => settingsPageToOpen() ?? PhoneSettings);
   // A first run that chose Dropbox starts under this, and it alone asks that connect's questions.

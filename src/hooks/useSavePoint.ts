@@ -16,8 +16,8 @@ interface HistoryAPI {
 interface Options {
   activeNote: string | null;
   activeNoteRef: MutableRefObject<string | null>;
-  /** Writes every pending edit (useFileSystem). */
-  flushAll: () => Promise<void>;
+  /** Writes every pending edit; false when this note's did not reach its own file (useFileSystem). */
+  saveNote: (noteId: string) => Promise<boolean>;
   toasts: ToastItem[];
   showToast: (message: string, kind?: ToastKind, options?: ToastOptions) => number;
   updateToast: (id: number, patch: Partial<ToastItem>) => void;
@@ -36,7 +36,7 @@ const historyAPI = (): HistoryAPI | undefined =>
 export function useSavePoint({
   activeNote,
   activeNoteRef,
-  flushAll,
+  saveNote,
   toasts,
   showToast,
   updateToast,
@@ -63,8 +63,19 @@ export function useSavePoint({
       updateToast(open.id, { editing: true });
       return;
     }
-    await flushAll();
-    const result = await api.savePoint(noteId);
+    // A save point is of the file: with the save failed it would be of older
+    // text, under a receipt for words that were never kept.
+    const refuse = (why: string) =>
+      showToast(`Save point not made: ${why}`, "warning", { key: SAVE_POINT_TOAST });
+    if (!(await saveNote(noteId))) {
+      refuse("your latest edits aren't in this note's file yet.");
+      return;
+    }
+    const result = await api.savePoint(noteId).catch(() => null);
+    if (!result) {
+      refuse("its version history couldn't be written.");
+      return;
+    }
     const options = { icon: "history", key: SAVE_POINT_TOAST };
     if (result.ok) {
       showToast("Save point", "done", {
@@ -76,5 +87,5 @@ export function useSavePoint({
     } else if (result.reason === "off") {
       showToast("History is off for this note", "done", options);
     }
-  }, [activeNoteRef, flushAll, showToast, updateToast, holdToast]);
+  }, [activeNoteRef, saveNote, showToast, updateToast, holdToast]);
 }

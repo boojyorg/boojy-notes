@@ -6,7 +6,7 @@ describe("when the phone looks at its notes folder", () => {
   afterEach(() => vi.useRealTimers());
 
   const watching = (check = vi.fn(async (_: { thorough: boolean }) => {})) => {
-    const lost = vi.fn();
+    const lost = vi.fn(async () => true);
     const stillThere = vi.fn(async () => true);
     const watch = watchOutside({ check, stillThere, lost, everyMs: 30_000 });
     return { watch, check, lost, stillThere };
@@ -57,6 +57,18 @@ describe("when the phone looks at its notes folder", () => {
     await vi.advanceTimersByTimeAsync(90_000);
     expect(lost).toHaveBeenCalledOnce();
     expect(check).toHaveBeenCalledOnce();
+  });
+
+  it("asks again at the next look while the app cannot leave its typing", async () => {
+    const check = vi.fn(async (_: { thorough: boolean }) => {
+      throw new Error("The notes folder can't be reached");
+    });
+    const { watch, lost, stillThere } = watching(check);
+    stillThere.mockResolvedValue(false);
+    lost.mockResolvedValueOnce(false);
+    watch.active(true);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(lost).toHaveBeenCalledTimes(2);
   });
 
   it("tries again after a look that failed with the folder still there", async () => {

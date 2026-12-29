@@ -54,7 +54,11 @@ vi.mock("../../src/phone/files", () => ({
 }));
 const checkOutside = vi.hoisted(() => vi.fn(async () => {}));
 /** Whether the vault's start took kept text for its notes. */
-const vaultSays = vi.hoisted(() => ({ believed: false }));
+const vaultSays = vi.hoisted(() => ({
+  believed: false,
+  /** What the start did with typing the last one couldn't save. */
+  putBack: { back: [] as string[], copies: [] as string[], left: 0 },
+}));
 /** The vault's own calls, for a test that has the app read its notes. */
 const vaultApi = vi.hoisted(() => ({}) as Record<string, unknown>);
 vi.mock("../../src/phone/phoneVault", async (original) => ({
@@ -63,6 +67,7 @@ vi.mock("../../src/phone/phoneVault", async (original) => ({
   createPhoneVault: () => ({
     api: vaultApi,
     store: {},
+    putBackUnsaved: async () => vaultSays.putBack,
     checkOutside,
     atRest: (work: () => Promise<unknown>) => work(),
     textsBelieved: () => vaultSays.believed,
