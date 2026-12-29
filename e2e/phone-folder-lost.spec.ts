@@ -35,6 +35,12 @@ test("what was typed after the folder went is in its note once it is chosen agai
   await openPhone(page, {}, [], {}, { folder: { "Shopping.md": "Milk\n", "Other.md": "Other\n" } });
   await changePickedFolder(page, { lost: true });
   await write(page, "Shopping", " and eggs");
+  // The note left open is remembered a moment after it is opened; the restart then comes back to it.
+  const shopping = page.locator(".sidebar-note", { hasText: "Shopping" }).first();
+  const id = await shopping.getAttribute("data-note-id");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("boojy-ui-state")))
+    .toContain(`"activeNote":"${id}"`);
   await backToFront(page);
   await expect(askedAgain(page)).toBeVisible();
   await chooseAgain(page);
@@ -42,7 +48,8 @@ test("what was typed after the folder went is in its note once it is chosen agai
     .poll(() => pickedFolder(page))
     .toEqual({ "Shopping.md": "Milk and eggs\n", "Other.md": "Other\n" });
   await expect(page.locator("[data-toast-kind]")).toContainText("put back in “Shopping”");
-  await page.locator(".sidebar-note", { hasText: "Shopping" }).first().click();
+  // The app comes back on the note it was left on, so there is no row to press.
+  await expect(page.getByRole("button", { name: "Back to notes" })).toBeVisible();
   await expect(page.locator("[data-editor]")).toContainText("Milk and eggs");
 });
 
