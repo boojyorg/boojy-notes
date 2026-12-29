@@ -6,8 +6,7 @@
   and history kept 30 days, read-only; restored in place (`-2` on a clash, same id). `recently-deleted.spec.ts`. A folder goes with its last real file.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
-- **And one deleted while closed** (`awayNotes.ts`): judged after the first read, by text
-  last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
+- **And one deleted while closed** (`awayNotes.ts`): judged by the text last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
   by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
