@@ -436,7 +436,18 @@ export default function BoojyNotes() {
   });
   const { undo, redo } = moveToNote;
   // The phone's sync, shown on Home's folder row; null elsewhere.
-  const sync = useSyncStatus({ showToast });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const sync = useSyncStatus({
+    showToast,
+    openSettings: settingsOpen ? undefined : () => setSettingsOpen(true),
+    findNotes: (words) => {
+      setSettingsOpen(false);
+      setTagFilter(null);
+      setSearch(words);
+      openSearch();
+    },
+  });
   // Where the phone keeps its notes, for its Settings page.
   const phoneStorage = usePhoneStorage({ showToast, flushAll });
   // A start that opens on Settings has its page loaded already: no frame of Home first.
@@ -1018,8 +1029,6 @@ export default function BoojyNotes() {
   // Search-result navigation (clear multi-select on search; scroll + highlight on open)
   // The desktop search palette (Cmd+P). Closing clears the shared search
   // state so the sidebar tree, filtered behind the scrim, comes back whole.
-  const [searchOpen, setSearchOpen] = useState(false);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setSearch("");

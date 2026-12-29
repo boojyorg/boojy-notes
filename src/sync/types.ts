@@ -49,7 +49,7 @@ export interface Remote {
   listContinue(cursor: string): Promise<ListPage>;
   /** Throws RemoteNotFoundError, RemoteUnavailableError. */
   download(path: string): Promise<{ file: RemoteFile; bytes: Uint8Array }>;
-  /** Throws RemoteConflictError when the mode's condition fails, RemoteTooLargeError. */
+  /** Throws RemoteConflictError when the mode's condition fails, RemoteTooLargeError, RemoteFullError. */
   upload(
     path: string,
     bytes: Uint8Array,
@@ -81,6 +81,11 @@ export class RemoteNotFoundError extends Error {
 /** The folder the notes have synced with is not in Dropbox any more: renamed, moved or deleted. */
 export class RemoteFolderMissingError extends RemoteNotFoundError {
   name = "RemoteFolderMissingError";
+}
+
+/** The account's storage is used up: Dropbox takes no upload, but still hands over, moves and deletes. */
+export class RemoteFullError extends Error {
+  name = "RemoteFullError";
 }
 
 /** Dropbox won't take a file this big in one upload (150 MB). */

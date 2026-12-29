@@ -240,7 +240,7 @@ describe("the phone's sync worker", () => {
     const { sync } = await started();
     sync.localChanged();
     await passGate.end();
-    expect(sync.status.status().state).toBe("syncing");
+    expect(sync.status.status().state).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1500); // the save's own pass
     await passGate.end();
     expect(sync.status.status().state).toBe("synced");
@@ -288,6 +288,38 @@ describe("the phone's sync worker", () => {
     expect(answersGiven).toEqual([undefined, undefined]);
   });
 
+  it("shows an answer as taken at the press, and the question again when it didn't get through", async () => {
+    const question = { kind: "all-deleted", count: 9, notes: 9, set: "shown" } as const;
+    passes.mockResolvedValue({ ...done(), attention: [question] });
+    const { sync } = await started();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.status.status().problems).toEqual([question]);
+    passes.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    sync.answerHeld({ allDeleted: "keep" });
+    expect(sync.status.status()).toMatchObject({ state: "syncing", problems: [], trying: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.status.status()).toMatchObject({
+      state: "problem",
+      problems: [question],
+      unreachable: true,
+      trying: false,
+    });
+  });
+
+  // The runner drops what waited on a pass that failed: armed, it would act on a later retry.
+  it("drops an answer given during a pass that then failed", async () => {
+    const passGate = gate();
+    const { sync } = await started();
+    sync.answerHeld({ allDeleted: { remove: "shown" } });
+    await passGate.end(() => {
+      throw new Error("odd");
+    });
+    expect(sync.status.status().trying).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await passGate.end();
+    expect(answersGiven).toEqual([undefined, undefined]);
+  });
+
   it("asks for a pass at once when Dropbox expires the long-poll's cursor", async () => {
     // The pass lists afresh and saves a new cursor; without it, edits made on
     // the Mac went unnoticed until the next save or return to the app.
@@ -307,7 +339,7 @@ describe("the phone's sync worker", () => {
     const { sync } = await started();
     await vi.advanceTimersByTimeAsync(0);
     expect(passes).toHaveBeenCalledTimes(4); // one, then three repeats
-    expect(sync.status.status().state).toBe("syncing");
+    expect(sync.status.status().state).toBe("waiting");
     passes.mockResolvedValue(done());
     await vi.advanceTimersByTimeAsync(15_000);
     expect(passes).toHaveBeenCalledTimes(5);
@@ -614,6 +646,9 @@ describe("with no Dropbox connected", () => {
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
     expect(remotes).toHaveLength(0);
     expect(passes).not.toHaveBeenCalled();
@@ -987,6 +1022,9 @@ describe("disconnecting", () => {
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
     // Nothing goes up after it.
     sync.localChanged();

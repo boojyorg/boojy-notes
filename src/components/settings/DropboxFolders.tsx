@@ -49,7 +49,8 @@ export function DropboxFolders({
   return (
     <>
       <p style={text}>
-        On a computer, Dropbox’s own app does the syncing. Choose the same folder as on your phone:{" "}
+        On a computer, Dropbox’s own app does the syncing: Boojy Notes saves here, and Dropbox’s app
+        shows when that has synced. Choose the same folder as on your phone:{" "}
         <strong>Boojy Notes</strong>, or the folder inside it if your phone uses one. In Dropbox,
         keep that folder available offline.
       </p>

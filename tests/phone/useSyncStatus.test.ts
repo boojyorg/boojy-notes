@@ -18,6 +18,9 @@ const status = (state: SyncStatus["state"], problems: SyncStatus["problems"] = [
   lastSynced: 1000,
   problems,
   progress: null,
+  trying: false,
+  unreachable: false,
+  kept: [],
 });
 
 /** The phone's sync, whose state the test sets. */
@@ -31,6 +34,7 @@ function fakeSync(first: SyncStatus) {
       return () => listeners.delete(listener);
     },
     syncNow: vi.fn(),
+    answerHeld: vi.fn(),
     signInAgain: vi.fn(async () => {}),
     connect: vi.fn(async () => {}),
     disconnect: vi.fn(async () => {}),
@@ -126,7 +130,7 @@ describe("sync's state on Home", () => {
     set(signedOut);
     expect(showToast).toHaveBeenCalledTimes(1);
     const [text, kind, options] = showToast.mock.calls[0];
-    expect(text).toMatch(/sign-in has expired/);
+    expect(text).toMatch(/signed out of Dropbox/);
     expect(kind).toBe("warning");
     expect(options).toMatchObject({ key: "sync", action: { label: "Sign in again" } });
     options.action.run();
@@ -164,6 +168,124 @@ describe("sync's state on Home", () => {
     const [text, , options] = showToast.mock.calls[0];
     expect(text).toContain("“Trip.mov” is over 150 MB");
     expect(options.action).toBeUndefined();
+  });
+
+  const QUESTION = { kind: "all-deleted", count: 88, notes: 88, set: "s" } as const;
+
+  it("offers the way to Settings where the answer is given there", () => {
+    const { sync, set } = fakeSync(status("synced"));
+    api = { sync };
+    const showToast = vi.fn();
+    const openSettings = vi.fn();
+    renderHook(() => useSyncStatus({ showToast, openSettings }));
+    set(status("problem", [QUESTION]));
+    const [text, , { action }] = showToast.mock.calls[0];
+    expect(text).toMatch(/··· menu in Settings/);
+    expect(action.label).toBe("Open Settings");
+    action.run();
+    expect(openSettings).toHaveBeenCalledOnce();
+  });
+
+  // "Put back in Dropbox" left its warning up until the last file was sent.
+  it("answers a press at once: the warning gives way, and the wait is shown", () => {
+    const { sync, set } = fakeSync(status("problem", [QUESTION]));
+    api = { sync };
+    const showToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast }));
+    act(() => result.current?.answerHeld({ allDeleted: "keep" }));
+    expect(showToast).toHaveBeenLastCalledWith("Putting them back in Dropbox…", "done", {
+      key: "sync",
+      icon: "info",
+    });
+    set({ ...status("syncing"), trying: true });
+    expect(result.current?.status.state).toBe("syncing");
+    set({ ...status("syncing"), progress: { done: 1, total: 88 } });
+    expect(result.current?.status.progress).toEqual({ done: 1, total: 88 });
+    expect(showToast).toHaveBeenCalledTimes(2);
+    set(status("synced"));
+    expect(showToast).toHaveBeenLastCalledWith("Synced again", "done", { key: "sync" });
+  });
+
+  it("asks again when the answer didn't get through, saying Dropbox can't be reached", () => {
+    const { sync, set } = fakeSync(status("problem", [QUESTION]));
+    api = { sync };
+    const showToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast }));
+    act(() => result.current?.answerHeld({ allDeleted: "keep" }));
+    set({ ...status("syncing"), trying: true });
+    set({ ...status("problem", [QUESTION]), unreachable: true });
+    expect(showToast).toHaveBeenCalledTimes(3);
+    expect(showToast.mock.calls[2][0]).toMatch(
+      /^Can't reach Dropbox at the moment\. Dropbox no longer has 88 notes/,
+    );
+  });
+
+  // The button that asked took the warning away: a retry that failed left nothing.
+  it("says a problem again when a retry asked for meets it, and only then", () => {
+    const FULL = status("problem", [{ kind: "dropbox-full" }]);
+    const { sync, set } = fakeSync(FULL);
+    api = { sync };
+    const showToast = vi.fn();
+    renderHook(() => useSyncStatus({ showToast }));
+    act(() => showToast.mock.calls[0][2].action.run());
+    expect(sync.syncNow).toHaveBeenCalledOnce();
+    set({ ...FULL, trying: true });
+    expect(showToast).toHaveBeenCalledTimes(1);
+    set({ ...FULL });
+    expect(showToast).toHaveBeenCalledTimes(2);
+    set({ ...FULL }); // the next retry is the app's own
+    expect(showToast).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a try asked for by hand at once, and a mere wait only once it lasts", () => {
+    const { sync, set } = fakeSync(status("synced"));
+    api = { sync };
+    const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
+    const shown = () => result.current?.status.state;
+    set(status("waiting"));
+    expect(shown()).toBe("synced");
+    act(() => vi.advanceTimersByTime(SYNCING_SHOWS_AFTER_MS));
+    expect(shown()).toBe("waiting");
+    set(status("syncing")); // a quick pass after it: the arrows never blink
+    expect(shown()).toBe("waiting");
+    set(status("synced"));
+    expect(shown()).toBe("synced");
+    set({ ...status("syncing"), trying: true });
+    expect(shown()).toBe("syncing");
+  });
+
+  it("names both versions of a note kept twice, and where to find them", () => {
+    const { sync, set } = fakeSync(status("synced"));
+    api = { sync };
+    const showToast = vi.fn();
+    const findNotes = vi.fn();
+    renderHook(() => useSyncStatus({ showToast, findNotes }));
+    const pair = (name: string) => ({
+      path: `Ideas/${name}.md`,
+      copyPath: `Ideas/${name} (conflicted copy 2026-10-15).md`,
+    });
+    set({ ...status("syncing"), kept: [pair("Plan")] });
+    expect(showToast).toHaveBeenCalledTimes(1);
+    const [text, kind, { key, action }] = showToast.mock.calls[0];
+    expect(text).toBe(
+      "There were two versions of “Plan”, so both were kept. This phone's is now “Plan (conflicted copy 2026-10-15)”.",
+    );
+    expect(kind).toBe("notice");
+    // Its own: sync's next news must not take it away unread.
+    expect(key).not.toBe("sync");
+    expect(action.label).toBe("Show both");
+    action.run();
+    expect(findNotes).toHaveBeenLastCalledWith("Plan");
+    set({ ...status("synced"), kept: [pair("Plan")] });
+    expect(showToast).toHaveBeenCalledTimes(1);
+
+    set({ ...status("synced"), kept: [pair("Plan"), pair("Trip")] });
+    const [many, , options] = showToast.mock.calls[1];
+    expect(many).toBe(
+      "Both versions were kept of 2 notes. This phone's have “conflicted copy” in their names.",
+    );
+    options.action.run();
+    expect(findNotes).toHaveBeenLastCalledWith("conflicted copy");
   });
 
   it("tells nothing of disconnecting from a problem, and a connect starts the telling afresh", () => {

@@ -227,6 +227,7 @@ export default function StorageTab({
   renameVault,
   revealVault,
 }: StorageTabProps) {
+  const { TEXT } = useTheme().theme;
   const [menu, setMenu] = useState<{
     path: string;
     anchor: MenuAnchor;
@@ -334,6 +335,16 @@ export default function StorageTab({
           />
         ))}
       </div>
+      {/* The app writes a file here and hears nothing of it after: it never says "synced". */}
+      {vaults.some((v) => v.current && v.exists && v.cloud) && (
+        <p
+          data-testid="saved-here"
+          style={{ margin: "2px 0 0", fontSize: 13, lineHeight: "20px", color: TEXT.muted }}
+        >
+          Boojy Notes saves your notes on this computer. The sync service’s own app shows when they
+          have synced.
+        </p>
+      )}
       {/* Keyed: each set mounts its own buttons, so `autoFocus` moves the focus with it. */}
       {dropbox ? (
         <div key="dropbox" role="group" aria-label="Add Dropbox folder" style={{ marginTop: 6 }}>

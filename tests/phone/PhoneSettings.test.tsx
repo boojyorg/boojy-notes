@@ -19,6 +19,9 @@ const OFF: SyncStatus = {
   lastSynced: null,
   problems: [],
   progress: null,
+  trying: false,
+  unreachable: false,
+  kept: [],
 };
 const SYNCED: SyncStatus = { ...OFF, state: "synced", folder: "Personal" };
 const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
@@ -171,9 +174,11 @@ describe("Settings on the phone", () => {
     expect(rowText("main")).toMatch(/alex@example\.com.*Last synced: .*9.42/);
     // What matters more now takes the time's place; the time is in the details.
     now(sync({ status: { ...known, state: "offline" } }));
-    expect(rowText("main")).toBe("Personalalex@example.comCan't reach Dropbox");
+    expect(rowText("main")).toBe(
+      "Personalalex@example.comCan't reach Dropbox. Changes will sync when it can be reached.",
+    );
     expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(
-      /^Personal, alex@example\.com, Can't reach Dropbox, open$/,
+      /^Personal, alex@example\.com, Can't reach Dropbox\. Changes will sync when it can be reached\., open$/,
     );
     now(sync({ status: OFF }));
     expect(rowText("main")).toBe("PhoneOn this phone only");
@@ -193,7 +198,7 @@ describe("Settings on the phone", () => {
     };
     show(sync({ status }), storageOf({ locations: [MAIN, WORK] }));
     const alert = within(screen.getByTestId("location-main")).getByRole("alert");
-    expect(alert.textContent).toMatch(/sign-in has expired.*“Trip.mov” is over 150 MB/);
+    expect(alert.textContent).toMatch(/signed out of Dropbox.*“Trip.mov” is over 150 MB/);
     expect(rowText("main")).toContain("alex@example.com");
     expect(rowText("main")).not.toContain("Last synced");
     // The trouble is the open one's: the other says nothing of it.
@@ -272,8 +277,34 @@ describe("Settings on the phone", () => {
 
     it("leads with Sign in again when Dropbox wants the person, and says why under the row", () => {
       show(sync({ status: { ...SYNCED, state: "problem", problems: [{ kind: "signed-out" }] } }));
-      expect(screen.getByRole("alert").textContent).toMatch(/sign-in has expired/);
+      expect(screen.getByRole("alert").textContent).toMatch(/signed out of Dropbox/);
       expect(menuOf("main")[0]).toBe("Sign in again");
+    });
+
+    it("says where the way to put a problem right is, and answers the press", () => {
+      const full: SyncStatus = {
+        ...SYNCED,
+        state: "problem",
+        problems: [{ kind: "dropbox-full" }],
+      };
+      const { now } = show(sync({ status: full }));
+      const said = () => screen.getByRole("alert").textContent;
+      expect(said()).toMatch(/Dropbox is full.*Try again is in the ··· menu\.$/);
+      expect(menuOf("main")[0]).toBe("Try again");
+      now(sync({ status: { ...full, trying: true } }));
+      expect(said()).toMatch(/Dropbox is full.*Trying again…$/);
+      now(sync({ status: { ...full, unreachable: true } }));
+      expect(said()).toMatch(/Can't reach Dropbox at the moment\./);
+      now(sync({ status: { ...full, problems: [{ kind: "signed-out" }] } }));
+      expect(said()).toMatch(/Sign in again is in the ··· menu\.$/);
+      // Nothing there would help a file: only its own words.
+      now(sync({ status: { ...full, problems: [{ kind: "too-large", path: "a" }] } }));
+      expect(said()).not.toMatch(/···/);
+    });
+
+    it("says when changes only wait to sync", () => {
+      show(sync({ status: { ...SYNCED, state: "waiting", lastSynced: 1 } }));
+      expect(screen.getByRole("status").textContent).toBe("Waiting to sync");
     });
 
     // The cloud says synced: words are for what it can't say.

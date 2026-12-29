@@ -19,6 +19,9 @@ const OFF: SyncStatus = {
   lastSynced: null,
   problems: [],
   progress: null,
+  trying: false,
+  unreachable: false,
+  kept: [],
 };
 const SYNCED: SyncStatus = { ...OFF, state: "synced", folder: "Personal" };
 const sync = (status: SyncStatus = OFF): PhoneSync => ({
@@ -147,6 +150,34 @@ describe("the location's row", () => {
     fireEvent.click(screen.getByTestId("home-sync"));
     expect(s.signInAgain).toHaveBeenCalledOnce();
     expect(s.syncNow).not.toHaveBeenCalled();
+  });
+
+  // The warning stood there unmoved: a tap on Try again looked dead.
+  it("turns for a retry of a problem, and says it is trying, then the warning again", () => {
+    vi.useFakeTimers();
+    const full: SyncStatus = {
+      ...SYNCED,
+      state: "problem",
+      problems: [{ kind: "dropbox-full" }],
+    };
+    const m = menu(sync(full));
+    expect(screen.getByTestId("home-sync").textContent).toBe("PersonalDropbox is full");
+    fireEvent.click(screen.getByTestId("home-sync"));
+    m.rerender(sync({ ...full, trying: true }));
+    expect(screen.getByTestId("home-sync").textContent).toBe("PersonalTrying again…");
+    act(() => {
+      vi.advanceTimersByTime(ASKED_TURNS_MS * 2);
+    });
+    expect(screen.getByTestId("home-sync-arrows").className).toBe("sync-turning");
+    m.rerender(sync(full));
+    expect(screen.getByTestId("home-sync-problem")).toBeTruthy();
+    expect(screen.queryByTestId("home-sync-done")).toBeNull();
+  });
+
+  it("is still while changes only wait to sync", () => {
+    menu(sync({ ...SYNCED, state: "waiting" }));
+    expect(screen.getByTestId("home-sync").textContent).toBe("PersonalWaiting to sync");
+    expect(screen.getByTestId("home-sync-arrows").className).toBe("");
   });
 
   // Nothing to do about sync with no Dropbox: words, not a row that does nothing.

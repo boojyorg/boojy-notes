@@ -7,6 +7,7 @@ import {
   type Remote,
   RemoteConflictError,
   type RemoteFile,
+  RemoteFullError,
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
@@ -90,6 +91,13 @@ export interface PassDeps extends HeldAnswers {
   /** How many of the files that differ are dealt with, said as each one is. */
   onProgress?: (done: number, total: number) => void;
   /**
+   * The questions that still wait (`all-deleted`, `all-missing`; none, often),
+   * once this pass has taken what was answered and before it does the work.
+   */
+  onQuestions?: (waiting: Attention[]) => void;
+  /** Two versions of a file are kept: `path`, and the phone's own as `copyPath`. */
+  onKept?: (path: string, copyPath: string) => void;
+  /**
    * Settles once the sign-in is known to be these notes' account. The pass may
    * ask Dropbox what changed meanwhile, but keeps and does nothing until this
    * resolves; rejected, the pass fails with its error, whatever else failed.
@@ -154,11 +162,14 @@ export async function syncPass({
   remote,
   now = () => new Date(),
   onProgress = () => {},
+  onQuestions = () => {},
+  onKept = () => {},
   allDeleted,
   allMissing,
   allowed,
 }: PassDeps) {
-  return new Pass(local, remote, now, onProgress, { allDeleted, allMissing }, allowed).run();
+  const say = { onProgress, onQuestions, onKept };
+  return new Pass(local, remote, now, say, { allDeleted, allMissing }, allowed).run();
 }
 
 class Pass {
@@ -169,12 +180,18 @@ class Pass {
   private result: PassResult = { again: false, attention: [], log: [] };
   /** Files recorded since the record was last saved (`saveSoon`). */
   private unsaved = 0;
+  /**
+   * Dropbox's word that it is full. Nothing more is sent, but the rest goes on:
+   * what comes down needs no room there, and a delete makes some. Thrown at
+   * the pass's end, so the notes never count as synced.
+   */
+  private full: RemoteFullError | null = null;
 
   constructor(
     private local: LocalStore,
     private remote: Remote,
     private now: () => Date,
-    private onProgress: (done: number, total: number) => void,
+    private say: Required<Pick<PassDeps, "onProgress" | "onQuestions" | "onKept">>,
     private answers: HeldAnswers,
     private allowed: Promise<void> = Promise.resolve(),
   ) {}
@@ -226,6 +243,9 @@ class Pass {
       ...Object.keys(this.record.synced),
     ]);
     const waiting = await this.heldForAnswer(keys);
+    this.say.onQuestions(
+      this.result.attention.filter((a) => a.kind === "all-deleted" || a.kind === "all-missing"),
+    );
     await this.adoptTimes();
     const order = [...keys]
       .filter(
@@ -240,16 +260,17 @@ class Pass {
       ),
     );
     let done = 0;
-    if (differ.size) this.onProgress(0, differ.size);
+    if (differ.size) this.say.onProgress(0, differ.size);
     for (const key of order) {
       try {
         await this.reconcile(key);
       } catch (error) {
         // One file Dropbox won't take or hand over is held back; the rest still sync.
         const path = this.files.get(key)?.path ?? this.record.remote[key]?.path ?? key;
+        if (this.isFull(error)) continue;
         if (!this.heldBack(error, path)) throw error;
       }
-      if (differ.has(key)) this.onProgress(++done, differ.size);
+      if (differ.has(key)) this.say.onProgress(++done, differ.size);
     }
     // After the notes they name; not while the notes wait for an answer, when
     // nothing here should be read as Dropbox's word on them.
@@ -258,11 +279,12 @@ class Pass {
       try {
         await this.reconcileVaultFile(key);
       } catch (error) {
-        if (!this.heldBack(error, key)) throw error;
+        if (!this.isFull(error) && !this.heldBack(error, key)) throw error;
       }
     }
     if (this.unsaved) await this.save();
     await this.reconcileFolders(waiting);
+    if (this.full) throw this.full;
     return this.result;
   }
 
@@ -379,6 +401,12 @@ class Pass {
       if (kind === "all-missing") {
         for (const key of VAULT_FILES.keys()) delete synced[key];
         delete this.record.bases;
+      } else {
+        // The folders gone from Dropbox go back with them, the empty ones too.
+        const { remoteFolders, syncedFolders } = this.record;
+        for (const key of Object.keys(syncedFolders)) {
+          if (!remoteFolders[key]) delete syncedFolders[key];
+        }
       }
     }
     const waiting = [...(answer ? [] : asked), ...found].sort();
@@ -427,6 +455,13 @@ class Pass {
    */
   private async saveSoon() {
     if (++this.unsaved >= SAVE_EVERY) await this.save();
+  }
+
+  /** Whether the failure is Dropbox being full, which is then kept (`full`). */
+  private isFull(error: unknown) {
+    if (!(error instanceof RemoteFullError)) return false;
+    this.full = error;
+    return true;
   }
 
   /** Holds `path` back if the failure is about that file alone; false for any other. */
@@ -642,6 +677,7 @@ class Pass {
         file = await moveTo(file, clashCopyPath(plan.to, localDay(this.now()), taken));
         this.result.again = true;
         this.note(`kept both: ${plan.to} and ${file.path}`);
+        this.say.onKept(plan.to, file.path);
         return end();
       }
     }
@@ -752,6 +788,7 @@ class Pass {
   }
 
   private async upload(key: string, here: LocalFile, there: RemoteFile | null) {
+    if (this.full) throw this.full;
     const bytes = await this.local.read(here.path);
     if (!bytes) {
       this.result.again = true;
@@ -926,6 +963,7 @@ class Pass {
     let sent = got.file;
     if (hash !== got.file.hash) {
       try {
+        if (this.full) throw this.full;
         sent = await this.remote.upload(sent.path, bytes, { kind: "update", rev: sent.rev });
       } catch (error) {
         if (!(error instanceof RemoteConflictError)) throw error;
@@ -1001,9 +1039,14 @@ class Pass {
       await this.save();
     }
     const bytes = await this.local.read(plan.copyPath);
+    // Said before the copy is sent, which may have to wait: it has its name already.
+    if (bytes && (await this.local.exists(plan.path))) {
+      this.say.onKept(plan.path, plan.copyPath);
+    }
     if (bytes) {
       const hash = await contentHash(bytes);
       try {
+        if (this.full) throw this.full;
         const file = await this.remote.upload(
           plan.copyPath,
           bytes,
@@ -1017,6 +1060,8 @@ class Pass {
           // The copy stays on the phone, a file with no record, and each pass
           // holds it back as any other file too big.
           this.result.attention.push({ kind: "too-large", path: plan.copyPath });
+        } else if (this.isFull(error)) {
+          // The copy stays too, and goes up as any new file once there is room.
         } else if (this.heldBack(error, plan.copyPath)) {
           // Held back as any file Dropbox won't take: the copy stays on the phone.
         } else if (error instanceof RemoteConflictError) {
@@ -1039,7 +1084,9 @@ class Pass {
   /**
    * Folders exist on both sides, so an empty one shows everywhere. A folder
    * gone from Dropbox goes here once it is empty; a folder gone here stays in
-   * Dropbox, and the record keeps it from coming back.
+   * Dropbox, and the record keeps it from coming back. None goes from the
+   * phone while files wait for an answer: an empty one gone from Dropbox may
+   * have gone with them, and a folder has no Recently Deleted.
    */
   private async reconcileFolders(waiting: Set<string>) {
     const { remoteFolders, syncedFolders } = this.record;
@@ -1067,6 +1114,7 @@ class Pass {
         if (!known) syncedFolders[key] = there;
       } else if (here) {
         if (known) {
+          if (waiting.size) continue;
           await this.local.removeFolderIfEmpty(here);
           delete syncedFolders[key];
         } else {

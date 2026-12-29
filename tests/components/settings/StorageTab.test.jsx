@@ -71,6 +71,24 @@ const renderTab = (props = {}) =>
     />,
   );
 
+describe("a location another app syncs", () => {
+  // The desktop knows only that a file is written here; "synced" is not its to say.
+  it("says the notes are saved on this computer, and whose word their sync is", () => {
+    const inCloud = (i) => VAULTS.map((v, at) => (at === i ? { ...v, cloud: true } : v));
+    const open = renderTab({ vaults: inCloud(0) });
+    expect(open.getByTestId("saved-here").textContent).toBe(
+      "Boojy Notes saves your notes on this computer. The sync service’s own app shows when they have synced.",
+    );
+    open.unmount();
+    // Only of the open one.
+    for (const vaults of [VAULTS, inCloud(2)]) {
+      const other = renderTab({ vaults });
+      expect(other.queryByTestId("saved-here")).toBeNull();
+      other.unmount();
+    }
+  });
+});
+
 /** The labels of the row's ··· menu, opened by a click. */
 const openMenu = (utils, name) => {
   fireEvent.click(utils.getByRole("button", { name: `${name} options` }));

@@ -16,12 +16,21 @@
 - **⇧-click selects from the open note** — With a note open, ⇧-clicking another in the sidebar sometimes opened that one instead of selecting the notes between. It happened after you clicked in the note, closed a menu or a selection, or moved the mouse a little during a click. The selection now starts from the last row you clicked or, failing that, from the open note.
 - **The menu key acts on the note it is pressed on** — With several notes selected in the sidebar, ⇧F10 (or the Menu key) on a note outside the selection, or on a pinned one, opened the selection's menu, so Move and Delete took the selected notes instead. It now opens that note's own menu and lets the selection go, as a right-click does.
 
+### Improvements
+
+- **What "saved" means with Dropbox on a computer** — Settings → Storage locations now says that notes in a synced folder are saved on this computer, and that the sync service's own app shows when they have synced.
+
 ### Android (in testing)
 
 - **Setting up is clearer** — The welcome, the notes folder and the Dropbox page now share one layout, in light and dark, each with one button and a line saying what it does. Keeping notes inside the app, where uninstalling deletes them, is offered only if no folder was chosen, and asks first.
 - **Connecting Dropbox says what will happen to your notes** — The page before you connect now looks at both folders and says only what applies: notes going up to Dropbox, notes coming down to the phone, or the two merging with both versions of a differing note kept. After Connect, the app says that it is connected, and separately when the first sync has finished.
 - **Home shows the notes you really edited last** — After a first sync, or whenever notes arrived from Dropbox, the cards on Home and "Most recent" went by when each note reached the phone. They now go by when it was last edited, on whichever device, also after a restart. Moving, renaming or restoring a note no longer brings it to the front, and an edit made offline keeps its own time when it syncs. A phone that already syncs puts its order right at the next sync.
 - **A large notes folder no longer closes the app at its first sync** — With many pictures or other files in the notes folder (about 58 MB in the case we saw), the app closed by itself as the first sync began. It now reads the folder a little at a time, however large the folder or any one file in it is.
+- **Sync says what it is doing, and answers when you ask** — "Waiting to sync", "Syncing…", "Can't reach Dropbox" and "Synced" are now told apart. Try again shows at once that it is trying, and says so if the problem is still there; Settings names the menu it is in.
+- **Answering a large delete shows at once** — After "Put back in Dropbox" the warning goes and the files are counted as they go up. If Dropbox can't be reached, the app says so and asks again. The warning now names the menu that holds the choices, with a button to Settings.
+- **You are told when both versions of a note are kept** — The message names the note and its "conflicted copy", and "Show both" finds them in Search. Before, your version changed its name without a word.
+- **Empty folders wait with your notes** — While the app asks about a large delete, folders with nothing in them stay on the phone. They go back to Dropbox if you put the notes back.
+- **A full Dropbox no longer stops everything** — Changes from your other devices still arrive, and your deletions still go through; only sending from the phone waits for space.
 
 ## v0.26.0 — 2026-12-26
 

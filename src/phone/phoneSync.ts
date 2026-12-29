@@ -421,6 +421,8 @@ export function createPhoneSync(
         local,
         remote: through,
         onProgress: status.progress,
+        onQuestions: status.questions,
+        onKept: status.kept,
         ...given,
         allowed,
       });
@@ -435,6 +437,9 @@ export function createPhoneSync(
     } catch (error) {
       log("pass failed:", message(error));
       const meaning = status.failed(error);
+      // One given while this pass ran goes too: the runner drops the pass it
+      // asked for, and a later retry must not act on it.
+      answers = {};
       if ("offline" in meaning && meaning.retryAfterMs !== null) {
         notBefore = Date.now() + meaning.retryAfterMs;
       }
@@ -725,13 +730,22 @@ export function createPhoneSync(
       request(true);
     },
     /** Try again, from the sync menu. */
-    syncNow: () => request(true),
+    syncNow() {
+      if (!binding) return;
+      status.asked();
+      request(true);
+    },
     /**
      * The answer to `all-deleted` or `all-missing`, from Settings: the next
      * pass copies the files back or lets them go.
      */
     answerHeld(answer: HeldAnswers) {
+      if (!binding) return;
       answers = answer;
+      status.asked([
+        ...(answer.allDeleted ? (["all-deleted"] as const) : []),
+        ...(answer.allMissing ? (["all-missing"] as const) : []),
+      ]);
       request(true);
     },
     /** A save in the editor asks for a pass a moment later, while connected. */

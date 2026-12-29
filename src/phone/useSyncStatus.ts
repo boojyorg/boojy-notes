@@ -5,7 +5,7 @@ import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatu
 import type { HeldAnswers } from "../sync/engine";
 import { connectToBegin, takeConnect } from "./startConnect";
 import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "./syncFolder";
-import { signInFailed } from "./syncWords";
+import { answerTaken, keptBoth, signInFailed, UNREACHABLE } from "./syncWords";
 
 /** Sync as the app sees it (install.ts hands it over on the phone). */
 export interface PhoneSyncAPI {
@@ -26,9 +26,11 @@ export interface PhoneSyncAPI {
   disconnect(): Promise<void>;
 }
 
-/** Syncing shows only once a pass has taken this long: most end sooner, and the glyph would blink. */
+/** Syncing, or waiting to, shows only once it has lasted this long: most ends sooner, and the glyph would blink. */
 export const SYNCING_SHOWS_AFTER_MS = 600;
 const TOAST_KEY = "sync";
+/** Apart from sync's own news, which would take it away unread. */
+const KEPT_KEY = "sync-kept";
 /** Dropbox's page closed without an answer (phoneSync.ts): nothing to say. */
 const cancelled = (error: unknown) => (error as Error)?.name === "SignInCancelled";
 
@@ -38,6 +40,7 @@ const FIRST_SYNC = {
   offline: "Connected to Dropbox, but it can't be reached now. Your notes will sync when it can.",
   synced: "Connected to Dropbox and synced",
 };
+const NONE_KEPT: SyncStatus["kept"] = [];
 
 type ShowToast = (message: string, kind?: ToastKind, options?: ToastOptions) => unknown;
 
@@ -48,13 +51,30 @@ const syncAPI = (): PhoneSyncAPI | undefined =>
  * Sync's state for Home's folder row, on the phone; null elsewhere. A new
  * problem also says so in a toast, which waits for its ×, so it is seen from
  * the note's screen too; once every problem it told of has gone and the notes
- * are synced, a receipt says so. Being offline is no news.
+ * are synced, a receipt says so. Being offline is no news. What the person
+ * asks for by hand is answered at once, and what it comes to is said, the
+ * same problem met again included. Two versions kept of a note are said too,
+ * whatever else sync has to say.
  */
-export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
+export function useSyncStatus({
+  showToast,
+  openSettings,
+  findNotes,
+}: {
+  showToast: ShowToast;
+  /** The way to a location's ··· menu, absent while Settings is already open. */
+  openSettings?: () => void;
+  /** Opens Search on these words. */
+  findNotes?: (words: string) => void;
+}) {
   const api = useRef(syncAPI()).current;
   const [status, setStatus] = useState<SyncStatus | null>(() => api?.status() ?? null);
   const [shown, setShown] = useState<SyncStatus | null>(status);
   const told = useRef("");
+  /** The person asked for a try: what it comes to is said, whether or not it is news. */
+  const tried = useRef(false);
+  const go = useRef({ openSettings, findNotes });
+  go.current = { openSettings, findNotes };
   /** From a connect until its first sync settles: the states met since, so each is said once. */
   const firstSync = useRef<Set<SyncStatus["state"]> | null>(null);
   /** A connect waiting to be told the folder: the page it began on asks, and answers once. */
@@ -79,20 +99,26 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     return leave;
   }, [api]);
 
-  // A pass that ends quickly never shows as syncing; the state before it stays.
+  // A pass that ends quickly never shows as syncing, nor a save's short wait
+  // for one; the state before it stays. One asked for by hand, or that follows
+  // a problem, shows at once: that is the press's answer.
   // The wait is counted from the pass's start: its progress, a new status per
   // file, must not start it again, or a long pass would never show.
   const latest = useRef(status);
   latest.current = status;
-  const syncing = status?.state === "syncing";
+  const state = status?.state;
+  const passing = state === "syncing" || state === "waiting";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: waiting that becomes syncing starts the wait again
   useEffect(() => {
-    if (!syncing) return;
+    if (!passing) return;
     const timer = setTimeout(() => setShown(latest.current), SYNCING_SHOWS_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [syncing]);
+  }, [state, passing]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the new status is the trigger
   useEffect(() => {
-    if (status && (status.state !== "syncing" || shown?.state === "syncing")) setShown(status);
+    if (!status) return;
+    const quick = passing && !status.trying;
+    if (!quick || shown?.state === state || shown?.state === "problem") setShown(status);
   }, [status]);
 
   const signInAgain = useCallback(
@@ -112,14 +138,24 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     [api, showToast],
   );
 
-  const syncNow = useCallback(() => api?.syncNow(), [api]);
-  const answerHeld = useCallback((answer: HeldAnswers) => api?.answerHeld(answer), [api]);
+  const syncNow = useCallback(() => {
+    tried.current = true;
+    api?.syncNow();
+  }, [api]);
+  const answerHeld = useCallback(
+    (answer: HeldAnswers) => {
+      tried.current = true;
+      showToast(answerTaken(answer), "done", { key: TOAST_KEY, icon: "info" });
+      api?.answerHeld(answer);
+    },
+    [api, showToast],
+  );
 
   /** What a new connection has come to; trouble has its own words, which it leaves standing. */
   const tellFirstSync = useCallback(
     ({ state }: SyncStatus) => {
       const met = firstSync.current;
-      if (!met || state === "off" || met.has(state)) return;
+      if (!met || state === "off" || state === "waiting" || met.has(state)) return;
       const news = state !== "problem" && (state !== "syncing" || !met.size);
       met.add(state);
       if (state === "synced") firstSync.current = null;
@@ -214,6 +250,7 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
     if (status.state === "off") {
       told.current = "";
       firstSync.current = null;
+      tried.current = false;
       return;
     }
     const key = problemsKey(status.problems);
@@ -222,25 +259,50 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
       // Its receipt stands for "Synced again", which it never was before.
       if (status.state === "synced") told.current = key;
     }
-    if (key === told.current) return;
+    if (status.trying) return;
+    const again = tried.current && !!key;
+    if (!passing) tried.current = false;
+    if (key === told.current && !again) return;
     // No problem left, but nothing settled yet either: not "synced" until it is.
     if (!key && status.state !== "synced") return;
     if (!key) {
       showToast("Synced again", "done", { key: TOAST_KEY });
     } else {
       const { text, action } = describeProblem(status.problems[0]);
-      showToast(text, "warning", {
+      const settings = go.current.openSettings;
+      const question = status.problems[0].kind.startsWith("all-");
+      showToast(again && status.unreachable ? `${UNREACHABLE} ${text}` : text, "warning", {
         key: TOAST_KEY,
         action:
           action === "sign-in"
             ? { label: "Sign in again", run: signInAgain }
             : action === "retry"
               ? { label: "Try again", run: syncNow }
-              : undefined,
+              : question && settings
+                ? { label: "Open Settings", run: settings }
+                : undefined,
       });
     }
     told.current = key;
-  }, [status, showToast, signInAgain, syncNow, tellFirstSync]);
+  }, [status, passing, showToast, signInAgain, syncNow, tellFirstSync]);
+
+  const kept = status?.kept ?? NONE_KEPT;
+  const keptTold = useRef(0);
+  useEffect(() => {
+    const news = kept.length > keptTold.current;
+    keptTold.current = kept.length;
+    if (!news) return;
+    const { text, find } = keptBoth(kept);
+    showToast(text, "notice", {
+      key: KEPT_KEY,
+      action: go.current.findNotes
+        ? {
+            label: kept.length === 1 ? "Show both" : "Show them",
+            run: () => go.current.findNotes?.(find),
+          }
+        : undefined,
+    });
+  }, [kept, showToast]);
 
   // One object per shown state: the sidebar is memoised on its props.
   return useMemo(

@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   type Attention,
   clashCopyPath,
-  type HeldAnswers,
   type PassResult,
   SAVE_EVERY,
   syncPass,
 } from "../../src/sync/engine";
-import { RemoteFolderMissingError, RemoteNotFoundError } from "../../src/sync/types";
+import {
+  RemoteFolderMissingError,
+  RemoteFullError,
+  RemoteNotFoundError,
+} from "../../src/sync/types";
 import {
   type FolderStyle,
   parseFolderStyles,
@@ -23,7 +26,7 @@ function setup() {
   const dropbox = new FakeDropbox();
   /** The set each question last showed, as Settings would hand it back with a removal. */
   const shown: Partial<Record<Attention["kind"], string>> = {};
-  const pass = async (answers: HeldAnswers) => {
+  const pass = async (answers: Partial<Parameters<typeof syncPass>[0]>) => {
     const result = await syncPass({
       local: phone,
       remote: dropbox,
@@ -226,6 +229,115 @@ describe("the sync engine: one row of the design's table each", () => {
     expect(result.attention).toEqual([{ kind: "too-large", path: `A ${COPY}.md` }]);
     expect(env.dropbox.read("A.md")).toBe("mac's");
     expect(env.phone.text(`A ${COPY}.md`)).toBe("phone's long version");
+  });
+});
+
+describe("when Dropbox is full", () => {
+  // The first upload refused used to end the pass, so nothing came down and no delete freed any space.
+  it("sends nothing more, but still brings down, renames and deletes, then says it is full", async () => {
+    const env = await started({ "Gone.md": "gone", "Old.md": "old", "Z.md": "z" });
+    env.dropbox.full = true;
+    env.phone.type("A.md", "new here");
+    env.phone.type("B.md", "new here too");
+    env.phone.files.delete("Gone.md");
+    await env.dropbox.macWrite("Z.md", "z from the Mac");
+    env.dropbox.macMove("Old.md", "New.md");
+    const calls = await env.callsDuring(async () => {
+      await expect(env.sync()).rejects.toBeInstanceOf(RemoteFullError);
+    });
+    expect(calls.filter((c) => c === "upload")).toHaveLength(1);
+    expect(env.phone.text("Z.md")).toBe("z from the Mac");
+    expect(env.phone.paths()).toEqual(["A.md", "B.md", "New.md", "Z.md"]);
+    expect(env.dropbox.paths()).toEqual(["New.md", "Z.md"]);
+    // Room again: what waited goes up.
+    env.dropbox.full = false;
+    await env.settle();
+    expectBoth(env, {
+      "A.md": "new here",
+      "B.md": "new here too",
+      "New.md": "old",
+      "Z.md": "z from the Mac",
+    });
+  });
+
+  it("keeps both versions of every clash on the phone, and sends the copies once there is room", async () => {
+    const env = await started({ "A.md": "a", "B.md": "b" });
+    env.dropbox.full = true;
+    for (const path of ["A.md", "B.md"]) {
+      env.phone.type(path, `phone's ${path}`);
+      await env.dropbox.macWrite(path, `mac's ${path}`);
+    }
+    for (let i = 0; i < 2; i++) await expect(env.sync()).rejects.toBeInstanceOf(RemoteFullError);
+    const both = {
+      [`A ${COPY}.md`]: "phone's A.md",
+      "A.md": "mac's A.md",
+      [`B ${COPY}.md`]: "phone's B.md",
+      "B.md": "mac's B.md",
+    };
+    for (const [path, content] of Object.entries(both)) expect(env.phone.text(path)).toBe(content);
+    env.dropbox.full = false;
+    await env.settle();
+    expectBoth(env, both);
+  });
+
+  it("counts only what it has dealt with", async () => {
+    const env = await started({ "Z.md": "z" });
+    env.dropbox.full = true;
+    env.phone.type("A.md", "new here");
+    await env.dropbox.macWrite("Z.md", "z from the Mac");
+    const said: number[] = [];
+    await env.pass({ onProgress: (done) => said.push(done) }).catch(() => {});
+    expect(said).toEqual([0, 1]);
+  });
+});
+
+describe("what a pass says as it goes", () => {
+  const clashed = async () => {
+    const env = await started({ "A.md": "a" });
+    env.phone.type("A.md", "phone's");
+    await env.dropbox.macWrite("A.md", "mac's");
+    const kept: string[][] = [];
+    const pass = () => env.pass({ onKept: (path, copy) => kept.push([path, copy]) });
+    return { env, kept, pass };
+  };
+
+  it("names both files when two versions of a note are kept, once", async () => {
+    const { kept, pass } = await clashed();
+    await pass();
+    await pass();
+    expect(kept).toEqual([["A.md", `A ${COPY}.md`]]);
+  });
+
+  // The phone's note has its new name by then: a failed upload must not leave that unsaid.
+  it("names them though the copy could not be sent yet", async () => {
+    const { env, kept, pass } = await clashed();
+    env.dropbox.failAt("upload");
+    await expect(pass()).rejects.toBeInstanceOf(Crash);
+    expect(kept).toEqual([["A.md", `A ${COPY}.md`]]);
+  });
+
+  it("claims no second version when Dropbox's could not be had", async () => {
+    const { env, kept, pass } = await clashed();
+    env.dropbox.unavailable.add("a.md");
+    await pass();
+    expect(kept).toEqual([]);
+  });
+
+  // The warning stood until the last file was up: the press looked as if it did nothing.
+  it("says an answer has been taken before it starts on the files", async () => {
+    const env = await started({ "A.md": "a", "B.md": "b" });
+    env.dropbox.macDelete("A.md");
+    env.dropbox.macDelete("B.md");
+    const said: unknown[] = [];
+    const saying = {
+      onQuestions: (asked: Attention[]) => said.push(asked.map((a) => a.kind)),
+      onProgress: (done: number, total: number) => said.push(`${done} of ${total}`),
+    };
+    await env.pass(saying);
+    expect(said).toEqual([["all-deleted"]]);
+    said.length = 0;
+    await env.pass({ allDeleted: "keep", ...saying });
+    expect(said).toEqual([[], "0 of 2", "1 of 2", "2 of 2"]);
   });
 });
 
@@ -627,6 +739,45 @@ describe("interruptions: the app killed at each point", () => {
       await env.phone.makeFolder("Trips");
       await env.settle();
       expect(env.dropbox.folderPaths()).toEqual(["Trips"]);
+    });
+
+    describe("the folders with nothing in them", () => {
+      const withEmpty = async () => {
+        const env = await started(NOTES);
+        await env.dropbox.createFolder("Ideas");
+        await env.dropbox.createFolder("Plans");
+        await env.dropbox.createFolder("Plans/Later");
+        await env.settle();
+        env.dropbox.macDelete("A.md");
+        for (const folder of ["Ideas", "Plans"]) env.dropbox.macDeleteFolder(folder);
+        await env.settle();
+        return env;
+      };
+      const EMPTY = ["Plans", "Plans/Later"];
+
+      it("wait on the phone with the notes", async () => {
+        const env = await withEmpty();
+        await env.settle();
+        expect([...env.phone.folders]).toEqual(expect.arrayContaining(EMPTY));
+      });
+
+      it("go back to Dropbox with them, even when cut off part-way", async () => {
+        const env = await withEmpty();
+        env.dropbox.failAt("upload");
+        await expect(env.sync("keep")).rejects.toBeInstanceOf(Crash);
+        await env.settle();
+        expect([...env.phone.folders]).toEqual(expect.arrayContaining(EMPTY));
+        expect(env.dropbox.folderPaths()).toEqual(expect.arrayContaining(EMPTY));
+        expectBoth(env, NOTES);
+      });
+
+      it("go from the phone with them", async () => {
+        const env = await withEmpty();
+        await env.sync("remove");
+        await env.settle();
+        expect(env.phone.paths()).toEqual([]);
+        expect([...env.phone.folders]).toEqual([]);
+      });
     });
 
     it("puts them back in Dropbox when told to keep them", async () => {

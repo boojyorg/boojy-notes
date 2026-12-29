@@ -9,7 +9,11 @@ import {
   problemsKey,
   SyncProblemError,
 } from "../../src/sync/syncStatus";
-import { RemoteFolderMissingError, RemoteNotFoundError } from "../../src/sync/types";
+import {
+  RemoteFolderMissingError,
+  RemoteFullError,
+  RemoteNotFoundError,
+} from "../../src/sync/types";
 
 const done = (over: Partial<PassResult> = {}): PassResult => ({
   again: false,
@@ -44,18 +48,24 @@ describe("sync's state", () => {
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
   });
 
-  it("is syncing until a first pass settles, never assumed synced", () => {
+  it("waits until a first pass settles, never assumed synced", () => {
     const sync = connected();
     expect(sync.status()).toEqual({
-      state: "syncing",
+      state: "waiting",
       folder: "Personal",
       account: null,
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
     sync.started();
     sync.finished(done());
@@ -66,6 +76,9 @@ describe("sync's state", () => {
       lastSynced: 1000,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
   });
 
@@ -81,15 +94,21 @@ describe("sync's state", () => {
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
     sync.connected("Work");
     expect(sync.status()).toEqual({
-      state: "syncing",
+      state: "waiting",
       folder: "Work",
       account: null,
       lastSynced: null,
       problems: [],
       progress: null,
+      trying: false,
+      unreachable: false,
+      kept: [],
     });
   });
 
@@ -118,7 +137,7 @@ describe("sync's state", () => {
   it("is not synced while a save waits for its pass", () => {
     const sync = settled();
     sync.changed();
-    expect(sync.status().state).toBe("syncing");
+    expect(sync.status().state).toBe("waiting");
   });
 
   it("keeps a save made during a pass unsent until a pass after it", () => {
@@ -127,7 +146,7 @@ describe("sync's state", () => {
     sync.changed(); // typed while the pass ran
     expect(sync.status().state).toBe("syncing");
     sync.finished(done());
-    expect(sync.status().state).toBe("syncing");
+    expect(sync.status().state).toBe("waiting");
     sync.started();
     sync.finished(done());
     expect(sync.status().state).toBe("synced");
@@ -137,7 +156,7 @@ describe("sync's state", () => {
     const sync = settled();
     sync.started();
     sync.finished(done({ again: true }));
-    expect(sync.status().state).toBe("syncing");
+    expect(sync.status().state).toBe("waiting");
     expect(sync.status().lastSynced).toBe(1000);
   });
 
@@ -207,7 +226,7 @@ describe("sync's state", () => {
   it("keeps a stopping problem until a pass settles", () => {
     const sync = settled();
     sync.started();
-    sync.failed(new DropboxHttpError(409, "path/insufficient_space/..", null));
+    sync.failed(new RemoteFullError("path/insufficient_space/.."));
     expect(sync.status().problems).toEqual([{ kind: "dropbox-full" }]);
     sync.started();
     sync.finished(done({ again: true }));
@@ -262,6 +281,113 @@ describe("sync's state", () => {
     sync.finished(done({ again: true }));
     sync.failed(new Error("odd"));
     expect(sync.status().problems).toEqual([]);
+  });
+
+  // A retry fifteen seconds off was "Syncing…" all that time.
+  it("is waiting, not syncing, between a failed pass and its retry", () => {
+    const sync = settled();
+    sync.started();
+    sync.failed(new Error("odd"));
+    expect(sync.status().state).toBe("waiting");
+  });
+
+  describe("asked by hand", () => {
+    const question = { kind: "all-deleted", count: 88, notes: 88, set: "s" } as const;
+    const asking = () => {
+      const sync = settled();
+      sync.started();
+      sync.finished(done({ attention: [question] }));
+      return sync;
+    };
+
+    it("is trying from the press until that try ends, whatever stands meanwhile", () => {
+      const sync = settled();
+      sync.started();
+      sync.failed(new RemoteFullError("path/insufficient_space/"));
+      sync.asked();
+      expect(sync.status()).toMatchObject({ state: "problem", trying: true });
+      sync.started();
+      sync.failed(new RemoteFullError("path/insufficient_space/"));
+      expect(sync.status()).toMatchObject({ state: "problem", trying: false });
+    });
+
+    it("offline, says it is trying, then that Dropbox still can't be reached", () => {
+      const sync = settled();
+      sync.failed(offline());
+      sync.asked();
+      sync.started();
+      expect(sync.status()).toMatchObject({ state: "syncing", trying: true });
+      sync.failed(offline());
+      expect(sync.status()).toMatchObject({ state: "offline", trying: false });
+    });
+
+    it("is still trying after a pass that was under way before the press", () => {
+      const sync = settled();
+      sync.started();
+      sync.asked();
+      sync.finished(done());
+      expect(sync.status().trying).toBe(true);
+      sync.started();
+      sync.finished(done());
+      expect(sync.status().trying).toBe(false);
+    });
+
+    it("takes a question away at its answer, and counts the files it moves", () => {
+      const sync = asking();
+      sync.asked(["all-deleted"]);
+      expect(sync.status()).toMatchObject({ state: "waiting", problems: [] });
+      sync.started();
+      sync.questions([]);
+      sync.progress(3, 88);
+      expect(sync.status()).toMatchObject({
+        state: "syncing",
+        problems: [],
+        progress: { done: 3, total: 88 },
+      });
+      // Taken, so a try cut off part-way leaves no question behind.
+      sync.failed(offline());
+      expect(sync.status()).toMatchObject({ state: "offline", problems: [] });
+    });
+
+    it("asks again when the answer never got through, saying why", () => {
+      const sync = asking();
+      sync.asked(["all-deleted"]);
+      sync.started();
+      sync.failed(offline());
+      expect(sync.status()).toMatchObject({
+        state: "problem",
+        problems: [question],
+        unreachable: true,
+      });
+    });
+
+    it("asks again at once when what waits has changed since", () => {
+      const sync = asking();
+      sync.asked(["all-deleted"]);
+      sync.started();
+      const more = { ...question, count: 89, notes: 89, set: "t" };
+      sync.questions([more]);
+      expect(sync.status().problems).toEqual([more]);
+    });
+
+    it("leaves the other question and a held-back file standing", () => {
+      const sync = settled();
+      const big = { kind: "too-large", path: "Trip.mov" } as const;
+      sync.finished(done({ attention: [question, big] }));
+      sync.asked(["all-missing"]);
+      expect(sync.status().problems).toEqual([question, big]);
+      sync.asked(["all-deleted"]);
+      expect(sync.status().problems).toEqual([big]);
+    });
+  });
+
+  it("keeps each pair of versions it was told of, once, until disconnected", () => {
+    const sync = settled();
+    sync.kept("A.md", "A (conflicted copy).md");
+    sync.kept("A.md", "A (conflicted copy).md");
+    expect(sync.status().kept).toEqual([{ path: "A.md", copyPath: "A (conflicted copy).md" }]);
+    sync.disconnected();
+    expect(sync.status().kept).toEqual([]);
   });
 
   it("tells each listener of every change", () => {
@@ -349,12 +475,12 @@ describe("what a problem says", () => {
     expect(action).toBeUndefined();
   });
 
-  it("names the missing folder and how to mend it, which no retry can", () => {
+  it("names the missing folder, how to mend it, and a retry for after", () => {
     const { text, action } = describeProblem({ kind: "folder-missing", folder: "Personal" });
     expect(text).toBe(
       "Dropbox can't find “Personal”, the folder these notes sync with. It may have been renamed, moved or deleted. Put it back or give it its old name on dropbox.com, then try again.",
     );
-    expect(action).toBeUndefined();
+    expect(action).toBe("retry");
     // The app's own folder, bound as "".
     expect(describeProblem({ kind: "folder-missing", folder: "" }).text).toContain("“Boojy Notes”");
   });
@@ -381,10 +507,10 @@ describe("what a problem says", () => {
     expect(missing.action).toBeUndefined();
     // One file is "it", on either side.
     expect(describeProblem({ kind: "all-missing", count: 1, notes: 1, set: "s" }).text).toBe(
-      "This phone no longer has 1 note it synced with Dropbox. It is still in Dropbox. Bring it back or delete it in Settings.",
+      "This phone no longer has 1 note it synced with Dropbox. It is still in Dropbox. Bring it back or delete it from this location's ··· menu in Settings.",
     );
     expect(describeProblem({ kind: "all-deleted", count: 1, notes: 1, set: "s" }).text).toBe(
-      "Dropbox no longer has 1 note it synced with this phone. It is still here. Put it back or remove it in Settings.",
+      "Dropbox no longer has 1 note it synced with this phone. It is still here. Put it back or remove it from this location's ··· menu in Settings.",
     );
     // Pictures waiting with the notes are not counted as notes.
     const mixed = { kind: "all-deleted", count: 90, notes: 88, set: "s" } as const;
