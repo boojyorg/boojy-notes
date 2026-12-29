@@ -1,6 +1,7 @@
 import { registerPlugin } from "@capacitor/core";
 import { fromBase64 } from "./base64";
 import type { FileOps, PrivateFiles } from "./files";
+import { headOf, type Intent, intentIn, JOURNAL, setEntryAside } from "./journal";
 
 /** A file or folder in the picked folder, as Android lists it. */
 export interface FolderEntry {
@@ -122,14 +123,6 @@ export class FolderLost extends Error {
   }
 }
 
-/** Where the journal is kept, in the app's private storage. */
-export const JOURNAL = "journal";
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-/** What a journal file says is under way: its first line; a save's bytes follow it. */
-type Intent = { op: "write"; path: string } | { op: "case"; temp: string; to: string };
-const headOf = (intent: Intent) => encoder.encode(`${JSON.stringify(intent)}\n`);
 /** More than a first line can be: Android's longest path is 4096 bytes. */
 const HEAD_BYTES = 64 * 1024;
 
@@ -161,6 +154,10 @@ const HEAD_BYTES = 64 * 1024;
  * A file about to be renamed is made whole first, so its
  * entry never stays behind under the old name. What the folder cannot know
  * (the note was saved under another path) the vault says: `forgetSave`.
+ *
+ * **An entry is finished only in its own folder**: it names a path, and
+ * another folder's file of that name is not this app's to write over. One
+ * from a lost or another folder is set aside (`journal.ts`).
  *
  * Android never refuses a name that is taken: it makes `b (1).md`. A create
  * or rename that got another name is undone and thrown.
@@ -210,11 +207,7 @@ export function folderFiles(
   /** What a journal file says is under way, and where its bytes begin; null when it is gone. */
   const readHead = async (name: string): Promise<{ intent: Intent; skip: number } | null> => {
     const head = await journal.head(name, HEAD_BYTES);
-    if (!head) return null;
-    const end = head.indexOf(10);
-    // Nothing says where its bytes begin, so nothing is written from it.
-    if (end < 0) throw new Error(`${name} has no whole first line`);
-    return { intent: JSON.parse(decoder.decode(head.subarray(0, end))), skip: end + 1 };
+    return head && intentIn(name, head);
   };
 
   /** Writes the newest save left at and under `path` over its file, so the file is whole. */
@@ -410,8 +403,12 @@ export function folderFiles(
     // hidden name, journalled: a crash between the two is finished at start.
     const temp = join(parentOf(from), `.~${nameOf(to)}.case`);
     const name = journalName();
-    await journal.write(name, headOf({ op: "case", temp, to }));
-    await renameIn(from, e, nameOf(temp));
+    // As the folder lists it now: a start that must ask for the folder again knows the file by it.
+    const now = find(await listing(parentOf(from), true), e.name);
+    if (!now) throw new Error(`${from} does not exist`);
+    const { size, mtime } = now;
+    await journal.write(name, headOf({ op: "case", temp, to, tree, size, mtime }));
+    await renameIn(from, now, nameOf(temp));
     await renameIn(temp, (await entry(temp)) as FolderEntry, nameOf(to));
     await journal.remove(name);
   };
@@ -529,7 +526,7 @@ export function folderFiles(
 
     async write(path, bytes) {
       const name = journalName();
-      const head = headOf({ op: "write", path });
+      const head = headOf({ op: "write", path, tree });
       await journal.write(name, joined([head, bytes]));
       const key = path.toLowerCase();
       unfinished.set(key, [...(unfinished.get(key) ?? []), name]);
@@ -589,6 +586,11 @@ export function folderFiles(
         const at = join(JOURNAL, name);
         // A temp with no file: a save that died before its journal was whole. It never began.
         const kept = name.startsWith(".") ? null : await readHead(at);
+        // Another folder's: its paths mean nothing here (`strayWork` has what becomes of it).
+        if (kept?.intent.tree !== undefined && kept.intent.tree !== tree) {
+          await setEntryAside(journal, name);
+          continue;
+        }
         if (kept?.intent.op === "write") await put(kept.intent.path, at, kept.skip);
         else if (kept) {
           const { temp: from, to } = kept.intent as Extract<Intent, { op: "case" }>;

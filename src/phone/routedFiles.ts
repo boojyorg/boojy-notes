@@ -15,6 +15,8 @@ const decoder = new TextDecoder();
  * restore out of it) cannot be one move: it is noted in `moves/`, written
  * there, removed here, and the note dropped. `recover` finishes a move a
  * crash cut short, so the file is in one place, never both and never neither.
+ * It removes a file only while the other side holds the same bytes: with
+ * another folder chosen since, the path may name a file that never moved.
  */
 export function routedFiles(priv: FileOps, folder: FileOps, mount: string): FileOps {
   const route = (path: string): [FileOps, string] =>
@@ -25,7 +27,7 @@ export function routedFiles(priv: FileOps, folder: FileOps, mount: string): File
         : [priv, path];
   let serial = 0;
 
-  /** What is left of a move: the source goes if the file arrived, else nothing happened. */
+  /** What is left of a move: the source goes if the file arrived whole, else nothing happened. */
   const finishMoves = async () => {
     await priv.recover(MOVES);
     for (const { name, kind } of await priv.list(MOVES)) {
@@ -35,7 +37,10 @@ export function routedFiles(priv: FileOps, folder: FileOps, mount: string): File
         const { from, to } = JSON.parse(decoder.decode(raw)) as { from: string; to: string };
         const [src, srcPath] = route(from);
         const [dst, dstPath] = route(to);
-        if ((await dst.exists(dstPath)) && (await src.exists(srcPath))) await src.remove(srcPath);
+        const arrived = await dst.read(dstPath);
+        const source = arrived && (await src.read(srcPath));
+        if (source?.length === arrived?.length && source?.every((byte, i) => byte === arrived?.[i]))
+          await src.remove(srcPath);
       }
       await priv.remove(`${MOVES}/${name}`);
     }

@@ -41,6 +41,9 @@ vi.mock("../../src/phone/files", () => ({
       disk.order.push(`write ${path}`);
     },
     exists: async (path: string) => path in disk.files,
+    rename: async (from: string) => {
+      disk.order.push(`rename ${from}`);
+    },
     remove: async (path: string) => {
       disk.removed.push(path);
       disk.order.push(`remove ${path}`);
@@ -141,7 +144,6 @@ vi.mock("../../src/phone/folderFiles", () => ({
   },
   reachableFolder: reachable,
   folderReached: reached,
-  JOURNAL: "journal",
   treesOverlap: (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`),
   folderFiles: () => ({ recover: async () => {} }),
   folderAddress: () => (rel: string) => rel,
@@ -445,6 +447,24 @@ describe("where a start keeps the notes", () => {
     await startOf(true);
     disk.files = {};
     expect(disk.order).toEqual(["remove state/sync-record.json", "write state/storage.json"]);
+  });
+
+  // The folder at that address can be another by the next start: the journal goes at the first sight of the loss.
+  it("sets the lost folder's journal aside before it asks for a folder", async () => {
+    Object.assign(disk, {
+      state: ["ids.json"],
+      choice: "folder",
+      under: { folder: { tree: "again", root: "primary:Documents/Again" } },
+      files: { "journal/a-0": "x" },
+    });
+    reached.mockResolvedValueOnce(null);
+    screens.askFolderAgain.mockImplementationOnce(async () => {
+      disk.order.push("asked");
+      return { tree: "again", root: "primary:Documents/Again" };
+    });
+    await startOf(true);
+    disk.files = {};
+    expect(disk.order).toEqual(["rename journal", "asked"]);
   });
 
   it("keeps what sync knew at a start that reaches the folder", async () => {

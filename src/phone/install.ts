@@ -4,7 +4,6 @@ import { onCommand } from "./commands";
 import { capacitorFiles, type FileOps, fileAddress, type PrivateFiles } from "./files";
 import {
   FolderAccess,
-  JOURNAL,
   folderAddress,
   folderFiles,
   folderLabel,
@@ -29,6 +28,7 @@ import { createPhoneSync, forgetLastSynced, readConnection } from "./phoneSync";
 import { syncFolderName } from "./syncFolder";
 import { createPhoneVault, forgetSync, VAULT } from "./phoneVault";
 import { holdFelt } from "./haptics";
+import { JOURNAL, setJournalAside } from "./journal";
 import { clearCopied, copyNotes } from "./moveToFolder";
 import { watchOutside } from "./outsideWatch";
 import { routedFiles } from "./routedFiles";
@@ -140,6 +140,8 @@ async function notesFolder(priv: PrivateFiles, others: string[]): Promise<Picked
   if (start === "folder" || start === "lost") {
     let folder = granted;
     if (!folder) {
+      // Before the question: a save cut short was the lost folder's, whatever is chosen.
+      await setJournalAside(priv);
       folder = await askFolderAgain(others, await anyUnsaved(priv));
       await reachableFolder(FolderAccess, folder, others);
       // The folder chosen may be another, or the old one made again and

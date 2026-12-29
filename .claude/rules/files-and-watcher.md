@@ -9,14 +9,15 @@
 - **And one deleted while closed** (`awayNotes.ts`): judged by the text last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
-  by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`), **finished only in its own folder**, else a
+  conflicted copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
   **calls bounded by bytes, a failed read no deletion** (`readEach`,
   `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **Typing whose save fails is kept in app storage**
   (`unsaved.ts`), put back at the next start, never over other text; until kept, no
   restart. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
   `moveToFolder.test.ts`.
-- Phone Recents: synced edit times, by hash. `editTimes.test.ts`.
+- Phone Recents: edit times by hash. `editTimes.test.ts`.
 - Phone locations open by restart; none share. `locations.test.ts`.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
@@ -55,11 +56,11 @@ Identity is the exact inode (`fileIdentity`; a save's, from its open temp file),
 - Everything from disk goes through `applyExternalNote`; the writer judges "same"
   (`persistedEquals`).
 - **A note from disk keeps its block ids** (`keepBlockIds`): only what changed remounts, the
-  caret is painted back (a removed block's, to its successor). `outside-edit-view.spec.ts`.
+  caret is painted back. `outside-edit-view.spec.ts`.
 - **Pending edits: keep both.** The local one goes first to `Title (conflicted copy
   YYYY-MM-DD)`, then the disk's is adopted.
 - **Only the window says which version it holds** (`versionsTaken`, once in state): a read
-  acknowledges nothing, or a save covers an edit nobody saw. `write-note` refuses (`stale`)
+  acknowledges nothing. `write-note` refuses (`stale`)
   over any other, looked at again before its rename, into `takeOutsideVersion`.
   `seen-before-taken.spec.ts`.
 - **Once conflicted, the local one never goes over the outside path**: each flush

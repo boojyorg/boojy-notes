@@ -62,3 +62,28 @@ test("typing survives leaving the note, and stands beside one changed meanwhile"
       ["Shopping (conflicted copy 2", "Milk and eggs\n"],
     ]);
 });
+
+// Found on an emulator: the choice of another folder finished the lost one's save over its file.
+test("a save cut short in the lost folder never goes over another folder's note", async ({
+  page,
+}) => {
+  await openPhone(page, {}, [], {}, { folder: { "Other.md": "Other\n" } });
+  await page.evaluate(() => {
+    type Disk = { files: Map<string, string>; dirs: Set<string> };
+    const { __phone } = window as unknown as { __phone: Disk };
+    const entry = `${JSON.stringify({ op: "write", path: "Shopping.md" })}\nPending original\n`;
+    __phone.dirs.add("journal");
+    __phone.files.set("journal/my925xyz-0", btoa(entry));
+  });
+  await changePickedFolder(page, { lost: true, files: { "Shopping.md": "Independent\n" } });
+  await page.reload();
+  await expect(askedAgain(page)).toBeVisible();
+  await chooseAgain(page);
+  await expect(page.locator("[data-toast-kind]")).toContainText("Shopping (conflicted copy");
+  const held = Object.entries(await pickedFolder(page)).map(([k, v]) => [k.slice(0, 27), v]);
+  expect(held).toEqual([
+    ["Other.md", "Other\n"],
+    ["Shopping.md", "Independent\n"],
+    ["Shopping (conflicted copy 2", "Pending original\n"],
+  ]);
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FolderLost, folderFiles, JOURNAL } from "../../src/phone/folderFiles";
+import { FolderLost, folderFiles } from "../../src/phone/folderFiles";
+import { JOURNAL } from "../../src/phone/journal";
 import { createPhoneVault } from "../../src/phone/phoneVault";
 import { routedFiles } from "../../src/phone/routedFiles";
 import { syncPass } from "../../src/sync/engine";

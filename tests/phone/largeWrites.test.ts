@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { capacitorFiles } from "../../src/phone/files";
-import { folderFiles, JOURNAL } from "../../src/phone/folderFiles";
+import { folderFiles } from "../../src/phone/folderFiles";
+import { JOURNAL } from "../../src/phone/journal";
 import { scopedFiles } from "../../src/phone/locations";
 import { fakeFolderAccess } from "./folderMemory";
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { folderFiles, folderAddress, JOURNAL } from "../../src/phone/folderFiles";
+import { folderFiles, folderAddress } from "../../src/phone/folderFiles";
+import { JOURNAL } from "../../src/phone/journal";
 import { fakeFolderAccess } from "./folderMemory";
 import { memoryFiles } from "./memoryFiles";
 

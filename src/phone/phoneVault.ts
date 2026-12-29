@@ -17,6 +17,7 @@ import { conflictCopyTitle } from "../utils/conflictCopy";
 import { genNoteId } from "../utils/storage";
 import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
+import { strayWork } from "./journal";
 import { inAttachments, isNote } from "./listedNotes";
 import type { PhoneSyncStore } from "./phoneSync";
 import { type KeptNote, type PutBack, type UnsavedNote, unsavedNotes } from "./unsaved";
@@ -1686,11 +1687,25 @@ export function createPhoneVault(
       return work();
     });
 
-  /** A start's first act, before any note is read: see `putBack`. */
+  /** A start's first act, before any note is read: see `putBack` and `strayWork`. */
   const putBackUnsaved = async (): Promise<PutBack> => {
     const done: PutBack = { back: [], copies: [], left: 0 };
-    done.left = await unsaved.takeBack((kept) => putBack(kept, done));
-    return done;
+    const stray = strayWork(files, { vault: VAULT, tree: place, freeName });
+    await stray.handBack(done);
+    /** The texts the typing put back has taken the place of, each at its note's path. */
+    const replaced = new Set<string>();
+    const textAt = (path: string, hash: string) => `${path.toLowerCase()}\n${hash}`;
+    const left = await unsaved.takeBack(async (kept) => {
+      await putBack(kept, done);
+      const { note, over } = kept;
+      const path = join(note.folder, `${sanitizeFilename(note.title || "Untitled")}.md`);
+      const body = await contentHash(encoder.encode(bodyOf(note)));
+      for (const hash of [...over, body]) replaced.add(textAt(path, hash));
+    });
+    const strays = await stray.handBack(done, async (path, bytes) =>
+      replaced.has(textAt(path, await contentHash(bytes))),
+    );
+    return { ...done, back: [...new Set(done.back)], left: left + strays };
   };
 
   return {
