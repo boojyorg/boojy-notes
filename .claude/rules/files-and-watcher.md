@@ -9,8 +9,8 @@
 - **And one deleted while closed** (`awayNotes.ts`): judged by the text last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
-  by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`), **finished only in its own folder**, else a
-  conflicted copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`), **finished only in its own folder**, else
+  a copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
   **calls bounded by bytes, a failed read no deletion** (`readEach`,
   `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **Typing whose save fails is kept in app storage**
