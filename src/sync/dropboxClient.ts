@@ -58,7 +58,25 @@ interface Metadata {
   id?: string;
   rev?: string;
   content_hash?: string;
+  /** What the device that uploaded it said; Dropbox checks nothing. */
+  client_modified?: string;
+  server_modified?: string;
 }
+
+/**
+ * When a file's contents were edited (ms). The uploading device's word, but
+ * never later than the moment Dropbox got them: its clock may be fast. That
+ * moment alone won't do, as a move changes it too.
+ */
+function editedAt({ client_modified, server_modified }: Metadata): number | undefined {
+  const known = [client_modified, server_modified]
+    .map((time) => Date.parse(time ?? ""))
+    .filter((time) => time > 0);
+  return known.length ? Math.min(...known) : undefined;
+}
+
+/** A time as Dropbox takes it: UTC, in whole seconds. */
+const dropboxTime = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
 
 /** Turns a failed response into the engine's errors where one fits. */
 async function failure(res: Response): Promise<Error> {
@@ -133,6 +151,7 @@ export function createDropboxRemote({
     id: meta.id ?? "",
     rev: meta.rev ?? "",
     hash: meta.content_hash ?? "",
+    modified: editedAt(meta),
   });
 
   async function send(url: string, init: RequestInit): Promise<Response> {
@@ -198,7 +217,7 @@ export function createDropboxRemote({
       return { file: toFile(meta), bytes: new Uint8Array(await res.arrayBuffer()) };
     },
 
-    async upload(path, bytes, mode: WriteMode) {
+    async upload(path, bytes, mode: WriteMode, modified?: number) {
       if (bytes.length > MAX_SINGLE_UPLOAD) {
         throw new RemoteTooLargeError(path);
       }
@@ -212,6 +231,7 @@ export function createDropboxRemote({
             mode: mode.kind === "add" ? "add" : { ".tag": "update", update: mode.rev },
             autorename: false,
             mute: true,
+            ...(modified ? { client_modified: dropboxTime(modified) } : {}),
             // A conflict even when the file named by `rev` has since been deleted.
             strict_conflict: true,
           }),

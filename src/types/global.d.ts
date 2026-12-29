@@ -243,6 +243,8 @@ declare global {
       onFileDeleted: (callback: (data: { filePath: string }) => void) => Unsubscribe;
       /** A note renamed or moved outside the app, as the disk now holds it. */
       onFileMoved: (callback: (note: Note) => void) => Unsubscribe;
+      /** The phone only: notes found to have been last edited earlier than was thought, by id. */
+      onEditTimes?: (callback: (times: Record<string, number>) => void) => Unsubscribe;
       /** The window has taken up a note's new name after an outside move. */
       outsideMoveTaken: (noteId: string) => Promise<void>;
       /**

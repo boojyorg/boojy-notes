@@ -30,8 +30,11 @@ const missing = (what: string) =>
  */
 export function fakeFolderAccess({
   failOn,
+  clock,
 }: {
   failOn?: (op: string, name: string) => boolean;
+  /** What a change is stamped with, where a test needs real moments, not a count. */
+  clock?: () => number;
 } = {}) {
   const nodes = new Map<string, Node>([
     ["root", { id: "root", name: "", parent: null, bytes: null, mtime: 0 }],
@@ -39,6 +42,7 @@ export function fakeFolderAccess({
   const calls: string[] = [];
   let serial = 0;
   let tick = 0;
+  const stamp = () => clock?.() ?? ++tick;
   const kids = (id: string) => [...nodes.values()].filter((n) => n.parent === id);
   const node = (id: string) => {
     const n = nodes.get(id);
@@ -120,7 +124,7 @@ export function fakeFolderAccess({
         name: got,
         parent,
         bytes: dir ? null : data ? unb64(data) : new Uint8Array(),
-        mtime: ++tick,
+        mtime: stamp(),
       });
       return { id, name: got };
     },
@@ -135,7 +139,7 @@ export function fakeFolderAccess({
         throw new Error(`killed at write ${n.name}`);
       }
       n.bytes = bytes;
-      n.mtime = ++tick;
+      n.mtime = stamp();
     },
     async rename({ id, name }) {
       calls.push("rename");
@@ -187,11 +191,11 @@ export function fakeFolderAccess({
         const last = i === parts.length - 1;
         let n = kids(parent).find((k) => k.name === name);
         if (!n) {
-          n = { id: `doc${++serial}`, name, parent, bytes: last ? bytes : null, mtime: ++tick };
+          n = { id: `doc${++serial}`, name, parent, bytes: last ? bytes : null, mtime: stamp() };
           nodes.set(n.id, n);
         } else if (last) {
           n.bytes = bytes;
-          if (!quiet) n.mtime = ++tick;
+          if (!quiet) n.mtime = stamp();
         }
         parent = n.id;
       }

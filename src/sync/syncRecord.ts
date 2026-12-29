@@ -49,6 +49,8 @@ export interface SyncRecord {
   /** Dropbox's files as of `cursor`, by key. Saved with the cursor, never apart from it. */
   remote: Record<string, RemoteFile>;
   remoteFolders: Record<string, string>;
+  /** `remote` says when each file was edited. Absent from records written before it did. */
+  timed?: true;
   synced: Record<string, Synced>;
   /** Folders present on both sides at some sync. */
   syncedFolders: Record<string, string>;
@@ -99,6 +101,9 @@ export async function loadRecord(local: LocalStore): Promise<SyncRecord> {
 export const saveRecord = (local: LocalStore, record: SyncRecord) =>
   local.saveRecord(JSON.stringify(record));
 
+/** What a look at Dropbox changes of the record. */
+type Found = Pick<SyncRecord, "cursor" | "remote" | "remoteFolders" | "timed">;
+
 /** One listing entry applied to a picture of Dropbox. */
 function apply(
   files: Record<string, RemoteFile>,
@@ -130,14 +135,12 @@ function apply(
  * Before the first listing the vault's folder may not be in Dropbox yet, so
  * it is made. Once synced, a missing folder is a failure of its own
  * (RemoteFolderMissingError), never a vault emptied: every note would
- * otherwise look deleted.
+ * otherwise look deleted. A record from before files' edit times were kept is
+ * listed in full once too: the feed would never tell those of a file at rest.
  */
-export async function discover(
-  remote: Remote,
-  record: SyncRecord,
-): Promise<Pick<SyncRecord, "cursor" | "remote" | "remoteFolders">> {
+export async function discover(remote: Remote, record: SyncRecord): Promise<Found> {
   const { cursor } = record;
-  if (cursor) {
+  if (cursor && record.timed) {
     try {
       return await readAll(remote, () => remote.listContinue(cursor), record);
     } catch (error) {
@@ -145,7 +148,10 @@ export async function discover(
       if (!(error instanceof CursorResetError)) throw error;
     }
   }
-  const listAll = () => readAll(remote, () => remote.list(), empty());
+  const listAll = async (): Promise<Found> => ({
+    ...(await readAll(remote, () => remote.list(), empty())),
+    timed: true,
+  });
   try {
     return await listAll();
   } catch (error) {
@@ -161,7 +167,7 @@ async function readAll(
   remote: Remote,
   first: () => Promise<ListPage>,
   from: SyncRecord,
-): Promise<Pick<SyncRecord, "cursor" | "remote" | "remoteFolders">> {
+): Promise<Found> {
   const files = { ...from.remote };
   const folders = { ...from.remoteFolders };
   let page = await first();

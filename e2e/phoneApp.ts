@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from "@playwright/test";
+import { contentHash } from "../src/sync/contentHash";
 
 /**
  * The Android app in the browser: its own start, vault, Home and gestures,
@@ -205,11 +206,16 @@ export interface FakeAccount {
 }
 
 /**
- * Dropbox, made up: an app folder holding `folders` and no files, for
+ * Dropbox, made up: an app folder holding `folders` and `notes` (none unless
+ * given; a sync finds them in whichever folder it is connected to), for
  * whichever of `accounts` signed in last. `calls` is every request the app
  * made, so a test can say nothing was synced. Nothing leaves the machine.
  */
-export async function fakeDropbox(page: Page, folders: string[] = []) {
+export async function fakeDropbox(
+  page: Page,
+  folders: string[] = [],
+  notes: { path: string; text: string; edited: string }[] = [],
+) {
   const calls: string[] = [];
   let account: FakeAccount = { id: "dbid:alex", email: "alex@example.com" };
   let reachable = true;
@@ -219,6 +225,16 @@ export async function fakeDropbox(page: Page, folders: string[] = []) {
     path_display: path,
     path_lower: path.toLowerCase(),
   });
+  const files = await Promise.all(
+    notes.map(async ({ path, text, edited }, i) => ({
+      ...entry("file", path),
+      id: `id:note${i}`,
+      rev: "1",
+      content_hash: await contentHash(new TextEncoder().encode(text)),
+      client_modified: edited,
+      server_modified: new Date().toISOString(),
+    })),
+  );
   await page.route(/dropbox(api)?\.com/, async (route) => {
     const url = new URL(route.request().url());
     const call = url.pathname.replace("/2/", "");
@@ -240,7 +256,7 @@ export async function fakeDropbox(page: Page, folders: string[] = []) {
         email_verified: true,
       }),
       "files/list_folder": () => ({
-        entries: JSON.parse(body).recursive ? [] : folders.map((f) => entry("folder", `/${f}`)),
+        entries: JSON.parse(body).recursive ? files : folders.map((f) => entry("folder", `/${f}`)),
         cursor: "made-up",
         has_more: false,
       }),
@@ -253,6 +269,17 @@ export async function fakeDropbox(page: Page, folders: string[] = []) {
         content_hash: "made-up",
       }),
     };
+    if (call === "files/download") {
+      const at = notes.findIndex((n) => n.path === JSON.parse(arg).path);
+      return route.fulfill({
+        body: notes[at].text,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-expose-headers": "Dropbox-API-Result",
+          "Dropbox-API-Result": JSON.stringify(files[at]),
+        },
+      });
+    }
     if (!answers[call]) return route.fulfill({ status: 400, json: { error_summary: call } });
     return route.fulfill({
       json: answers[call](),

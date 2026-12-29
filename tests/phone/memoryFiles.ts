@@ -8,10 +8,13 @@ import { type FileOps, recoverWrites } from "../../src/phone/files";
 export function memoryFiles({
   failOn,
   coarseClock = false,
+  clock,
 }: {
   failOn?: (op: string, path: string) => boolean;
   /** Writes land within one modified time: the app's writes alone don't move the clock. */
   coarseClock?: boolean;
+  /** What a write is stamped with, where a test needs real moments, not a count. */
+  clock?: () => number;
 } = {}): FileOps & {
   store: Map<string, Uint8Array | "dir">;
   /** Changes a file as something other than the app would: new bytes, a later time. */
@@ -54,7 +57,7 @@ export function memoryFiles({
       crash("write", p);
       ensureDir(parent(p));
       store.set(p, bytes);
-      times.set(p, coarseClock ? tick : ++tick);
+      times.set(p, clock ? clock() : coarseClock ? tick : ++tick);
     },
     async rename(from, to) {
       crash("rename", from);
@@ -90,7 +93,7 @@ export function memoryFiles({
   };
   const touch = (p: string, bytes: Uint8Array) => {
     store.set(p, bytes);
-    times.set(p, ++tick);
+    times.set(p, clock ? clock() : ++tick);
   };
   return Object.assign(ops, { store, touch });
 }

@@ -10,21 +10,21 @@
   text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
-- **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
+- **Phone notes in a picked folder**: saves journalled, newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges
-  (`forgetSync`); outside changes found. **Kept hashes and text hold only at a
+  (`forgetSync`). **Kept hashes and text hold only at a
   stamp older than its listing** (`settled`).
-  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
-  first. `moveToFolder.test.ts`.
+  `phoneVaultFolder.test.ts`. **App storage moves to an empty one**. `moveToFolder.test.ts`.
+- Phone Recents uses synced edit times by content hash, not arrival. `editTimes.test.ts`.
 - **Phone storage locations**: the first in place, others in `locations/`, opened by
-  restart, read ahead (`readAhead`); no shared folder. `locations.test.ts`.
+  restart; no shared folder. `locations.test.ts`.
 - **Optional phone sync** requires a confirmed binding (`ConfirmConnect`) and matching
   account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
-  (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
-  progress. `engine.test.ts`, `syncStatus.test.ts`.
-- **Undoing Move to new note** trashes only the app's file, unchanged, once the
-  source's holds the text (`trashUntouchedNote`).
-- Desktop confirms several, folders' notes counted; one has Undo.
+  (`heldForAnswer`). Skip only known refusals (`heldBack`). Report only proven
+  progress. `engine.test.ts`.
+- Undo Move to new note trashes only the unchanged file once the source holds the
+  text (`trashUntouchedNote`).
+- Desktop confirms several, folders' notes counted; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
 

@@ -330,8 +330,8 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const notes = readAhead(vault.api.readAllNotes);
   const folders = readAhead(vault.api.readFolders);
   // A change sync makes before the app is listening is in neither: both are then read afresh.
-  const { onFileChanged, onFileMoved, onFileDeleted, onFoldersChanged } = vault.api;
-  for (const on of [onFileChanged, onFileMoved, onFileDeleted, onFoldersChanged])
+  const { onFileChanged, onFileMoved, onFileDeleted, onFoldersChanged, onEditTimes } = vault.api;
+  for (const on of [onFileChanged, onFileMoved, onFileDeleted, onFoldersChanged, onEditTimes])
     on?.(() => {
       notes.drop();
       folders.drop();

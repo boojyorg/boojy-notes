@@ -48,8 +48,9 @@ const cut = (text: string, max: number) => {
 /**
  * The notes edited most recently, newest first, for Home's cards. "Recent"
  * is the sort's own clock (`recencyOf`: an edit in the app, or the file's
- * modified time), never when a note was opened, so a card and Most recent
- * agree and an edit made on another device shows here once it syncs. A draft,
+ * own time: `editTimes.ts`), never when a note was opened, moved or
+ * downloaded, so a card and Most recent agree and an edit made on another
+ * device shows here in its place once it syncs. A draft,
  * a note that cannot be read, one from outside the vault, and one the app
  * knows no time for are left out.
  */
