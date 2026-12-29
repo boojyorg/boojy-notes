@@ -30,7 +30,7 @@ Note state has two copies: React state and `useHistory`'s keystroke ref, which r
   a line-end space before it as U+00A0. A bump alone paints nothing; pair it with a commit that
   publishes at once. `repaint-spaces.spec.ts`.
 - **A text-only commit never repaints**, so a programmatic text edit edits the DOM and reads it
-  back (`domNodeToMarkdown`): formatting, the link popover, Replace. `repaint-ownership.spec.ts`.
+  back (`domNodeToMarkdown`). `repaint-ownership.spec.ts`.
 
 ## One edit, one block root
 
@@ -65,7 +65,7 @@ through state.**
 - **A closing surface hands focus and the selection back only while it holds it,
   unscrolled, ringed only if it was; Tab walks its Tab stops.** `useFocusTrap`.
 - **Suggestion menus under the caret never take focus** and own a key only while offering a
-  completion. The `[[` picker is a dialog and takes focus.
+  completion. The `[[` dialog does.
 - A completion from a native listener commits at once. A triple-click selects the block or its
   field (`selectClickedBlock`). A caret rescue never takes focus back, nor
   follows a link's click.
@@ -86,7 +86,7 @@ through state.**
 
 - **A caret at a link's edge rests on a U+200B inside a `caret-anchor` span**, placed only by
   `placeCaret`. Walkers drop U+200B only inside a `caret-anchor`; elsewhere it is the file's
-  byte. Never strip it by value.
+  byte.
 - **The browser's caret is fixed at the keystroke** (`caretOutOfLinkEnd`/`Start`), never on
   `selectionchange`, which would trap ArrowLeft.
 - **A wikilink click opens the note its target names; it never guesses or creates.**
@@ -125,8 +125,7 @@ through state.**
 ## Typed inline formatting converts on the closing marker
 
 - The literal run *is* the Markdown, so converting is a repaint and Cmd+Z is typing undo.
-- **The trigger is the native `insertText` of one marker character**, outside composition,
-  never the text alone. **The paint is verified**
+- **The trigger is the native `insertText` of one marker character**, outside composition. **The paint is verified**
   (`paintTypedFormat`): paired differently, the old DOM and caret come back.
   `typed-formatting.spec.ts`.
 - **A code span is literal** (`codeSpans.js`): nothing in it is drawn; untouched it keeps its
@@ -171,7 +170,7 @@ through state.**
   `list-move.spec.ts`.
 - **Measured geometry is divided by `cssZoom(el)` before it becomes a style**.
 - **Every root the grip shows beside is in `blockRefs`**; media, code and callout register via
-  `wholeRef`, not `elRef`.
+  `wholeRef`.
 
 ## Menus
 
@@ -204,10 +203,10 @@ shows `Heading N`. `heading-placeholder.spec.ts`.
 keeps its own view, saved** (`useSourceView`).
 
 - **Switching commits nothing.** Each input is parsed
-  (`markdownToBlocks`) and committed (`commitTextChange`).
+  (`markdownToBlocks`) and committed.
 - **It repaints only when the blocks aren't the ones it committed** (by identity). The caret
   crosses by block (`sourceView.ts`). `source-view.spec.ts`.
-- **Colour says what each part is; nothing may change a character's width**. `sourceView.test.ts`.
+- **Colour says what each part is, never changing a character's width**. `sourceView.test.ts`.
 
 ## Lists
 
@@ -217,6 +216,8 @@ keeps its own view, saved** (`useSourceView`).
   all or nothing, out each that can. `multi-item-indent.spec.ts`.
 - `listLayout` owns numbers and prefixes; authored spellings stay; a text edit never renumbers
   an imported list (`reconcileListEdit`).
+- **On the phone a tap beside a to-do's box ticks it** (`tickReach`): its first line, margin to
+  half way to the words; one left edge at every depth. `phone-tick.spec.ts`.
 
 ## The paragraph model
 
@@ -234,7 +235,7 @@ keeps its own view, saved** (`useSourceView`).
 **The field holds what state holds, and the file
 never holds a byte sequence the syntax cannot.**
 
-- Read with the editor's reader, every input committed (`commitTextChange`); a typed closing
+- Read with the editor's reader, every input committed; a typed closing
   marker converts there too (`fieldTextAfterTyping`).
 - **`data-inline-field`** (cell, callout body) marks a field that owns its inline formatting
   (`formatInlineField`). `special-block-fields.spec.ts`.

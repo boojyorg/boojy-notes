@@ -51,14 +51,19 @@ export default function SettingsFooter({ children }: { children?: ReactNode }) {
           color: TEXT.muted,
         }}
       >
-        <div style={{ minWidth: 0 }}>
+        {/* The phone's measures itself, so a line with no room for Privacy drops
+            its dot with it (`settingsStyles`). */}
+        <div style={isPhone ? { flex: "1 1 100%", containerType: "inline-size" } : { minWidth: 0 }}>
           <div style={{ marginBottom: 6 }}>
             <Lockup width={132} />
           </div>
           <div>Made by Tyr · v{appVersion}</div>
           <div>
-            <FooterLink href="https://boojy.org/notes/">boojy.org/notes</FooterLink> ·{" "}
-            <FooterLink href="https://boojy.org/privacy/">Privacy</FooterLink>
+            <FooterLink href="https://boojy.org/notes/">boojy.org/notes</FooterLink>{" "}
+            <span className="settings-foot-next">
+              <span className="settings-foot-dot">· </span>
+              <FooterLink href="https://boojy.org/privacy/">Privacy</FooterLink>
+            </span>
           </div>
         </div>
         {children && <div style={{ fontSize: ROW_FONT }}>{children}</div>}

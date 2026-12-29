@@ -584,6 +584,27 @@ export default function GlobalStyles() {
           filter: saturate(1.35) brightness(1.04);
           transition: none;
         }
+        /* Home's Search field by its own width (HomeTop), so its word is never
+           cut short. Roomy; then closer, sync's mark in the glass's place;
+           then the word alone; then no mark; and at the last the glass alone. */
+        .home-search-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+        .home-search-in > svg { flex-shrink: 0; }
+        .home-search-word { white-space: nowrap; }
+        @container (max-width: 133.9px) {
+          .home-search-in { gap: 6px; padding: 0 8px; }
+          .home-search-in:has(> .home-search-sync) > svg { display: none; }
+        }
+        @container (max-width: 91.9px) {
+          .home-search-in { justify-content: center; }
+          .home-search-in > svg { display: none; }
+        }
+        @container (max-width: 83.9px) {
+          .home-search-in > .home-search-sync { display: none !important; }
+        }
+        @container (max-width: 67.9px) {
+          .home-search-in > svg { display: block !important; }
+          .home-search-word { display: none; }
+        }
         /* Home's list keeps a pull past its end to itself. Without this a drag
            that starts at the top (or the bottom) is handed to the page, which
            cannot scroll, so Android's stretch showed only when a scroll ran

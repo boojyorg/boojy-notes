@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { BackIcon } from "../components/Icons";
-import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
+import { atScale, NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 
 /** What the phone's own pages (Settings, a new location) are made of. */
 const BACK = 44;
-const PAGE_SIDE = 20;
+/** A page's side air: 20, but no wider on the glass at a large interface size than at 100%. */
+const PAGE_SIDE = `min(20px, ${atScale("6.2vw")})`;
 const HEAD_TOP = 4;
 const HEAD_GAP = 20;
 /** What `PageHead` takes below the status bar, the room under it included. */
 export const PAGE_HEAD_H = HEAD_TOP + BACK + HEAD_GAP;
 /** A page's padding. None at the top: `PageHead` clears the status bar, so nothing shows above it. */
-export const PAGE_PADDING = `0 ${PAGE_SIDE}px calc(${NAV_BAR_H} + 16px)`;
+export const PAGE_PADDING = `0 ${PAGE_SIDE} calc(${NAV_BAR_H} + 16px)`;
 
 type Theme = ReturnType<typeof useTheme>["theme"];
 
@@ -56,9 +57,9 @@ export function PageHead({ title, onBack }: { title?: string; onBack: () => void
         top: 0,
         zIndex: 1,
         display: "grid",
-        gridTemplateColumns: `${BACK}px 1fr ${BACK}px`,
+        gridTemplateColumns: `${BACK}px minmax(0, 1fr) ${BACK}px`,
         alignItems: "center",
-        margin: `0 -${PAGE_SIDE}px ${HEAD_GAP}px`,
+        margin: `0 calc(-1 * ${PAGE_SIDE}) ${HEAD_GAP}px`,
         padding: `calc(${STATUS_BAR_H} + ${HEAD_TOP}px) 8px 0`,
         background: theme.BG.standard,
         boxShadow: scrolled ? `0 1px ${theme.BG.divider}` : "none",
