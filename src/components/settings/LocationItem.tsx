@@ -9,6 +9,8 @@ import { Dropdown, ROW_FONT } from "./rows";
 /** The name's line: the glyph, the tick and the ··· are centred on it, however many lines follow. */
 const LINE = isPhone ? 24 : 20;
 const PAD = isPhone ? 10 : 8;
+const GAP = isPhone ? 14 : 10;
+const MORE_W = isPhone ? 48 : 32;
 const onLine = { height: LINE, display: "flex", alignItems: "center", flexShrink: 0 } as const;
 
 /**
@@ -16,7 +18,8 @@ const onLine = { height: LINE, display: "flex", alignItems: "center", flexShrink
  * its glyph (a cloud if it syncs), its name, where it is or how it stands
  * under that, and a tick on the open one. A press on it switches to it; its
  * ··· (a right-click too) holds what can be done to it. Names, paths and
- * addresses wrap, never cut.
+ * addresses wrap, never cut; only the name shares its line with the tick and
+ * the ···, so what stands under it has the row's whole width.
  */
 export function LocationItem({
   name,
@@ -80,7 +83,7 @@ export function LocationItem({
       <div
         className={`settings-location-row press-card${menu ? " is-open" : ""}`}
         data-opening={opening || undefined}
-        style={{ display: "flex", margin: "0 -8px", borderRadius: 8 }}
+        style={{ position: "relative", display: "flex", margin: "0 -8px", borderRadius: 8 }}
       >
         <Body
           {...(Body === "button"
@@ -94,8 +97,8 @@ export function LocationItem({
             minWidth: 0,
             boxSizing: "border-box",
             display: "flex",
-            gap: isPhone ? 14 : 10,
-            padding: `${PAD}px 4px ${PAD}px 8px`,
+            gap: GAP,
+            padding: `${PAD}px 8px`,
             border: "none",
             borderRadius: 8,
             background: "transparent",
@@ -111,7 +114,14 @@ export function LocationItem({
             <VaultIcon cloud={cloud} missing={missing} size={isPhone ? 20 : 16} />
           </span>
           <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-            {field ?? <span style={{ display: "block" }}>{name}</span>}
+            <span style={{ display: "flex", gap: GAP, paddingRight: field ? 0 : MORE_W - 4 }}>
+              <span style={{ flex: 1, minWidth: 0 }}>{field ?? name}</span>
+              {ticked && (
+                <span data-testid={tickTestId} style={{ ...onLine, color: TEXT.primary }}>
+                  <CheckIcon size={isPhone ? 18 : 16} />
+                </span>
+              )}
+            </span>
             <span
               style={{
                 display: "block",
@@ -123,11 +133,6 @@ export function LocationItem({
               {children}
             </span>
           </span>
-          {ticked && (
-            <span data-testid={tickTestId} style={{ ...onLine, color: TEXT.primary }}>
-              <CheckIcon size={isPhone ? 18 : 16} />
-            </span>
-          )}
         </Body>
         <button
           ref={moreRef}
@@ -142,9 +147,11 @@ export function LocationItem({
             setMenu({ anchor: rectAnchor(e.currentTarget), keyboard: e.detail === 0 })
           }
           style={{
-            width: isPhone ? 48 : 32,
+            position: "absolute",
+            top: 0,
+            right: 0,
+            width: MORE_W,
             height: Math.max(LINE + 2 * PAD, isPhone ? TOUCH : 0),
-            flexShrink: 0,
             display: field ? "none" : "flex",
             alignItems: "center",
             justifyContent: "center",

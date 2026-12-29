@@ -451,6 +451,18 @@ test("Settings and Locations fit a small phone at 100% and 150%, long names wrap
     await page.getByTestId("settings-locations").click();
     await expect(main(page)).toBeVisible();
     expect(await cut()).toEqual([]);
+    // What stands under the name has the row's whole width, under the tick and the ···.
+    const right = async (el: ReturnType<typeof main>) => {
+      const box = (await el.boundingBox())!;
+      return box.x + box.width;
+    };
+    const status = main(page)
+      .getByText(/Can't reach Dropbox/)
+      .last();
+    const more = page.getByTestId("location-more-main");
+    expect(await right(status)).toBeGreaterThan(
+      (await right(more)) - (12 * Number.parseFloat(size)) / 100,
+    );
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(settings(page)).toHaveCount(0);
