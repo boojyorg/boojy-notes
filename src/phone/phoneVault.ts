@@ -941,6 +941,9 @@ export function createPhoneVault(
               await files.write(abs(target), encoder.encode(body));
             } catch (error) {
               failedAt.set(id, target);
+              // A picked folder may read as this save already (it finishes it
+              // later): the editor's own text, so its next save is no clash.
+              if ((await readText(target).catch(() => null)) === body) seen.set(id, body);
               throw error;
             }
           }

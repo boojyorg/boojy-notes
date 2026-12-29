@@ -347,13 +347,40 @@ public class FolderAccessPlugin extends Plugin {
     }
 
     /**
-     * The bytes after the first `skip`, a buffer at a time, however large the
-     * file is. Fewer than it held, or more, is an error: never a file cut short.
+     * A journal entry open at its bytes, `skip` into it. Everything that can be
+     * wrong with it is found here, before the file it is for is emptied: it is
+     * a file of a `journal` folder in the app's private storage (`files`), and
+     * `skip` is the end of its first line, which says what the bytes are.
      */
-    static long copyAfter(FileInputStream in, long skip, OutputStream out) throws IOException {
-        long size = in.getChannel().size() - skip;
-        if (size < 0) throw new IOException("only " + (size + skip) + " bytes, not past " + skip);
-        in.getChannel().position(skip);
+    static FileInputStream openEntry(File files, String from, long skip) throws IOException {
+        if (from == null) throw new IOException("no journal entry named");
+        File root = files.getCanonicalFile();
+        File entry = new File(root, from).getCanonicalFile();
+        File folder = entry.getParentFile();
+        if (
+            !entry.getPath().startsWith(root.getPath() + File.separator) ||
+            folder == null ||
+            !folder.getName().equals("journal") ||
+            !entry.isFile()
+        ) throw new IOException("not a journal entry: " + from);
+        FileInputStream in = new FileInputStream(entry);
+        try {
+            if (skip < 1 || skip > in.getChannel().size()) throw new IOException(from + " has no byte " + skip);
+            in.getChannel().position(skip - 1);
+            if (in.read() != '\n') throw new IOException(from + " has no line that ends at " + skip);
+            return in;
+        } catch (IOException e) {
+            in.close();
+            throw e;
+        }
+    }
+
+    /**
+     * What is left of `in`, a buffer at a time, however large it is. Fewer
+     * bytes than it held, or more, is an error: never a file cut short.
+     */
+    static long copyRest(FileInputStream in, OutputStream out) throws IOException {
+        long size = in.getChannel().size() - in.getChannel().position();
         byte[] buffer = new byte[65536];
         long copied = 0;
         for (int n; (n = in.read(buffer)) >= 0; copied += n) out.write(buffer, 0, n);
@@ -377,10 +404,11 @@ public class FolderAccessPlugin extends Plugin {
      */
     @PluginMethod
     public void create(PluginCall call) {
+        Uri made = null;
         try {
             Uri tree = tree(call);
             boolean dir = Boolean.TRUE.equals(call.getBoolean("dir", false));
-            Uri made = DocumentsContract.createDocument(
+            made = DocumentsContract.createDocument(
                 resolver(),
                 doc(tree, call.getString("parent")),
                 dir ? Document.MIME_TYPE_DIR : "application/octet-stream",
@@ -392,6 +420,12 @@ public class FolderAccessPlugin extends Plugin {
             }
             call.resolve(described(made));
         } catch (Exception e) {
+            // Made, but the page will never know it: an empty file nobody asked for.
+            try {
+                if (made != null) DocumentsContract.deleteDocument(resolver(), made);
+            } catch (Exception left) {
+                // The failure said is the first one.
+            }
             fail(call, e);
         }
     }
@@ -400,24 +434,17 @@ public class FolderAccessPlugin extends Plugin {
      * A file's bytes replaced where it is, flushed to the disk, by those of
      * `from`, in the app's private storage, after its first `skip`: the page
      * put them there a part at a time (the journal). Not whole-or-nothing on
-     * its own. `from` is open before the file is emptied.
+     * its own. `from` is open, and checked, before the file is emptied.
      */
     @PluginMethod
     public void write(PluginCall call) {
-        File from = new File(getContext().getFilesDir(), call.getString("from"));
-        if (!from.isFile()) {
-            call.reject("nothing to write from at " + from);
-            return;
-        }
         JSObject answer = new JSObject();
-        try (FileInputStream in = new FileInputStream(from)) {
-            long skip = call.getInt("skip");
-            if (skip > from.length()) throw new IOException(from + " is cut short");
+        try (FileInputStream in = openEntry(getContext().getFilesDir(), call.getString("from"), call.getInt("skip", 0))) {
             try (
                 ParcelFileDescriptor pfd = resolver().openFileDescriptor(doc(tree(call), call.getString("id")), "wt");
                 FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor())
             ) {
-                answer.put("size", copyAfter(in, skip, out));
+                answer.put("size", copyRest(in, out));
                 out.getFD().sync();
             }
         } catch (Exception e) {

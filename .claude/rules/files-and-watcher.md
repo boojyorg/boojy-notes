@@ -7,27 +7,28 @@
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
 - **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
-  text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
+  text last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
-  by Android** (`largeWrites.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  by Android** (`largeWrites.test.ts`); one cut short reads as its save, never half or
+  gone (`cutShort.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
   **calls bounded by bytes, a failed read no deletion** (`readEach`,
   `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **App storage moves to an empty one**.
   `moveToFolder.test.ts`.
-- Phone Recents: synced edit times by content hash. `editTimes.test.ts`.
-- Phone locations open by restart, share no folder. `locations.test.ts`.
+- Phone Recents: synced edit times, by hash. `editTimes.test.ts`.
+- Phone locations open by restart; none share. `locations.test.ts`.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
   stops uploads alone. Report proven progress; a press shows at once. `engine.test.ts`, `syncStatus.test.ts`.
-- Desktop claims a save, never a sync.
-- Undo Move to new note trashes only an unchanged file, its text back (`trashUntouchedNote`).
+- Desktop claims saves, not sync.
+- Undo Move to new note trashes an unchanged file, text back (`trashUntouchedNote`).
 - Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
-**One watch per vault** (`treeWatcher.ts`), not per note.
+**One watch per vault** (`treeWatcher.ts`).
 `watcher-scale.spec.ts`.
 
 - **`write-note` echoes match bytes, however late**. A changed or gone file ends it.
@@ -44,7 +45,7 @@
 
 ## An outside rename or move is the same note
 
-Identity is the inode, read exact (`fileIdentity`; a save's, from its open temp file), asked by
+Identity is the exact inode (`fileIdentity`; a save's, from its open temp file), asked by
 `relocateNote` for an unclaimed unlink or a save finding its file gone. Found, the note follows
 (`file-moved` → `adoptNoteData`), edits too; a save with an old name before
 `outside-move-taken` is no rename back. No match is a delete; bytes never decide. `external-rename.spec.ts`.
@@ -83,7 +84,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
-- **Files that are not notes** (`read-other-files`) are listed, not watched: re-read on focus. `trash-file` refuses a note.
+- **Files that are not notes** (`read-other-files`) are re-read on focus, unwatched. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
   are kept by path**, each change applied to the file as is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
@@ -110,7 +111,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest, ties A–Z. Actions take the path the block found; a paste, a free name.
+the note's folder, then by name, shortest, ties A–Z. Actions take the path found; a paste, a free name.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
 never the host**. `attachment-names.spec.ts`.
 
