@@ -244,6 +244,49 @@ test("on a slow machine the caret waits for the chosen folder's draft, and typin
   }
 });
 
+for (const how of ["start", "dismiss"] as const) {
+  test(`a place taken while setup is being saved is kept (${how})`, async () => {
+    const h = await launchApp({}, { firstRun: true });
+    try {
+      // Saving is held until `release`, so the user acts in the middle of it.
+      await h.app.evaluate(({ ipcMain }) => {
+        type Handler = (...args: unknown[]) => unknown;
+        const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+          ._invokeHandlers;
+        const save = handlers.get("complete-setup") as Handler;
+        handlers.set("complete-setup", async (...args) => {
+          await new Promise<void>((release) => {
+            (globalThis as unknown as { release: () => void }).release = release;
+          });
+          return save(...args);
+        });
+      });
+      const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
+      await expect(dialog).toBeVisible();
+      if (how === "start") await dialog.getByRole("button", { name: "Use on this device" }).click();
+      else await h.page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+
+      // The other place each time: the name after a choice, the body after a dismissal.
+      const name = h.page.getByRole("textbox", { name: "Note title" });
+      const body = h.page.locator("[data-editor] [data-block-type]").first();
+      await (how === "start" ? name : body).click();
+      await h.app.evaluate(() => (globalThis as unknown as { release: () => void }).release());
+      await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);
+      // The answer, then the frame the caret would have been moved in.
+      await h.page.evaluate(async () => {
+        await window.electronAPI?.getSetupState();
+        for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+      });
+      if (how === "start") await expect(name).toBeFocused();
+      else await caretInBody(h.page);
+      expect(h.pageErrors).toEqual([]);
+    } finally {
+      await h.close();
+    }
+  });
+}
+
 test("with no Dropbox, a stale one or no notes folder in it, the picker still chooses", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {

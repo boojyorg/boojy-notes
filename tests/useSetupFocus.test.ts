@@ -41,8 +41,12 @@ function setup() {
     refs.titleRef.current = $("title");
     hook.rerender({ noteData: refs.noteDataRef.current, activeNote: id });
   };
-  const end = (how: "start" | "dismiss") => {
-    act(() => hook.result.current(how));
+  /** Setup ends, `saving` runs while it is being saved, `saved` before the frame after. */
+  const end = (how: "start" | "dismiss", { saving = () => {}, saved = () => {} } = {}) => {
+    const place = hook.result.current(how);
+    saving();
+    act(() => place());
+    saved();
     act(() => vi.advanceTimersToNextFrame());
   };
   return { open, end, refs };
@@ -93,12 +97,69 @@ describe("useSetupFocus", () => {
     expect(document.activeElement).toBe($("title"));
   });
 
-  it.each(["focus", "press"])("a %s by the user while it waits ends it", (what) => {
+  const key = (target: HTMLElement, init: KeyboardEventInit) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+  const acts: [string, () => void][] = [
+    ["press", () => $("other").dispatchEvent(new Event("pointerdown", { bubbles: true }))],
+    [
+      "Tab",
+      () => {
+        key(document.body, { key: "Tab" });
+        $("other").focus();
+      },
+    ],
+    [
+      "typing in a field that was handed the focus",
+      () => {
+        $("other").focus();
+        key($("other"), { key: "a" });
+      },
+    ],
+  ];
+
+  describe.each(acts)("a user's %s wins", (_name, userActs) => {
+    it.each(["start", "dismiss"] as const)("while setup is saved (%s)", (how) => {
+      const h = setup();
+      h.open("a");
+      h.end(how, { saving: userActs });
+      expect(document.activeElement).not.toBe($("editor"));
+      expect(document.activeElement).not.toBe($("title"));
+    });
+
+    it("before the first frame", () => {
+      const h = setup();
+      h.open("a");
+      h.end("start", { saved: userActs });
+      expect(document.activeElement).not.toBe($("editor"));
+    });
+
+    it("while the note is waited for", () => {
+      const h = setup();
+      h.end("start");
+      userActs();
+      h.open("b");
+      expect(document.activeElement).not.toBe($("editor"));
+    });
+  });
+
+  it("focus the closing dialog hands back is not the user's", () => {
     const h = setup();
-    h.end("start");
-    if (what === "focus") $("other").focus();
-    else document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    h.open("b");
-    expect(document.activeElement).not.toBe($("editor"));
+    h.open("a");
+    h.end("start", { saving: () => $("title").focus() });
+    expect(document.activeElement).toBe($("editor"));
+  });
+
+  it("a held key, or one typed with nothing focused, keeps the request", () => {
+    const h = setup();
+    h.open("a");
+    h.end("start", {
+      saving: () => {
+        $("title").focus();
+        key($("title"), { key: "Escape", repeat: true });
+        $("title").blur();
+        key(document.body, { key: "a" });
+      },
+    });
+    expect(document.activeElement).toBe($("editor"));
   });
 });

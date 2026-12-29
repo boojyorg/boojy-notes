@@ -779,7 +779,7 @@ export default function BoojyNotes() {
     },
     [changeNotesDir],
   );
-  const focusAfterSetup = useSetupFocus({
+  const requestSetupFocus = useSetupFocus({
     noteData,
     activeNote,
     noteDataRef,
@@ -789,15 +789,16 @@ export default function BoojyNotes() {
   });
   const finishSetup = useCallback(
     async (how) => {
+      const placeFocus = requestSetupFocus(how);
       setFirstRun(false);
       try {
         await window.electronAPI?.completeSetup?.();
       } catch (err) {
         console.error("completeSetup failed", err);
       }
-      focusAfterSetup(how);
+      placeFocus();
     },
-    [focusAfterSetup],
+    [requestSetupFocus],
   );
   const toggle = useCallback((n) => setExpanded((p) => ({ ...p, [n]: !p[n] })), [setExpanded]);
 
