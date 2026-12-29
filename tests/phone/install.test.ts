@@ -98,8 +98,10 @@ vi.mock("../../src/phone/phoneSync", async (original) => ({
 }));
 vi.mock("../../src/phone/commands", () => ({ onCommand: () => () => {} }));
 const screens = vi.hoisted(() => ({
-  CANCELLED: "cancelled",
-  askStorage: vi.fn(async () => null as { tree: string; root: string } | null | "cancelled"),
+  askStorage: vi.fn(async () => ({
+    folder: null as { tree: string; root: string } | null,
+    dropbox: false,
+  })),
   askFolderAgain: vi.fn(async () => ({ tree: "again", root: "primary:Documents/Again" })),
   showMoving: vi.fn(() => ({ progress() {}, close() {} })),
   sayNotMoved: vi.fn(async (_reason: string) => {}),
@@ -349,12 +351,28 @@ describe("where a start keeps the notes", () => {
   it("keeps a folder picked at first launch as the choice", async () => {
     fresh();
     const picked = { tree: "t", root: "primary:Documents/Boojy Notes" };
-    screens.askStorage.mockResolvedValueOnce(picked);
+    screens.askStorage.mockResolvedValueOnce({ folder: picked, dropbox: false });
     await startOf(true);
     expect(disk.written).toContainEqual([
       "state/storage.json",
       JSON.stringify({ kind: "folder", folder: picked }),
     ]);
+  });
+
+  it("opens on Settings to connect Dropbox when that was chosen, with the storage kept first", async () => {
+    fresh();
+    screens.askStorage.mockResolvedValueOnce({ folder: null, dropbox: true });
+    await startOf(true);
+    expect(disk.written).toContainEqual(["state/storage.json", '{"kind":"app"}']);
+    const { settingsPageToOpen, takeConnect } = await import("../../src/phone/reopenSettings");
+    expect(settingsPageToOpen()).not.toBeNull();
+    expect(takeConnect()).toBe(true);
+    // The next start is an ordinary one, whatever became of the sign-in.
+    Object.assign(disk, { choice: "app" });
+    await startOf(true);
+    const next = await import("../../src/phone/reopenSettings");
+    expect(next.settingsPageToOpen()).toBeNull();
+    expect(next.takeConnect()).toBe(false);
   });
 
   // Their notes are in the app's storage: a welcome screen would be a question about notes they already have.
@@ -464,7 +482,7 @@ describe("where a start keeps the notes", () => {
         under: {},
         files: { "state/locations.json": listed("work") },
       });
-      screens.askStorage.mockResolvedValueOnce(T2);
+      screens.askStorage.mockResolvedValueOnce({ folder: T2, dropbox: false });
       await startOf(true);
       expect(disk.written).toEqual([[WORK, JSON.stringify({ kind: "folder", folder: T2 })]]);
       // The first location's folder, had it one, is spared when the new one is kept.

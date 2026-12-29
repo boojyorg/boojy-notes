@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // temp directories exist before the import below.
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), "boojy-userdata-"));
 const documents = fs.mkdtempSync(path.join(os.tmpdir(), "boojy-documents-"));
+const detected = vi.hoisted(() => vi.fn());
+vi.mock("../../electron/dropboxFolders.js", () => ({ detectDropboxFolders: detected }));
 
 vi.mock("electron", () => ({
   app: { getPath: vi.fn((name) => (name === "userData" ? userData : documents)) },
@@ -18,7 +20,7 @@ vi.mock("electron-updater", () => ({
   autoUpdater: { on: vi.fn(), checkForUpdates: vi.fn(async () => {}) },
 }));
 
-const { ipcMain } = await import("electron");
+const { dialog, ipcMain } = await import("electron");
 const {
   completeSetup,
   getNotesDir,
@@ -140,5 +142,72 @@ describe("is-full-screen", () => {
     expect(await handler()).toBe(true);
     win = { isFullScreen: () => false };
     expect(await handler()).toBe(false);
+  });
+});
+
+// A renderer path only says where the picker opens, and only when the search
+// answered with it. The folder opened or listed is the picker's, always.
+describe("Dropbox folders and the picker", () => {
+  const near = path.join(documents, "Dropbox", "Apps", "Boojy Notes");
+  const work = path.join(documents, "Work Dropbox");
+  const setup = () => {
+    ipcMain.handle.mockClear();
+    const restart = vi.fn();
+    registerSettingsIPC(() => null, restart);
+    const handlers = Object.fromEntries(ipcMain.handle.mock.calls);
+    dialog.showOpenDialog = vi.fn(async () => ({ canceled: true, filePaths: [] }));
+    const startedAt = () => dialog.showOpenDialog.mock.lastCall[1].defaultPath;
+    return { call: (name, ...args) => handlers[name]({}, ...args), restart, startedAt };
+  };
+  beforeEach(() => {
+    detected.mockReset().mockResolvedValue([
+      { root: path.join(documents, "Dropbox"), notesDir: near },
+      { root: work, notesDir: null },
+    ]);
+  });
+
+  it("opens the picker at a folder that was found, and nowhere else it is told", async () => {
+    const { call, startedAt } = setup();
+    const usual = path.join(documents, "Boojy");
+    for (const channel of ["choose-notes-dir", "add-vault"]) {
+      await call(channel, near);
+      expect(startedAt()).toBe(usual);
+    }
+    expect(detected).not.toHaveBeenCalled();
+    await call("detect-dropbox");
+    for (const channel of ["choose-notes-dir", "add-vault"]) {
+      for (const [told, start] of [
+        [near, near],
+        [work, work],
+        ["/etc", usual],
+        [{}, usual],
+        [undefined, usual],
+      ]) {
+        expect(await call(channel, told)).toBeNull();
+        expect(startedAt()).toBe(start);
+      }
+    }
+    expect(fs.existsSync(CONFIG)).toBe(false);
+  });
+
+  it("finding a folder does not let open-vault take it, nor save or switch anything", async () => {
+    fs.mkdirSync(near, { recursive: true });
+    const { call, restart } = setup();
+    await call("detect-dropbox");
+    expect(await call("open-vault", near)).toBeNull();
+    expect(restart).not.toHaveBeenCalled();
+    expect(fs.existsSync(CONFIG)).toBe(false);
+  });
+
+  it("keeps what the picker answered, not what was found", async () => {
+    const { call, restart } = setup();
+    await call("detect-dropbox");
+    const inside = path.join(near, "Phone");
+    dialog.showOpenDialog = vi.fn(async () => ({ canceled: false, filePaths: [inside] }));
+    await call("add-vault", near);
+    expect(loadConfig()).toEqual({ vaults: [inside] });
+    expect(restart).not.toHaveBeenCalled();
+    expect(await call("choose-notes-dir", near)).toBe(inside);
+    expect(loadConfig().notesDir).toBe(inside);
   });
 });

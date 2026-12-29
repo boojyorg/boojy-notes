@@ -7,6 +7,7 @@ import { SyncProblemError, type SyncStatus } from "../../src/sync/syncStatus";
 let api: Record<string, unknown> = {};
 vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 
+import { openSettingsToConnect } from "../../src/phone/reopenSettings";
 import type { ConnectQuestions } from "../../src/phone/syncFolder";
 import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
 
@@ -41,6 +42,8 @@ function fakeSync(first: SyncStatus) {
     });
   return { sync, set };
 }
+
+vi.mock("../../src/phone/PhoneSettings", () => ({ default: () => null }));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -304,5 +307,26 @@ describe("connecting and disconnecting from Home", () => {
       "done",
       { key: "sync" },
     );
+  });
+});
+
+describe("a first run that chose Dropbox", () => {
+  it("begins the connect once, and not again when it was left", async () => {
+    const { sync } = fakeSync(status("off"));
+    const left = Object.assign(new Error("left"), { name: "SignInCancelled" });
+    sync.connect.mockRejectedValue(left);
+    api = { sync };
+    const showToast = vi.fn();
+    await openSettingsToConnect();
+    const { rerender, unmount } = renderHook(() => useSyncStatus({ showToast }), {
+      reactStrictMode: true,
+    });
+    await act(async () => {});
+    rerender();
+    unmount();
+    renderHook(() => useSyncStatus({ showToast }));
+    await act(async () => {});
+    expect(sync.connect).toHaveBeenCalledOnce();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

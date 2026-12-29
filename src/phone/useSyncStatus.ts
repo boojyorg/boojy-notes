@@ -3,6 +3,7 @@ import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
+import { takeConnect } from "./reopenSettings";
 import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "./syncFolder";
 import { signInFailed } from "./syncWords";
 
@@ -131,6 +132,11 @@ export function useSyncStatus({ showToast }: { showToast: ShowToast }) {
       showToast(signInFailed(error, "connect to"), "warning", { key: TOAST_KEY });
     }
   }, [api, showToast]);
+
+  // First run chose Dropbox: the connect Settings' menu begins, begun once.
+  useEffect(() => {
+    if (api && takeConnect()) connect();
+  }, [api, connect]);
 
   const disconnect = useCallback(async () => {
     try {

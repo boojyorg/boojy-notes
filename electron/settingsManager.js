@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { autoUpdater } from "electron-updater";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { detectDropboxFolders } from "./dropboxFolders.js";
 import { trafficLightsAt } from "./trafficLights.js";
 import {
   forgetVault,
@@ -153,13 +154,24 @@ const listVaults = (current) => {
 const keepIfPresent = (vaults, dir) => (fs.existsSync(dir) ? rememberVault(vaults, dir) : vaults);
 
 function registerSettingsIPC(getMainWindow, restartWatcher) {
-  ipcMain.handle("choose-notes-dir", async () => {
+  // Dropbox's folders, looked for only when the user asks for Dropbox. What was
+  // found is where a picker may open (`near`): the folder itself always comes
+  // from the picker, so finding one opens and lists nothing.
+  let offered = [];
+  ipcMain.handle("detect-dropbox", async () => {
+    const found = await detectDropboxFolders();
+    offered = found.map(({ root, notesDir }) => notesDir ?? root);
+    return found;
+  });
+  // Since Electron 43 a dialog with no path opens in Downloads; open beside
+  // the folder in use, so it is there to see and keep.
+  const pickerStart = (near) => (offered.includes(near) ? near : path.dirname(getNotesDir()));
+
+  ipcMain.handle("choose-notes-dir", async (_event, near) => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
       title: "Choose Notes Folder",
-      // Since Electron 43 a dialog with no path opens in Downloads; open
-      // beside the folder in use, so it is there to see and keep.
-      defaultPath: path.dirname(getNotesDir()),
+      defaultPath: pickerStart(near),
     });
     if (result.canceled || !result.filePaths[0]) return null;
     return openVault(result.filePaths[0]);
@@ -187,19 +199,18 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
   });
 
   // Settings' Add folder…: the picker, then the list gains the folder. It
-  // does not switch to it; the row's Open does.
-  ipcMain.handle("add-vault", async () => {
+  // does not switch to it; the row's Open does. Null when the picker was left.
+  ipcMain.handle("add-vault", async (_event, near) => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
       title: "Add Storage Location",
-      defaultPath: path.dirname(getNotesDir()),
+      defaultPath: pickerStart(near),
     });
+    if (result.canceled || !result.filePaths[0]) return null;
     const cfg = loadConfig();
     const current = getNotesDir();
-    if (!result.canceled && result.filePaths[0]) {
-      const known = keepIfPresent(cfg.vaults, current);
-      saveConfig({ ...cfg, vaults: rememberVault(known, result.filePaths[0]) });
-    }
+    const known = keepIfPresent(cfg.vaults, current);
+    saveConfig({ ...cfg, vaults: rememberVault(known, result.filePaths[0]) });
     return listVaults(current);
   });
 

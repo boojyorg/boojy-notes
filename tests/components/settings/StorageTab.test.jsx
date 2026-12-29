@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/hooks/useTheme", () => ({
@@ -188,5 +188,31 @@ describe("StorageTab (Storage locations)", () => {
     const { getByRole } = renderTab({ addVault });
     fireEvent.click(getByRole("button", { name: "Add folder…" }));
     expect(addVault).toHaveBeenCalled();
+  });
+
+  it("Add Dropbox folder… looks only when pressed, stays for a picker left, and Cancel goes back", async () => {
+    const at = "/Users/tyr/Dropbox/Apps/Boojy Notes";
+    const detectDropbox = vi.fn(async () => [{ root: "/Users/tyr/Dropbox", notesDir: at }]);
+    window.electronAPI = { detectDropbox };
+    const addVault = vi.fn(async () => false);
+    const switchVault = vi.fn();
+    const { getByRole, findByRole, queryByRole } = renderTab({ addVault, switchVault });
+    expect(detectDropbox).not.toHaveBeenCalled();
+    fireEvent.click(getByRole("button", { name: "Add Dropbox folder…" }));
+    fireEvent.click(await findByRole("button", { name: `Choose… ${at}` }));
+    expect(addVault).toHaveBeenLastCalledWith(at);
+    await Promise.resolve();
+    expect(getByRole("group", { name: "Add Dropbox folder" })).toBeInTheDocument();
+
+    fireEvent.click(getByRole("button", { name: "Cancel" }));
+    expect(getByRole("button", { name: "Add Dropbox folder…" })).toHaveFocus();
+
+    fireEvent.click(getByRole("button", { name: "Add Dropbox folder…" }));
+    addVault.mockResolvedValueOnce(true);
+    fireEvent.click(getByRole("button", { name: "Choose folder…" }));
+    await waitFor(() => expect(queryByRole("group")).toBeNull());
+    expect(addVault).toHaveBeenLastCalledWith(undefined);
+    expect(switchVault).not.toHaveBeenCalled();
+    delete window.electronAPI;
   });
 });
