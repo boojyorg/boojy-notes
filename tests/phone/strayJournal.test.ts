@@ -109,33 +109,40 @@ describe("a save cut short in a folder that is no longer the one open", () => {
     expect(done).toEqual({ back: [], copies: [], left: 0 });
   });
 
-  it("makes its own half-written file whole when the folder itself comes back", async () => {
-    const p = phone();
-    await p.seed("a-0", { op: "write", path: "Shopping.md", tree: "A" }, PENDING);
-    const a = p.open("A", { "Shopping.md": PENDING.slice(0, 5) });
-    await p.start(a, { lost: true });
-    expect(p.holds(a)).toEqual({ "Shopping.md": PENDING });
-  });
-
-  it("leaves a file that only looks half-written alone in another folder", async () => {
-    const p = phone();
-    await p.seed("a-0", { op: "write", path: "Shopping.md" }, PENDING);
-    const b = p.open("B", { "Shopping.md": "Pend" });
-    await p.start(b, { lost: true });
-    expect(p.holds(b)).toEqual({ "Shopping.md": "Pend", [COPY]: PENDING });
+  // Half of a save and a short note of someone's own look the same, even at the lost folder's
+  // address: another folder can be made there while the app is asking.
+  it("leaves a shorter or empty file alone, though it could be the save's own first half", async () => {
+    for (const tree of [undefined, "A"]) {
+      for (const theirs of ["Pending", ""]) {
+        const p = phone();
+        await p.seed("a-0", { op: "write", path: "Shopping.md", tree }, PENDING);
+        const a = p.open("A", { "Shopping.md": theirs });
+        const { done } = await p.start(a, { lost: true });
+        expect(p.holds(a)).toEqual({ "Shopping.md": theirs, [COPY]: PENDING });
+        expect(done).toEqual({ back: [], copies: [COPY.slice(0, -3)], left: 0 });
+        await p.start(a);
+        expect(p.holds(a)).toEqual({ "Shopping.md": theirs, [COPY]: PENDING });
+      }
+    }
   });
 
   it("is still finished in place by an ordinary start in its own folder", async () => {
     for (const tree of [undefined, "A"]) {
-      const p = phone();
-      await p.seed("a-0", { op: "write", path: "Shopping.md", tree }, PENDING);
-      const a = p.open("A", { "Shopping.md": "Before\n" });
-      await p.start(a);
-      expect(p.holds(a)).toEqual({ "Shopping.md": PENDING });
+      for (const before of ["Before\n", "Pending", ""]) {
+        const p = phone();
+        await p.seed("a-0", { op: "write", path: "Shopping.md", tree }, PENDING);
+        const a = p.open("A", { "Shopping.md": before });
+        await p.start(a);
+        expect(p.holds(a)).toEqual({ "Shopping.md": PENDING });
+      }
     }
   });
 
-  it("gives way to newer typing of the same note, kept from the same window", async () => {
+  it.each([
+    ["B", "Independent\n"],
+    ["A", "Pending"],
+    ["A", ""],
+  ])("gives way to newer typing of the same note, in %s beside %j", async (tree, theirs) => {
     const p = phone();
     const { vault } = await p.start(p.open("A"));
     const note = (text: string) => ({
@@ -153,9 +160,9 @@ describe("a save cut short in a folder that is no longer the one open", () => {
     await expect(vault.api.writeNote(note(PENDING))).rejects.toThrow();
     p.priv.write = write;
     await vault.api.keepUnsaved([{ note: note("Newer typing\n"), clash: false }]);
-    const b = p.open("B", { "Shopping.md": "Independent\n" });
+    const b = p.open(tree, { "Shopping.md": theirs });
     const { done } = await p.start(b, { lost: true });
-    expect(p.holds(b)["Shopping.md"]).toBe("Independent\n");
+    expect(p.holds(b)["Shopping.md"]).toBe(theirs);
     const others = Object.entries(p.holds(b)).filter(([path]) => path !== "Shopping.md");
     expect(others.map(([, text]) => text)).toEqual(["Newer typing\n"]);
     expect(done.left).toBe(0);
@@ -239,6 +246,18 @@ describe("a rename cut short in a folder that is no longer the one open", () => 
     }
   });
 
+  it("renames nothing it knows by size alone", async () => {
+    const p = phone();
+    const a = p.open("A", { ".~shopping.md.case": "Not ours\n" });
+    const list = a.fake.plugin.list;
+    a.fake.plugin.list = async (o) => ({
+      entries: (await list(o)).entries.map((e) => ({ ...e, mtime: 0 })),
+    });
+    await p.seed("a-0", { ...RENAME, tree: "A", size: 9, mtime: 0 });
+    await p.start(a, { lost: true });
+    expect(p.holds(a)).toEqual({ ".~shopping.md.case": "Not ours\n" });
+  });
+
   // Left there the note would be hidden from every list for good.
   it("is finished for the very file it was about, found again at a new address", async () => {
     const p = phone();
@@ -275,6 +294,21 @@ describe("a move to or from the bin cut short, and another folder chosen", () =>
       });
       expect(p.priv.store.has("deleted/then/Shopping.md")).toBe(true);
       expect(p.priv.store.has("deleted/then/Back.md")).toBe(true);
+      expect(p.waiting()).toEqual([]);
+    }
+  });
+
+  // The same bytes prove nothing once the folder was lost: two empty notes are alike.
+  it("after a loss, not even a file with the same text", async () => {
+    for (const text of ["Alike\n", ""]) {
+      const p = phone();
+      await p.priv.write("deleted/then/Shopping.md", bytes(text));
+      const note = { from: "vault/Shopping.md", to: "deleted/then/Shopping.md" };
+      await p.priv.write("moves/a-0", bytes(JSON.stringify(note)));
+      const remade = p.open("A", { "Shopping.md": text });
+      await p.start(remade, { lost: true });
+      expect(p.holds(remade)).toEqual({ "Shopping.md": text });
+      expect(p.priv.store.has("deleted/then/Shopping.md")).toBe(true);
       expect(p.waiting()).toEqual([]);
     }
   });

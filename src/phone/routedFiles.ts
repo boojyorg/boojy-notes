@@ -16,7 +16,8 @@ const decoder = new TextDecoder();
  * there, removed here, and the note dropped. `recover` finishes a move a
  * crash cut short, so the file is in one place, never both and never neither.
  * It removes a file only while the other side holds the same bytes: with
- * another folder chosen since, the path may name a file that never moved.
+ * another folder open since, the path may name a file that never moved. Once
+ * the folder was lost, none is finished (`setJournalAside`).
  */
 export function routedFiles(priv: FileOps, folder: FileOps, mount: string): FileOps {
   const route = (path: string): [FileOps, string] =>

@@ -1,5 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { backToFront, changePickedFolder, openPhone, PHONE, pickedFolder } from "./phoneApp";
+import {
+  backToFront,
+  changePickedFolder,
+  openPhone,
+  PHONE,
+  PICKED,
+  pickedFolder,
+} from "./phoneApp";
 
 /**
  * Typing while the picked notes folder can't be reached (moved, renamed, or
@@ -68,22 +75,30 @@ test("a save cut short in the lost folder never goes over another folder's note"
   page,
 }) => {
   await openPhone(page, {}, [], {}, { folder: { "Other.md": "Other\n" } });
-  await page.evaluate(() => {
+  await page.evaluate((tree) => {
     type Disk = { files: Map<string, string>; dirs: Set<string> };
     const { __phone } = window as unknown as { __phone: Disk };
     const entry = `${JSON.stringify({ op: "write", path: "Shopping.md" })}\nPending original\n`;
     __phone.dirs.add("journal");
     __phone.files.set("journal/my925xyz-0", btoa(entry));
+    // Its folder made again at the same address, with a short note of its own.
+    const prefix = `${JSON.stringify({ op: "write", path: "Prefix.md", tree })}\nPending original\n`;
+    __phone.files.set("journal/my925xyz-1", btoa(prefix));
+  }, PICKED.tree);
+  await changePickedFolder(page, {
+    lost: true,
+    files: { "Shopping.md": "Independent\n", "Prefix.md": "Pending" },
   });
-  await changePickedFolder(page, { lost: true, files: { "Shopping.md": "Independent\n" } });
   await page.reload();
   await expect(askedAgain(page)).toBeVisible();
   await chooseAgain(page);
-  await expect(page.locator("[data-toast-kind]")).toContainText("Shopping (conflicted copy");
+  await expect(page.locator("[data-toast-kind]")).toContainText("2 notes had changed");
   const held = Object.entries(await pickedFolder(page)).map(([k, v]) => [k.slice(0, 27), v]);
   expect(held).toEqual([
     ["Other.md", "Other\n"],
     ["Shopping.md", "Independent\n"],
+    ["Prefix.md", "Pending"],
     ["Shopping (conflicted copy 2", "Pending original\n"],
+    ["Prefix (conflicted copy 202", "Pending original\n"],
   ]);
 });

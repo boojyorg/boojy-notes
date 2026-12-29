@@ -31,7 +31,7 @@ interface PickedDisk {
 type PhoneWindow = Window & { __phone: Disk };
 
 /** The picked folder's address and top, as Android names them. */
-const PICKED = {
+export const PICKED = {
   tree: "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FNotes",
   root: "primary:Documents/Notes",
 };

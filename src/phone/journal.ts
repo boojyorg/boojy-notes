@@ -1,5 +1,6 @@
 import { conflictCopyTitle } from "../utils/conflictCopy";
 import type { FileOps, PrivateFiles } from "./files";
+import { MOVES } from "./routedFiles";
 import type { PutBack } from "./unsaved";
 
 /** Where a picked folder's saves and renames under way are kept, in the app's private storage. */
@@ -30,12 +31,15 @@ export const intentIn = (name: string, head: Uint8Array): { intent: Intent; skip
  * The open folder is lost: whatever is chosen next may be another, or one made
  * again at the same address, so nothing begun in it is to be finished blindly.
  * One rename, before the person is asked: killed anywhere after it, no start
- * takes the entries for the new folder's. A move to or from the bin needs no
- * such care (`routedFiles.ts` removes only what it finds whole on both sides).
+ * takes the entries for the new folder's. Then the notes of moves to and from
+ * the bin go: the file stays on both sides, where finishing one would remove a
+ * file that may only look like the one that moved.
  */
 export async function setJournalAside(priv: FileOps) {
-  if ((await priv.list(JOURNAL)).length === 0) return;
-  await priv.rename(JOURNAL, `${STRAY}/${Date.now().toString(36)}`);
+  if ((await priv.list(JOURNAL)).length > 0)
+    await priv.rename(JOURNAL, `${STRAY}/${Date.now().toString(36)}`);
+  for (const { name, kind } of await priv.list(MOVES))
+    if (kind === "file") await priv.remove(`${MOVES}/${name}`);
 }
 
 /** One entry that names another folder than the one open, set aside by itself. */
@@ -44,28 +48,27 @@ export const setEntryAside = (priv: PrivateFiles, name: string) =>
 
 const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const nameOf = (path: string) => path.split("/").pop() as string;
-const startsWith = (bytes: Uint8Array, start: Uint8Array) =>
-  start.length <= bytes.length && start.every((byte, i) => byte === bytes[i]);
+const same = (a: Uint8Array | null, b: Uint8Array) =>
+  a?.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /**
  * Hands the entries set aside to the folder now open, never over what it
- * holds: a save goes to its own path if nothing is there (or only its own
- * first half), else beside the file as a conflicted copy, byte for byte. An
- * entry goes only once its bytes are in the folder, and a copy already made is
- * found again, so a start cut short is simply run again.
+ * holds: a save goes to its own path if nothing is there, else beside the file
+ * as a conflicted copy, byte for byte. A file that holds the save's first half,
+ * or nothing, is no exception: at the lost folder's own address too it may be
+ * someone's short note, and nothing tells the two apart. An entry goes only
+ * once its bytes are in the folder, and a copy already made is found again, so
+ * a start cut short is simply run again.
  *
- * `vault` is where the folder is mounted, `tree` its address, `freeName` a
- * path not taken in a folder of it.
+ * `vault` is where the folder is mounted, `freeName` a path not taken in a folder of it.
  */
 export function strayWork(
   files: FileOps,
   {
     vault,
-    tree,
     freeName,
   }: {
     vault: string;
-    tree: string;
     freeName: (dir: string | null, name: string, ext: string) => Promise<string>;
   },
 ) {
@@ -95,8 +98,7 @@ export function strayWork(
     for (const e of await files.list(inVault(dir))) {
       if (e.kind !== "file" || !e.name.startsWith(begins)) continue;
       const rel = dir ? `${dir}/${e.name}` : e.name;
-      const held = await files.read(inVault(rel));
-      if (held?.length === bytes.length && startsWith(bytes, held)) return rel;
+      if (same(await files.read(inVault(rel)), bytes)) return rel;
     }
     const rel = await freeCopy(path);
     await files.write(inVault(rel), bytes);
@@ -106,7 +108,8 @@ export function strayWork(
   /** Finishes a change of capitals, but only of the very file it was about. */
   const finishCase = async ({ temp, to, size, mtime }: Extract<Intent, { op: "case" }>) => {
     const there = (await files.list(inVault(parentOf(temp)))).find((e) => e.name === nameOf(temp));
-    if (!there || size === undefined || there.size !== size || there.mtime !== mtime) return;
+    // With no modified time (0: Android gave none) its size alone proves nothing.
+    if (!there || !mtime || there.size !== size || there.mtime !== mtime) return;
     const free = (await files.exists(inVault(to))) ? await freeCopy(to) : to;
     await files.rename(inVault(temp), inVault(free));
   };
@@ -167,11 +170,10 @@ export function strayWork(
           else {
             const { path } = intent;
             const held = await files.read(inVault(path));
-            const own = held && startsWith(bytes, held);
-            if (!held || (own && held.length < bytes.length && intent.tree === tree)) {
+            if (!held) {
               await files.write(inVault(path), bytes);
               say(done.back, path);
-            } else if (!own || held.length < bytes.length) {
+            } else if (!same(held, bytes)) {
               if (!superseded) {
                 left++;
                 continue;

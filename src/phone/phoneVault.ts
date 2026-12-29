@@ -1690,7 +1690,7 @@ export function createPhoneVault(
   /** A start's first act, before any note is read: see `putBack` and `strayWork`. */
   const putBackUnsaved = async (): Promise<PutBack> => {
     const done: PutBack = { back: [], copies: [], left: 0 };
-    const stray = strayWork(files, { vault: VAULT, tree: place, freeName });
+    const stray = strayWork(files, { vault: VAULT, freeName });
     await stray.handBack(done);
     /** The texts the typing put back has taken the place of, each at its note's path. */
     const replaced = new Set<string>();
