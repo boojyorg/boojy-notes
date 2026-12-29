@@ -1,30 +1,38 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { THIS_COMPUTER } from "../../constants/setupCopy";
 import { useTheme } from "../../hooks/useTheme";
 import type { DropboxFolder } from "../../types/global";
+import { FolderOpenIcon } from "../Icons";
 import { SmallButton } from "./SettingsPrimitives";
 
+const placeOf = ({ root, notesDir }: DropboxFolder) => notesDir ?? root;
+
 /**
- * Which Dropbox folder to choose, and the ones found on this computer: first
- * run's Dropbox step and Settings' Add location alike. Mounting it is
- * the user asking for Dropbox, so it looks then and never before. A row opens
- * the picker at its folder; choosing is always the picker's, so nothing is
- * picked for the user and a folder inside can be chosen instead. The caller
- * keeps a plain way to the picker beside it, which waits for nothing here.
+ * Which Dropbox folder to choose, the ones found on this computer, and the
+ * button that opens the picker: first run's Dropbox step and Settings' Add
+ * location alike. Mounting it is the user asking for Dropbox, so it looks then
+ * and never before. Choosing is always the picker's, so nothing is picked for
+ * the user and a folder inside can be chosen instead. The one button opens the
+ * picker at the folder found; with two accounts each has its own, and the one
+ * button starts nowhere in particular. It waits for nothing here.
  *
  * Paths are whole, never `~`: with two accounts the path is what tells them
  * apart. A folder on disk says nothing about whether Dropbox is syncing it,
- * and neither does this.
+ * and neither does this. Lines fall as the caller aligns them (`textAlign`).
  */
 export function DropboxFolders({
   onChoose,
   later,
+  children,
 }: {
-  onChoose: (near: string) => void;
+  onChoose: (near?: string) => void;
   /** What else can be done when there is no notes folder yet. */
   later?: string;
+  /** What stands beside the button. */
+  children?: ReactNode;
 }) {
-  const { theme } = useTheme();
-  const { TEXT } = theme;
+  const { TEXT } = useTheme().theme;
+  const id = useId();
   const [found, setFound] = useState<DropboxFolder[] | null>(null);
   useEffect(() => {
     let left = false;
@@ -40,42 +48,61 @@ export function DropboxFolders({
     };
   }, []);
 
-  const status = !found
-    ? "Looking for your Dropbox folder…"
-    : found.length > 0
-      ? "Found on this computer:"
-      : "No Dropbox folder was found on this computer. If you have one, choose it yourself: the notes are usually in Apps, then Boojy Notes.";
-  const text = { margin: "0 0 12px", fontSize: 14, lineHeight: "22px", color: TEXT.secondary };
+  const only = found?.length === 1 ? found[0] : null;
+  const text = {
+    margin: 0,
+    fontSize: 14,
+    lineHeight: "20px",
+    textWrap: "pretty",
+    color: TEXT.secondary,
+  } as const;
+  const small = { ...text, fontSize: 13, lineHeight: "18px" };
+  const path = { ...text, color: TEXT.primary, fontWeight: 500, overflowWrap: "anywhere" } as const;
+  const unseen = (
+    <span style={{ ...small, display: "block", fontWeight: 400 }}>
+      No Boojy Notes folder seen in Apps, which Dropbox may name in your language.
+    </span>
+  );
   return (
     <>
-      <p style={text}>
-        On a computer, Dropbox’s own app does the syncing: Boojy Notes saves here, and Dropbox’s app
-        shows when that has synced. Choose the same folder as on your phone:{" "}
-        <strong>Boojy Notes</strong>, or the folder inside it if your phone uses one. In Dropbox,
-        keep that folder available offline.
-      </p>
-      <p role="status" style={{ ...text, margin: 0 }}>
-        {status}
-      </p>
-      {!!found?.length && (
+      <p style={text}>Choose the same folder as on your phone.</p>
+      <div role="status" id={id} style={{ marginTop: 14 }}>
+        <p style={small}>
+          {!found
+            ? "Looking for your Dropbox folder…"
+            : found.length > 0
+              ? `Found on ${THIS_COMPUTER}`
+              : "No Dropbox folder found. If you have one, look in Apps, then Boojy Notes."}
+        </p>
+        {only && (
+          <p style={path}>
+            {placeOf(only)}
+            {!only.notesDir && unseen}
+          </p>
+        )}
+      </div>
+      {!!found && found.length > 1 && (
         <ul
           aria-label="Dropbox folders"
-          style={{ listStyle: "none", margin: "8px 0 0", padding: 0, display: "grid", gap: 10 }}
+          style={{
+            listStyle: "none",
+            margin: "8px 0 0",
+            padding: 0,
+            display: "grid",
+            gap: 10,
+            textAlign: "left",
+          }}
         >
-          {found.map(({ root, notesDir }) => {
-            const at = notesDir ?? root;
+          {found.map((folder) => {
+            const at = placeOf(folder);
             return (
               <li key={at} style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: "20px" }}>
-                  <div style={{ color: TEXT.primary, overflowWrap: "anywhere" }}>{at}</div>
-                  {!notesDir && (
-                    <div style={{ color: TEXT.muted, fontSize: 13 }}>
-                      No Boojy Notes folder seen in Apps. Dropbox may name Apps in your language.
-                    </div>
-                  )}
-                </div>
-                <SmallButton aria-label={`Choose… ${at}`} onClick={() => onChoose(at)}>
-                  Choose…
+                <span style={{ ...path, flex: 1, minWidth: 0 }}>
+                  {at}
+                  {!folder.notesDir && unseen}
+                </span>
+                <SmallButton aria-label={`Choose ${at}`} onClick={() => onChoose(at)}>
+                  Choose
                 </SmallButton>
               </li>
             );
@@ -83,11 +110,25 @@ export function DropboxFolders({
         </ul>
       )}
       {found && !found.some((f) => f.notesDir) && (
-        <p style={{ ...text, margin: "12px 0 0" }}>
-          Not there yet? Connect Dropbox in Boojy Notes on your Android phone first, which makes the
-          folder.{later && ` ${later}`}
+        <p style={{ ...small, marginTop: 10 }}>
+          Not there yet? Connect Dropbox on your Android phone first.{later && ` ${later}`}
         </p>
       )}
+      <div style={{ display: "inline-flex", gap: 8, marginTop: 18 }}>
+        <SmallButton
+          autoFocus
+          kind="strong"
+          icon={<FolderOpenIcon />}
+          aria-describedby={id}
+          onClick={() => onChoose(only ? placeOf(only) : undefined)}
+        >
+          Choose folder
+        </SmallButton>
+        {children}
+      </div>
+      <p style={{ ...small, marginTop: 14 }}>
+        Dropbox’s own app does the syncing. In it, keep this folder available offline.
+      </p>
     </>
   );
 }

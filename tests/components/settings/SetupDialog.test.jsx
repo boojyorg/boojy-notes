@@ -9,7 +9,7 @@ vi.mock("../../../src/hooks/useTheme", () => ({
     theme: {
       TEXT: { primary: "#14110F", secondary: "#47403A", muted: "#7A736C" },
       BG: { elevated: "#fff", divider: "#E9E9E9", surface: "#F4F4F5", hover: "#ECECEC" },
-      ACCENT: { primary: "#8FC1C6", onAccent: "#fff" },
+      ACCENT: { primary: "#8FC1C6", text: "#2F6A70", onAccent: "#fff" },
       button: { bg: "transparent", border: "#DCDCDC" },
       modalShadow: "none",
     },
@@ -17,6 +17,7 @@ vi.mock("../../../src/hooks/useTheme", () => ({
     setThemeMode: mocks.setThemeMode,
   }),
 }));
+vi.mock("../../../src/components/Wordmark", () => ({ Lockup: () => <img alt="Boojy Notes" /> }));
 vi.mock("../../../src/hooks/useFocusTrap", () => ({ useFocusTrap: vi.fn() }));
 
 import SetupDialog from "../../../src/components/settings/SetupDialog";
@@ -28,6 +29,9 @@ const props = () => ({
   onReveal: vi.fn(),
   onDone: vi.fn(),
 });
+
+const LOCAL = /^Use on this computer/;
+const DROPBOX = /^Sync with Dropbox/;
 
 // First-run setup: one dialog, every way out ends it the same way, the path
 // is plain text until the folder exists.
@@ -44,14 +48,18 @@ describe("SetupDialog", () => {
     expect(mocks.setThemeMode).toHaveBeenCalledWith("auto");
     const dialog = screen.getByRole("dialog", { name: "Welcome to Boojy Notes" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(dialog).toHaveTextContent(
-      "Your notes are Markdown files you own. Write offline, or keep them in sync across devices.",
+    expect(screen.getByRole("heading", { name: "Boojy Notes" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Your notes are ordinary files you own.");
+    // The phone's two ways on, each with what it takes.
+    expect(screen.getByRole("button", { name: LOCAL })).toHaveTextContent("No account needed");
+    expect(screen.getByRole("button", { name: DROPBOX })).toHaveTextContent(
+      "Same notes on every device",
     );
     expect(screen.getByTestId("notes-folder-path")).toHaveTextContent("~/Documents/Boojy/Notes");
     expect(screen.queryByRole("button", { name: /Show in Finder|Show in folder/ })).toBeNull();
     // The appearance is Settings' to change.
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change notes folder" }));
     expect(p.onChooseFolder).toHaveBeenCalledTimes(1);
   });
 
@@ -62,10 +70,10 @@ describe("SetupDialog", () => {
     expect(p.onReveal).toHaveBeenCalledTimes(1);
   });
 
-  it("Use on this device ends with 'start'; ×, Escape and the scrim end with 'dismiss'", () => {
+  it("Use on this computer ends with 'start'; ×, Escape and the scrim end with 'dismiss'", () => {
     const p = props();
     render(<SetupDialog {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Use on this device" }));
+    fireEvent.click(screen.getByRole("button", { name: LOCAL }));
     expect(p.onDone).toHaveBeenLastCalledWith("start");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(p.onDone).toHaveBeenLastCalledWith("dismiss");
@@ -84,12 +92,13 @@ describe("SetupDialog", () => {
     p.onChooseFolder.mockResolvedValueOnce(false);
     render(<SetupDialog {...p} />);
     expect(detectDropbox).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Sync with Dropbox" }));
+    fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
     expect(detectDropbox).toHaveBeenCalledTimes(1);
     // The picker is there while it looks, and has the focus.
     expect(screen.getByRole("status")).toHaveTextContent("Looking for your Dropbox folder…");
-    expect(screen.getByRole("button", { name: "Choose folder…" })).toHaveFocus();
-    const choose = await screen.findByRole("button", { name: `Choose… ${at}` });
+    expect(screen.getByRole("button", { name: "Choose folder" })).toHaveFocus();
+    await screen.findByText(at);
+    const choose = screen.getByRole("button", { name: "Choose folder" });
     // Finding one chooses nothing by itself.
     expect(p.onChooseFolder).not.toHaveBeenCalled();
     fireEvent.click(choose);
@@ -100,13 +109,16 @@ describe("SetupDialog", () => {
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("start"));
   });
 
-  it("Back returns to the choice, on the button that led away", () => {
+  it.each([
+    ["Back", () => fireEvent.click(screen.getByRole("button", { name: "Back" }))],
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+  ])("%s returns to the welcome, on the choice that led away", (_way, goBack) => {
     const p = props();
     render(<SetupDialog {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Sync with Dropbox" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
+    goBack();
     expect(screen.getByRole("dialog", { name: "Welcome to Boojy Notes" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sync with Dropbox" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: DROPBOX })).toHaveFocus();
     expect(p.onDone).not.toHaveBeenCalled();
   });
 });

@@ -5,7 +5,8 @@ import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import ConnectPages from "./ConnectPages";
 import { PAGE_PADDING } from "./pageParts";
-import { DropboxGlyph, Step } from "./stepParts";
+import { DropboxGlyph } from "../components/settings/setupParts";
+import { Step } from "./stepParts";
 import type { PhoneStorage } from "./usePhoneStorage";
 import type { PhoneSync } from "./useSyncStatus";
 

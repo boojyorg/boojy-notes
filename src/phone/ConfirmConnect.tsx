@@ -3,8 +3,9 @@ import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { PhoneIcon } from "../components/Icons";
+import { DropboxGlyph } from "../components/settings/setupParts";
 import { PAGE_PADDING } from "./pageParts";
-import { Chosen, DropboxGlyph, Step, StepButton } from "./stepParts";
+import { Chosen, Step, StepButton } from "./stepParts";
 import {
   type ConnectAnswer,
   type ConnectPlan,
