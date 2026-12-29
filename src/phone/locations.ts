@@ -1,6 +1,6 @@
 import type { SyncStatus } from "../sync/syncStatus";
 import { versionTime } from "../utils/versionTime";
-import type { FileOps } from "./files";
+import type { FileOps, PrivateFiles } from "./files";
 import { syncFolderName, syncFolderPath } from "./syncFolder";
 
 /**
@@ -209,7 +209,7 @@ export async function writeLocations(root: FileOps, { open, list, damaged }: Loc
  * sync keep asking for `vault/…` and `state/…` and never know which location
  * they are.
  */
-export function scopedFiles(files: FileOps, prefix: string): FileOps {
+export function scopedFiles(files: PrivateFiles, prefix: string): PrivateFiles {
   if (!prefix) return files;
   const at = (path: string) => prefix + path;
   const walk = files.walk?.bind(files);
@@ -218,6 +218,8 @@ export function scopedFiles(files: FileOps, prefix: string): FileOps {
   return {
     list: (dir) => files.list(at(dir)),
     read: (path) => files.read(at(path)),
+    head: (path, length) => files.head(at(path), length),
+    place: (path) => files.place(at(path)),
     write: (path, bytes) => files.write(at(path), bytes),
     rename: (from, to) => files.rename(at(from), at(to)),
     remove: (path) => files.remove(at(path)),

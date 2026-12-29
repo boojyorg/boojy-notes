@@ -34,176 +34,148 @@ vi.mock("../../../src/hooks/useFocusTrap", () => ({
   useFocusTrap: vi.fn(),
 }));
 
-// Mutable settings state so tests can toggle settingsOpen
-const settingsState = {
-  settingsOpen: true,
-  setSettingsOpen: vi.fn(),
-  uiScale: 100,
-};
-
+// Mutable settings state so tests can toggle settingsOpen and the page
+const settingsState = {};
 vi.mock("../../../src/context/SettingsContext", () => ({
   useSettings: () => settingsState,
   SettingsProvider: ({ children }) => children,
 }));
 
-// Stub child tab components so we only test the modal shell
-vi.mock("../../../src/components/settings/AppearanceTab", () => ({
-  default: () => <div data-testid="appearance-tab">Appearance</div>,
-}));
-vi.mock("../../../src/components/settings/UpdatesTab", () => ({
-  default: () => <div data-testid="updates-tab">Updates</div>,
-}));
-vi.mock("../../../src/components/settings/StorageTab", () => ({
-  default: ({ revealVault, switchVault, addVault, forgetVault }) => (
-    <div
-      data-testid="storage-tab"
-      data-reveal={revealVault && switchVault && addVault && forgetVault ? "yes" : "no"}
-    >
-      Storage
-    </div>
-  ),
-}));
-vi.mock("../../../src/components/settings/SettingsFooter", () => ({
-  default: () => <div data-testid="settings-footer" />,
-}));
+import SettingsModal from "../../../src/components/settings/SettingsModal";
 
-// ── Import component after mocks ──────────────────────────────────────────────
-import SettingsModal from "../../../src/components/settings/SettingsModal.jsx";
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-const defaultProps = {
-  isDesktop: true,
-  vaults: [],
-  switchVault: vi.fn(),
-  addVault: vi.fn(),
-  forgetVault: vi.fn(),
-  revealVault: vi.fn(),
-};
-
-function renderModal(overrides = {}) {
-  return render(<SettingsModal {...defaultProps} {...overrides} />);
-}
-
-// ── Tests ─────────────────────────────────────────────────────────────────────
+const VAULTS = [
+  { path: "/Users/x/Notes", name: "Notes", folderName: "Notes", current: true, exists: true },
+  { path: "/Users/x/Uni", name: "Uni", folderName: "Uni", current: false, exists: true },
+];
+const modal = (over = {}) => (
+  <SettingsModal isDesktop vaults={VAULTS} switchVault={vi.fn()} addVault={vi.fn()} {...over} />
+);
 
 beforeEach(() => {
-  settingsState.settingsOpen = true;
-  settingsState.setSettingsOpen = vi.fn();
-  settingsState.uiScale = 100;
+  Object.assign(settingsState, {
+    settingsOpen: true,
+    setSettingsOpen: vi.fn(),
+    settingsPage: "main",
+    setSettingsPage: vi.fn((page) => {
+      settingsState.settingsPage = page;
+    }),
+    uiScale: 100,
+    setUiScale: vi.fn(),
+    spelling: { enabled: true, languages: ["en-GB"], available: ["en-GB"], setBySystem: false },
+    autoUpdateEnabled: true,
+    updateStatus: { state: "idle" },
+  });
 });
-
-afterEach(() => {
-  cleanup();
-});
+afterEach(cleanup);
 
 describe("SettingsModal", () => {
-  it("renders the dialog when settingsOpen is true", () => {
-    renderModal();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-  });
-
-  it("does not render when settingsOpen is false", () => {
+  it("is one dialog named Settings, and nothing while closed", () => {
+    const { container, rerender } = render(modal());
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
     settingsState.settingsOpen = false;
-    const { container } = renderModal();
+    rerender(modal());
     expect(container.innerHTML).toBe("");
   });
 
-  it("has proper ARIA attributes on the dialog", () => {
-    renderModal();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(dialog.getAttribute("aria-label")).toBe("Settings");
+  it("holds the theme, the size, the open location, spelling and updates, each a row", () => {
+    render(modal());
+    for (const name of ["Theme, Dark", "Larger", "Locations, Notes", "Updates"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("switch", { name: "Check spelling" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Boojy Notes" })).toBeInTheDocument();
   });
 
-  it("gives the desktop close button an accessible name", () => {
-    renderModal();
-    expect(screen.getByRole("button", { name: "Close settings" })).toBeInTheDocument();
+  it("leaves out what the web build has none of", () => {
+    render(modal({ isDesktop: false }));
+    expect(screen.getByRole("button", { name: "Theme, Dark" })).toBeInTheDocument();
+    for (const gone of [/^Locations/, /^Updates/]) {
+      expect(screen.queryByRole("button", { name: gone })).toBeNull();
+    }
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("is a single pane: no navigation sidebar and no Profile section", () => {
-    renderModal();
-    expect(screen.queryByText("Profile")).not.toBeInTheDocument();
-    // The nav items used to be buttons named after sections; the section content
-    // stubs are the only match now.
-    expect(screen.getAllByTestId(/appearance-tab/).length).toBe(1);
-    expect(screen.queryByRole("button", { name: "Appearance" })).not.toBeInTheDocument();
-  });
+  it("opens Locations in the same dialog; Back and Escape return, × closes", () => {
+    const { rerender } = render(modal());
+    fireEvent.click(screen.getByTestId("settings-locations"));
+    rerender(modal());
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Locations" })).toBeInTheDocument();
+    expect(screen.queryByTestId("theme-choice")).toBeNull();
 
-  it("renders Appearance, Storage and Updates content plus the quiet footer on desktop", () => {
-    renderModal();
-    expect(screen.getByTestId("appearance-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("storage-tab")).toBeInTheDocument();
-    // Open, Add folder…, Remove and Show in Finder reach the section through the modal.
-    expect(screen.getByTestId("storage-tab").dataset.reveal).toBe("yes");
-    expect(screen.getByTestId("updates-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-footer")).toBeInTheDocument();
-  });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(settingsState.settingsPage).toBe("main");
+    rerender(modal());
+    expect(screen.getByTestId("settings-locations")).toHaveFocus();
 
-  it("hides the desktop-only sections on web", () => {
-    renderModal({ isDesktop: false });
-    expect(screen.getByTestId("appearance-tab")).toBeInTheDocument();
-    expect(screen.queryByTestId("storage-tab")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("updates-tab")).not.toBeInTheDocument();
-  });
-
-  it("renders the close button on desktop and calls setSettingsOpen(false)", () => {
-    renderModal();
-    // A chrome button with a Lucide X, named for the reader; no ✕ typed as text.
-    const closeBtn = screen.getByRole("button", { name: "Close settings" });
-    expect(closeBtn.querySelector("svg")).not.toBeNull();
-    expect(screen.queryByText("✕")).toBeNull();
-    fireEvent.click(closeBtn);
+    settingsState.settingsPage = "locations";
+    rerender(modal());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(settingsState.settingsPage).toBe("main");
+    expect(settingsState.setSettingsOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     expect(settingsState.setSettingsOpen).toHaveBeenCalledWith(false);
   });
 
-  it("carries the Settings cog beside its title and no section rule in the accent", () => {
-    renderModal();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog.querySelectorAll('[role="separator"]').length).toBe(3);
-    expect(dialog.querySelector("svg.lucide-settings")).not.toBeNull();
+  it("closes on Escape from its rows", () => {
+    render(modal());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(settingsState.setSettingsOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("shows a location's details over the list; Escape closes them alone", () => {
+    settingsState.settingsPage = "locations";
+    render(modal());
+    fireEvent.click(screen.getByRole("button", { name: "Uni options" }));
+    fireEvent.click(screen.getByTestId("location-details-open"));
+    expect(screen.getByRole("dialog", { name: "Location details" })).toHaveTextContent(
+      "/Users/x/Uni",
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Location details" })).toBeNull();
+    expect(settingsState.settingsPage).toBe("locations");
+    expect(settingsState.setSettingsOpen).not.toHaveBeenCalled();
   });
 
   // The pane keeps the size and place it opened with while the app resizes
   // behind it: a panel that grows as you press the button inside it moves that
-  // button out from under the pointer (judged live, Tyr, 2026-09-19). It is not
+  // button out from under the pointer . It is not
   // excluded from the scale — the next time it opens it is drawn at whatever
   // the scale is then.
   describe("its own scale", () => {
     const pane = () => screen.getByRole("dialog");
 
     it("carries no zoom of its own at the scale it opened with", () => {
-      renderModal();
+      render(modal());
       expect(pane().style.zoom).toBe("");
       expect(pane().style.getPropertyValue("--ui-scale")).toBe("1");
     });
 
     it("cancels the difference when the scale changes while it is open", () => {
-      const { rerender } = renderModal();
+      const { rerender } = render(modal());
       settingsState.uiScale = 200;
-      rerender(<SettingsModal {...defaultProps} />);
+      rerender(modal());
       // 100 / 200: the pane is drawn at the size it opened with.
       expect(pane().style.zoom).toBe("0.5");
       expect(pane().style.getPropertyValue("--ui-scale")).toBe("1");
 
       settingsState.uiScale = 50;
-      rerender(<SettingsModal {...defaultProps} />);
+      rerender(modal());
       expect(pane().style.zoom).toBe("2");
     });
 
     it("opens at the scale of the day, so reopening picks up the new one", () => {
-      const { rerender } = renderModal();
+      const { rerender } = render(modal());
       settingsState.uiScale = 150;
-      rerender(<SettingsModal {...defaultProps} />);
+      rerender(modal());
       expect(Number(pane().style.zoom)).toBeCloseTo(100 / 150, 5);
 
       // Closed, then opened again at 150.
       settingsState.settingsOpen = false;
-      rerender(<SettingsModal {...defaultProps} />);
+      rerender(modal());
       settingsState.settingsOpen = true;
-      rerender(<SettingsModal {...defaultProps} />);
+      rerender(modal());
       expect(pane().style.zoom).toBe("");
       expect(pane().style.getPropertyValue("--ui-scale")).toBe("1.5");
     });
@@ -211,7 +183,7 @@ describe("SettingsModal", () => {
     // The shell's scale shortcuts are the one thing allowed to act over
     // Settings, and they find the pane by this attribute (`useAppKeyboard`).
     it("names itself so the scale shortcuts can tell it from any other modal", () => {
-      renderModal();
+      render(modal());
       expect(pane()).toHaveAttribute("data-settings-pane");
     });
   });

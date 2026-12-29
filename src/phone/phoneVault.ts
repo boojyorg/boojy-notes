@@ -13,11 +13,14 @@ import {
 } from "../utils/folderStyles";
 import { VAULT_FILES } from "../sync/vaultFiles";
 import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from "../utils/pinned";
+import { conflictCopyTitle } from "../utils/conflictCopy";
 import { genNoteId } from "../utils/storage";
 import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
+import { strayWork } from "./journal";
 import { inAttachments, isNote } from "./listedNotes";
 import type { PhoneSyncStore } from "./phoneSync";
+import { type KeptNote, type PutBack, type UnsavedNote, unsavedNotes } from "./unsaved";
 
 /**
  * The phone's vault: ordinary `.md` files in the app's private storage,
@@ -84,6 +87,12 @@ export interface PhoneVaultAPI {
   getNotesDir(): Promise<string>;
   readAllNotes(): Promise<NoteData>;
   writeNote(note: Note): Promise<{ title: string } | { stale: true; note: PhoneNote | null }>;
+  /**
+   * The notes whose saves failed, all of them, as the window now holds them:
+   * kept in the app's private storage for the next start (`unsaved.ts`). An
+   * empty list says everything has been saved since.
+   */
+  keepUnsaved(notes: UnsavedNote[]): Promise<void>;
   trashNote(id: string): Promise<{ trashed?: true; missing?: true }>;
   readFolders(): Promise<string[]>;
   readOtherFiles(): Promise<never[]>;
@@ -351,6 +360,12 @@ export function createPhoneVault(
     if (rel !== savedAt) await files.forgetSave?.(abs(rel));
     failedAt.delete(id);
   };
+  /**
+   * The hashes of what a note's failed saves held: a picked folder may finish
+   * one at the next start, and that text is then this note's, not a clash.
+   */
+  const triedText = new Map<string, Set<string>>();
+  const unsaved = unsavedNotes(files, `${now().toString(36)}-${genNoteId()}`);
   /** Saves asked for and not yet done, per note. */
   const waiting = new Map<string, number>();
 
@@ -814,6 +829,44 @@ export function createPhoneVault(
     return result;
   };
 
+  const bodyOf = (note: Note) =>
+    applyEol(blocksToMarkdown(note.content?.blocks || []), note.content?.eol);
+
+  /**
+   * Typing an earlier start could not save goes into its note, if the file
+   * still holds what was typed over. Any other text there is someone else's:
+   * the typing becomes a conflicted copy, as it would in the window. A note
+   * whose file is gone is written again, as pending edits always are.
+   */
+  const putBack = async ({ note, over, clash }: KeptNote, done: PutBack) => {
+    const idx = await loadIndex();
+    const id = note.id as string;
+    const body = bodyOf(note);
+    const ours = async (raw: string) =>
+      raw === body || over.includes(await contentHash(encoder.encode(raw)));
+    // A new note whose first save was cut short has a file and no id yet.
+    if (!idx[id]) {
+      const first = join(note.folder, `${sanitizeFilename(note.title || "Untitled")}.md`);
+      const raw = idAt(first) ? null : await readText(first);
+      if (typeof raw === "string" && (await ours(raw))) idx[id] = first;
+    }
+    const rel = idx[id];
+    const onDisk = rel ? await readText(rel) : null;
+    const inPlace = rel && baseName(rel) === note.title && parentOf(rel) === (note.folder ?? null);
+    if (onDisk === body && (inPlace || clash)) return;
+    if (onDisk !== null && (clash || onDisk === UNREADABLE || !(await ours(onDisk)))) {
+      const title = conflictCopyTitle(note.title);
+      const copy = { ...note, id: genNoteId(), title, content: { ...note.content, title } };
+      const written = await api.writeNote(copy);
+      done.copies.push("title" in written ? written.title : title);
+      return;
+    }
+    if (onDisk !== null) seen.set(id, onDisk as string);
+    const written = await api.writeNote(note);
+    if ("stale" in written) throw new Error(`${note.title} changed as it was put back`);
+    done.back.push(written.title);
+  };
+
   // ─── What the editor calls ───
 
   const api: PhoneVaultAPI = {
@@ -934,17 +987,23 @@ export function createPhoneVault(
             if (renaming) onLocalChange();
             return { title: baseName(target) };
           }
-          const body = applyEol(blocksToMarkdown(note.content?.blocks || []), note.content?.eol);
+          const body = bodyOf(note);
           // A rename with unchanged text is the rename alone (PR #350's rule).
           if (!(renaming && onDisk === body)) {
             try {
               await files.write(abs(target), encoder.encode(body));
             } catch (error) {
               failedAt.set(id, target);
+              const tried = triedText.get(id) ?? new Set();
+              triedText.set(id, tried.add(await contentHash(encoder.encode(body))));
+              // A picked folder may read as this save already (it finishes it
+              // later): the editor's own text, so its next save is no clash.
+              if ((await readText(target).catch(() => null)) === body) seen.set(id, body);
               throw error;
             }
           }
           await forgetFailedSave(id, target);
+          triedText.delete(id);
           idx[id] = target;
           seen.set(id, body);
           await saveIndex();
@@ -955,6 +1014,21 @@ export function createPhoneVault(
           if (left > 0) waiting.set(id, left);
           else waiting.delete(id);
         }
+      });
+    },
+
+    keepUnsaved(notes) {
+      const askedAt = ++clock;
+      return lock(async () => {
+        const kept = notes.map(async ({ note, clash }) => {
+          const id = note.id as string;
+          const text = seen.get(id);
+          const over = [...(triedText.get(id) ?? [])];
+          if (text !== undefined) over.push(await contentHash(encoder.encode(text)));
+          // Changed in the folder since the window handed it over: `seen` is that text.
+          return { note, clash: clash || (changedAt.get(id) ?? 0) > askedAt, over };
+        });
+        await unsaved.keep(await Promise.all(kept));
       });
     },
 
@@ -1613,9 +1687,31 @@ export function createPhoneVault(
       return work();
     });
 
+  /** A start's first act, before any note is read: see `putBack` and `strayWork`. */
+  const putBackUnsaved = async (): Promise<PutBack> => {
+    const done: PutBack = { back: [], copies: [], left: 0 };
+    const stray = strayWork(files, { vault: VAULT, freeName });
+    await stray.handBack(done);
+    /** The texts the typing put back has taken the place of, each at its note's path. */
+    const replaced = new Set<string>();
+    const textAt = (path: string, hash: string) => `${path.toLowerCase()}\n${hash}`;
+    const left = await unsaved.takeBack(async (kept) => {
+      await putBack(kept, done);
+      const { note, over } = kept;
+      const path = join(note.folder, `${sanitizeFilename(note.title || "Untitled")}.md`);
+      const body = await contentHash(encoder.encode(bodyOf(note)));
+      for (const hash of [...over, body]) replaced.add(textAt(path, hash));
+    });
+    const strays = await stray.handBack(done, async (path, bytes) =>
+      replaced.has(textAt(path, await contentHash(bytes))),
+    );
+    return { ...done, back: [...new Set(done.back)], left: left + strays };
+  };
+
   return {
     api,
     store,
+    putBackUnsaved,
     checkOutside,
     atRest,
     /** What is kept between starts (the notes' text, their edit times) is written. */

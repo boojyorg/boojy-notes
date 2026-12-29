@@ -454,6 +454,33 @@ export async function appGround(page: Page): Promise<string> {
   });
 }
 
+/** Settings → Theme: opens the menu and picks one. */
+export async function chooseTheme(page: Page, name: "Light" | "Dark" | "System") {
+  await page.getByTestId("theme-choice").click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await expect(page.getByTestId("theme-choice")).toHaveText(name);
+}
+
+/** Settings, at its Locations page: the gear row at the sidebar's foot, then the Locations row. */
+export async function openLocations(page: Page) {
+  await page.getByTestId("sidebar-settings-row").click();
+  await page.getByTestId("settings-locations").click();
+  await expect(page.getByRole("list", { name: "Locations" })).toBeVisible();
+}
+
+/** Closes Settings from either of its pages. */
+export const closeSettings = async (page: Page) => {
+  await page.getByRole("button", { name: "Close settings" }).click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+};
+
+/** On Locations, Add location → On this Mac/computer, the native picker answering `dir`. */
+export async function addLocation(h: AppHandle, dir: string) {
+  await answerPicker(h, dir);
+  await h.page.getByRole("button", { name: "Add location" }).click();
+  await h.page.getByTestId("location-add-here").click();
+}
+
 /**
  * The editor's blocks as the user reads them, one line per block. The
  * zero-width space the editor parks the caret on after a link has no glyph

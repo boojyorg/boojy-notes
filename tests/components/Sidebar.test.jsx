@@ -632,9 +632,11 @@ describe("Sidebar", () => {
     expect(queryByText("Recently Deleted")).not.toBeInTheDocument();
   });
 
-  it("opens Settings directly from the wordmark without an app menu", () => {
+  it("opens Settings from its row at the foot; the wordmark is no button", () => {
     const { getByTestId, queryByRole, queryByText } = renderSidebar();
-    fireEvent.click(getByTestId("wordmark-settings-button"));
+    fireEvent.click(getByTestId("sidebar-wordmark"));
+    expect(settingsState.setSettingsOpen).not.toHaveBeenCalled();
+    fireEvent.click(getByTestId("sidebar-settings-row"));
     expect(queryByRole("menu")).not.toBeInTheDocument();
     expect(queryByText("About")).not.toBeInTheDocument();
     expect(settingsState.setSettingsOpen).toHaveBeenCalledWith(true);
@@ -1188,7 +1190,7 @@ describe("Sidebar on the phone", () => {
       const onOpenSearch = vi.fn();
       const createFolder = vi.fn();
       const view = renderSidebar({ Component: PhoneSidebar, onOpenSearch, createFolder });
-      expect(view.queryByTestId("wordmark-settings-button")).not.toBeInTheDocument();
+      expect(view.queryByTestId("sidebar-settings-row")).not.toBeInTheDocument();
       // The N leads nowhere: a tap takes the list back to its top.
       const list = view.container.querySelector(".sidebar-scroll");
       list.scrollTop = 300;

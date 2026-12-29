@@ -23,10 +23,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -344,15 +346,46 @@ public class FolderAccessPlugin extends Plugin {
         }
     }
 
-    private void writeBytes(Uri uri, byte[] bytes) throws Exception {
-        try (
-            ParcelFileDescriptor pfd = resolver().openFileDescriptor(uri, "wt");
-            FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor())
-        ) {
-            out.write(bytes);
-            out.flush();
-            out.getFD().sync();
+    /**
+     * A journal entry open at its bytes, `skip` into it. Everything that can be
+     * wrong with it is found here, before the file it is for is emptied: it is
+     * a file of a `journal` folder in the app's private storage (`files`), and
+     * `skip` is the end of its first line, which says what the bytes are.
+     */
+    static FileInputStream openEntry(File files, String from, long skip) throws IOException {
+        if (from == null) throw new IOException("no journal entry named");
+        File root = files.getCanonicalFile();
+        File entry = new File(root, from).getCanonicalFile();
+        File folder = entry.getParentFile();
+        if (
+            !entry.getPath().startsWith(root.getPath() + File.separator) ||
+            folder == null ||
+            !folder.getName().equals("journal") ||
+            !entry.isFile()
+        ) throw new IOException("not a journal entry: " + from);
+        FileInputStream in = new FileInputStream(entry);
+        try {
+            if (skip < 1 || skip > in.getChannel().size()) throw new IOException(from + " has no byte " + skip);
+            in.getChannel().position(skip - 1);
+            if (in.read() != '\n') throw new IOException(from + " has no line that ends at " + skip);
+            return in;
+        } catch (IOException e) {
+            in.close();
+            throw e;
         }
+    }
+
+    /**
+     * What is left of `in`, a buffer at a time, however large it is. Fewer
+     * bytes than it held, or more, is an error: never a file cut short.
+     */
+    static long copyRest(FileInputStream in, OutputStream out) throws IOException {
+        long size = in.getChannel().size() - in.getChannel().position();
+        byte[] buffer = new byte[65536];
+        long copied = 0;
+        for (int n; (n = in.read(buffer)) >= 0; copied += n) out.write(buffer, 0, n);
+        if (copied != size) throw new IOException(copied + " bytes copied of " + size);
+        return size;
     }
 
     private JSObject described(Uri made) {
@@ -365,16 +398,17 @@ public class FolderAccessPlugin extends Plugin {
     }
 
     /**
-     * A new file (holding `data`) or folder (`dir`) under `parent`. Android
+     * A new empty file, or a folder (`dir`), under `parent`. Android
      * picks another name when this one is taken, so the answer carries the
      * name it got.
      */
     @PluginMethod
     public void create(PluginCall call) {
+        Uri made = null;
         try {
             Uri tree = tree(call);
             boolean dir = Boolean.TRUE.equals(call.getBoolean("dir", false));
-            Uri made = DocumentsContract.createDocument(
+            made = DocumentsContract.createDocument(
                 resolver(),
                 doc(tree, call.getString("parent")),
                 dir ? Document.MIME_TYPE_DIR : "application/octet-stream",
@@ -384,23 +418,40 @@ public class FolderAccessPlugin extends Plugin {
                 call.reject("createDocument answered nothing");
                 return;
             }
-            String data = call.getString("data");
-            if (!dir && data != null) writeBytes(made, Base64.decode(data, Base64.NO_WRAP));
             call.resolve(described(made));
         } catch (Exception e) {
+            // Made, but the page will never know it: an empty file nobody asked for.
+            try {
+                if (made != null) DocumentsContract.deleteDocument(resolver(), made);
+            } catch (Exception left) {
+                // The failure said is the first one.
+            }
             fail(call, e);
         }
     }
 
-    /** A file's bytes replaced where it is, flushed to the disk. Not whole-or-nothing on its own. */
+    /**
+     * A file's bytes replaced where it is, flushed to the disk, by those of
+     * `from`, in the app's private storage, after its first `skip`: the page
+     * put them there a part at a time (the journal). Not whole-or-nothing on
+     * its own. `from` is open, and checked, before the file is emptied.
+     */
     @PluginMethod
     public void write(PluginCall call) {
-        try {
-            writeBytes(doc(tree(call), call.getString("id")), Base64.decode(call.getString("data"), Base64.NO_WRAP));
-            call.resolve();
+        JSObject answer = new JSObject();
+        try (FileInputStream in = openEntry(getContext().getFilesDir(), call.getString("from"), call.getInt("skip", 0))) {
+            try (
+                ParcelFileDescriptor pfd = resolver().openFileDescriptor(doc(tree(call), call.getString("id")), "wt");
+                FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor())
+            ) {
+                answer.put("size", copyRest(in, out));
+                out.getFD().sync();
+            }
         } catch (Exception e) {
             fail(call, e);
+            return;
         }
+        call.resolve(answer);
     }
 
     /** Within its folder. Android picks another name when this one is taken: see the answer's. */

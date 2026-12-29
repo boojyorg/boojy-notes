@@ -161,12 +161,11 @@ test("full screen drops the traffic-light inset and leaving it brings it back", 
     }, on);
   const leftOf = async (name: string) =>
     (await h.page.locator(`[aria-label='${name}']:not([inert] *)`).boundingBox())!.x;
-  const wordmarkLeft = async () =>
-    (await h.page.getByTestId("wordmark-settings-button").boundingBox())!.x;
+  const wordmarkLeft = async () => (await h.page.getByTestId("sidebar-wordmark").boundingBox())!.x;
   try {
     await h.openNote("Alpha");
     await setWidth(h, 1200);
-    const wordmark = h.page.getByTestId("wordmark-settings-button");
+    const wordmark = h.page.getByTestId("sidebar-wordmark");
     const atRest = (await wordmark.boundingBox())!.x;
     expect(atRest).toBe(MAC_TRAFFIC_INSET);
 
@@ -245,7 +244,7 @@ test("a wide sidebar yields to the editor in a narrow window, and comes back", a
     expect(toggle.x + toggle.width).toBeLessThanOrEqual(
       SIDEBAR_MIN_W - HEADER_RIGHT_INSET + SUBPIXEL,
     );
-    const wordmark = (await h.page.getByTestId("wordmark-settings-button").boundingBox())!;
+    const wordmark = (await h.page.getByTestId("sidebar-wordmark").boundingBox())!;
     const search = (await h.page
       .getByRole("button", { name: "Search notes", exact: true })
       .boundingBox())!;
@@ -446,7 +445,7 @@ test("the traffic lights and the wordmark stay in line at every interface size",
   /** The lights' middle and the wordmark's, from the window's top, in screen pixels. */
   const inLine = async (scale: number) => {
     await expect.poll(lights).toEqual({ x: 14, y: Math.round(25 * scale - 7) });
-    const wordmark = await box("[data-testid='wordmark-settings-button']");
+    const wordmark = await box("[data-testid='sidebar-wordmark']");
     // Clear of the lights (they end at 75px), by air that grows with the
     // interface and is never less than 100%'s.
     const air = (MAC_TRAFFIC_INSET - 75) * Math.max(1, scale);

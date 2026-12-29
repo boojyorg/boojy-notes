@@ -11,7 +11,8 @@ const LOOK_EVERY_MS = 30_000;
  * One look at a time: one asked for meanwhile runs after it, thorough if any
  * asked was. A look that fails asks whether the folder is still there; gone,
  * `lost` is called (the start asks for the folder again), and nothing else
- * is done about a failure: the next look tries again.
+ * is done about a failure: the next look tries again. So it does when `lost`
+ * answers false: the app could not leave yet.
  */
 export function watchOutside({
   check,
@@ -21,7 +22,7 @@ export function watchOutside({
 }: {
   check: (o: { thorough: boolean }) => Promise<void>;
   stillThere: () => Promise<boolean>;
-  lost: () => void;
+  lost: () => Promise<boolean>;
   everyMs?: number;
 }) {
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -43,8 +44,9 @@ export function watchOutside({
       // Unsure whether it is there (the question itself failed) is not lost.
       if (!(await stillThere().catch(() => true))) {
         gone = true;
-        clearInterval(timer);
-        return lost();
+        if (await lost()) return clearInterval(timer);
+        gone = false;
+        return;
       }
       console.warn("[folder] look failed:", error);
     } finally {

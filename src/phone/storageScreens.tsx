@@ -56,9 +56,12 @@ export const askStorage = (
     "auto",
   );
 
-/** The chosen folder is out of reach: the folder chosen again, never another location's. */
-export const askFolderAgain = (taken: string[] = []) =>
-  ask<PickedFolder>((done) => <FolderLost taken={taken} onDone={done} />);
+/**
+ * The chosen folder is out of reach: the folder chosen again, never another
+ * location's. `unsaved`: typing waits to go back into it.
+ */
+export const askFolderAgain = (taken: string[] = [], unsaved = false) =>
+  ask<PickedFolder>((done) => <FolderLost taken={taken} unsaved={unsaved} onDone={done} />);
 
 /** A move to a folder under way: its count, until `close`. */
 export function showMoving() {

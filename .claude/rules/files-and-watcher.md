@@ -6,33 +6,35 @@
   and history kept 30 days, read-only; restored in place (`-2` on a clash, same id). `recently-deleted.spec.ts`. A folder goes with its last real file.
 - **So does a note deleted outside**; the open one stays, read-only, Restore never over a newer
   file; pending edits go back. `outside-delete.spec.ts`.
-- **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
-  text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
+- **And one deleted while closed** (`awayNotes.ts`): judged by the text last seen; not a move, offloaded note, absent or empty folder. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
-- **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
-  fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
-  **reads bounded by bytes, a failed one no deletion** (`readEach`,
+- **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
+  by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`), **finished only in its own folder**, else
+  a copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  **calls bounded by bytes, a failed read no deletion** (`readEach`,
   `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
-  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
-  first. `moveToFolder.test.ts`.
-- Phone Recents: synced edit times by content hash. `editTimes.test.ts`.
-- Phone locations open by restart, share no folder. `locations.test.ts`.
+  `phoneVaultFolder.test.ts`. **Typing whose save fails is kept in app storage**
+  (`unsaved.ts`), put back at the next start, never over other text; until kept, no
+  restart. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
+  `moveToFolder.test.ts`.
+- Phone Recents: edit times by hash. `editTimes.test.ts`.
+- Phone locations open by restart; none share. `locations.test.ts`.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
-  stops uploads alone. Report proven progress; a press shows at once. `engine.test.ts`, `syncStatus.test.ts`.
-- Desktop claims a save, never a sync.
-- Undo Move to new note trashes only an unchanged file, its text back (`trashUntouchedNote`).
-- Desktop confirms several, counting folders' notes; one has Undo.
+  stops uploads alone. Report proven progress. `engine.test.ts`, `syncStatus.test.ts`.
+- Desktop claims saves, not sync.
+- Undo Move to new note trashes an unchanged file.
+- Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
-**One watch for the vault** (`treeWatcher.ts`), no file open per note.
+**One watch per vault** (`treeWatcher.ts`).
 `watcher-scale.spec.ts`.
 
-- **`write-note` echoes match bytes, however late**. A changed or missing file ends it.
-- **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
-  Trash move's end forgets the file and looks again (`unlinkDone`).
+- **`write-note` echoes match bytes, however late**. A changed or gone file ends it.
+- **An unlink the app causes** is claimed once. A
+  Trash move's end looks again (`unlinkDone`).
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
 - **A sync folder**: a version renamed over a note is an outside edit, a conflicted copy its
@@ -44,7 +46,7 @@
 
 ## An outside rename or move is the same note
 
-Identity is the inode, read exact (`fileIdentity`; a save's, from its open temp file), asked by
+Identity is the exact inode (`fileIdentity`; a save's, from its open temp file), asked by
 `relocateNote` for an unclaimed unlink or a save finding its file gone. Found, the note follows
 (`file-moved` → `adoptNoteData`), edits too; a save with an old name before
 `outside-move-taken` is no rename back. No match is a delete; bytes never decide. `external-rename.spec.ts`.
@@ -54,11 +56,11 @@ Identity is the inode, read exact (`fileIdentity`; a save's, from its open temp 
 - Everything from disk goes through `applyExternalNote`; the writer judges "same"
   (`persistedEquals`).
 - **A note from disk keeps its block ids** (`keepBlockIds`): only what changed remounts, the
-  caret is painted back (a removed block's, to its successor). `outside-edit-view.spec.ts`.
+  caret is painted back. `outside-edit-view.spec.ts`.
 - **Pending edits: keep both.** The local one goes first to `Title (conflicted copy
   YYYY-MM-DD)`, then the disk's is adopted.
 - **Only the window says which version it holds** (`versionsTaken`, once in state): a read
-  acknowledges nothing, or a save covers an edit nobody saw. `write-note` refuses (`stale`)
+  acknowledges nothing. `write-note` refuses (`stale`)
   over any other, looked at again before its rename, into `takeOutsideVersion`.
   `seen-before-taken.spec.ts`.
 - **Once conflicted, the local one never goes over the outside path**: each flush
@@ -71,19 +73,18 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 ## Folders are directories
 
-- Every directory shows, even empty, but dot ones and `attachments`.
+- Every directory shows but dot ones and `attachments`.
 - **The main process alone names folders**: sanitises and de-duplicates
-  a new last segment, keeps a moved one's, answers the final
-  path.
-- Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the flush.
-- **A missing chosen vault is never recreated**; writes refuse.
+  a new last segment, keeps a moved one's, answers the path.
+- Rename, move: one `renameSync` after a flush, no undo; delete waits.
+- **A missing vault is never recreated**; writes refuse.
 - **Storage locations**: `open-vault` takes only a listed, present path.
-  Dropbox's is looked for when asked, to start the picker (`pickerStart`).
+  Dropbox's only starts the picker (`pickerStart`). **One added opens once edits are saved.**
   Remove never touches the folder; **Rename is a label (`vaultLabels`)**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
-  switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
+  switches there; in none, edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
-- **Files that are not notes** (`read-other-files`) are listed, not watched: re-read on focus. `trash-file` refuses a note.
+- **Files that are not notes** are re-read on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
   are kept by path**, each change applied to the file as is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
@@ -110,15 +111,17 @@ mid-write is lost. `write-in-flight.spec.ts`.
 ## Attachments
 
 **Found as Obsidian finds it** (`pickAttachment`): the path as written,
-the note's folder, then by name, shortest, ties A–Z. Actions take the path the block found; a paste, a free name.
+the note's folder, then by name, shortest, ties A–Z. Actions take the path found; a paste, a free name.
 `attachment-resolution.spec.ts`. Loaded as `boojy-att://vault/<path>`, encoded in the **path,
 never the host**. `attachment-names.spec.ts`.
 
 ## Version history keeps what the file held
 
-- **A version is the file's text, taken where it is written or read** (`history.ts`), never the editor's; kept outside the vault.
+- **A version is the file's text, taken as it is written or read** (`history.ts`), kept outside the vault.
 - **What makes one**: a session's end, the text before a first edit, a large
-  delete, an outside change, Replace All, a restore or moving footnotes; `⌘S` a save point; never unchanged.
+  delete, an outside change, Replace All, a restore, moving footnotes; `⌘S` a save point.
 - **Save points stay; Autosaves over a month thin to a day's last.**
 - A restore keeps the text first, one commit ⌘Z undoes. `version-history.spec.ts`.
+- **Save point, restore and list refuse until the note is saved** (`saveNote`).
+  `history-unsaved.spec.ts`.
 - **A note renamed while closed keeps its id** if it holds the text last seen. `version-store.spec.ts`.

@@ -18,6 +18,8 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+  addLocation,
+  openLocations,
   END_OF_LINE,
   MOD,
   SETTLE_MS,
@@ -173,25 +175,14 @@ test("switching vault with unsaved edits writes them into the old vault, and und
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "boojy-e2e-other-"));
   try {
     fs.writeFileSync(path.join(other, "Theirs.md"), "Their note.\n");
-    // The folder picker is native; answer it from the main process.
-    await h.app.evaluate(({ dialog }, dir) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
-    }, other);
 
     await h.openNote("Journal");
     await h.page.locator("[data-block-id]").first().click();
     await h.page.keyboard.press(END_OF_LINE);
     await h.page.keyboard.type(" A");
-    // Straight to Settings → Storage locations: Add folder…, then its ···
-    // menu's Switch to, inside the write debounce.
-    await h.page.getByTestId("wordmark-settings-button").click();
-    await h.page.getByRole("button", { name: "Add folder…" }).click();
-    await h.page
-      .getByTestId("settings-location-row")
-      .filter({ hasText: path.basename(other) })
-      .hover();
-    await h.page.getByRole("button", { name: `${path.basename(other)} options` }).click();
-    await h.page.getByTestId("location-switch").click();
+    // Straight to Settings → Locations: adding one opens it, inside the write debounce.
+    await openLocations(h.page);
+    await addLocation(h, other);
 
     await expect.poll(() => sidebarNoteTitles(h.page), { timeout: 5_000 }).toEqual(["Theirs"]);
     // The old vault got the edit before the switch.

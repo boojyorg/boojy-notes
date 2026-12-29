@@ -33,11 +33,14 @@ export function SectionTitle({ title }) {
   );
 }
 
-/** The rule between sections: 1px of the divider with 20px either side. */
+/** The rule between sections: 1px of the divider with 12px either side. */
 export function SettingsRule() {
   const { theme } = useTheme();
   return (
-    <div role="separator" style={{ height: 1, background: theme.BG.divider, margin: "20px 0" }} />
+    <div
+      role="separator"
+      style={{ height: 1, background: theme.BG.divider, margin: "12px 0", flexShrink: 0 }}
+    />
   );
 }
 
@@ -83,25 +86,6 @@ export function Switch({ checked, label, onChange }) {
         }}
       />
     </button>
-  );
-}
-
-/** A settings row: its label on the left, its control on the right. */
-export function SettingRow({ label, children }) {
-  const { theme } = useTheme();
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        minHeight: 30,
-      }}
-    >
-      <div style={{ fontSize: 14, color: theme.TEXT.primary }}>{label}</div>
-      {children}
-    </div>
   );
 }
 
@@ -163,7 +147,7 @@ export function SmallButton({
 }
 
 /** The path with a break opportunity after each separator, so a long one wraps at its folders. */
-function BreakablePath({ path }) {
+export function BreakablePath({ path }) {
   const parts = path.split("/");
   return parts.map((part, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the segments are positional
@@ -303,24 +287,10 @@ export const settingsStyles = (theme) => `
   .settings-button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--boojy-focus-ring); }
   .settings-reset:hover { color: ${theme.TEXT.primary} !important; }
   .settings-reset:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--boojy-focus-ring); border-radius: 6px; }
-  .theme-pill:not([aria-checked="true"]):hover { background: ${theme.BG.surface} !important; color: ${theme.TEXT.primary} !important; }
-  .theme-pill:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--boojy-focus-ring); }
-  .settings-locations { display: grid; margin: 0 -10px; }
-  .settings-location {
-    display: grid; grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) 16px 28px;
-    align-items: center; column-gap: 10px; height: 34px; padding: 0 3px 0 10px; border-radius: 8px;
-  }
-  .settings-location:hover, .settings-location:focus-within, .settings-location.is-open { background: ${theme.BG.hover}; }
-  .settings-location-name { font-size: 14px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .settings-location-path { display: flex; min-width: 0; font-size: 13px; white-space: nowrap; }
-  .settings-location-more {
-    width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: none; border-radius: 6px;
-    background: none; color: ${theme.TEXT.muted}; cursor: pointer; opacity: 0;
-  }
-  .settings-location:hover .settings-location-more,
-  .settings-location:focus-within .settings-location-more,
-  .settings-location.is-open .settings-location-more { opacity: 1; }
-  .settings-location-more:hover { color: ${theme.TEXT.primary} !important; }
-  .settings-location-more:focus-visible { outline: none; color: ${theme.TEXT.primary}; box-shadow: inset 0 0 0 2px var(--boojy-focus-ring); }
+  .settings-value { transition: background var(--motion-fast); }
+  html:not(.is-phone) .settings-value:hover, .settings-value.is-open,
+  html:not(.is-phone) .settings-location-row:is(:hover, .is-open) { background: ${theme.BG.hover} !important; }
+  .settings-value:focus-visible, .settings-location-row button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--boojy-focus-ring); }
+  html:not(.is-phone) .settings-location-more:hover { color: ${theme.TEXT.primary} !important; }
   .settings-location-field:focus { outline: none; box-shadow: 0 0 0 2px var(--boojy-focus-ring); }
 `;

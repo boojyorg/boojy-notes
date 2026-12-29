@@ -1,10 +1,9 @@
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { onCommand } from "./commands";
-import { capacitorFiles, type FileOps, fileAddress } from "./files";
+import { capacitorFiles, type FileOps, fileAddress, type PrivateFiles } from "./files";
 import {
   FolderAccess,
-  JOURNAL,
   folderAddress,
   folderFiles,
   folderLabel,
@@ -29,12 +28,14 @@ import { createPhoneSync, forgetLastSynced, readConnection } from "./phoneSync";
 import { syncFolderName } from "./syncFolder";
 import { createPhoneVault, forgetSync, VAULT } from "./phoneVault";
 import { holdFelt } from "./haptics";
+import { JOURNAL, setJournalAside } from "./journal";
 import { clearCopied, copyNotes } from "./moveToFolder";
 import { watchOutside } from "./outsideWatch";
 import { routedFiles } from "./routedFiles";
 import { settingsPageToOpen } from "./reopenSettings";
-import { firstConnectPage, startWithConnect } from "./startConnect";
+import { connectWasAsked, firstConnectPage, startWithConnect } from "./startConnect";
 import { selectWordAt } from "./selectWord";
+import { anyUnsaved, type PutBack } from "./unsaved";
 import { hasBeenUsed, readStorage, startFor, writeChoice } from "./storageChoice";
 import { askFolderAgain, askStorage, sayNotMoved, showMoving } from "./storageScreens";
 
@@ -50,7 +51,7 @@ const FOLDER_NAME =
  * the notes in the app's storage, and says so.
  */
 async function finishMove(
-  priv: FileOps,
+  priv: PrivateFiles,
   to: PickedFolder,
   others: string[],
 ): Promise<PickedFolder | null> {
@@ -80,7 +81,7 @@ async function finishMove(
 }
 
 /** The app's own copies of notes now in `folder` go; a failure is left for the next start. */
-async function clearMoved(priv: FileOps, folder: PickedFolder) {
+async function clearMoved(priv: PrivateFiles, folder: PickedFolder) {
   try {
     await clearCopied(priv, VAULT, folderFiles(folder, priv));
     await writeChoice(priv, "folder", { folder });
@@ -97,7 +98,7 @@ interface Kept {
 }
 
 /** Every location's records, each read once and all at the same time: a start waits on them. */
-const keptOf = (root: FileOps, { list }: Locations): Promise<Kept[]> =>
+const keptOf = (root: PrivateFiles, { list }: Locations): Promise<Kept[]> =>
   Promise.all(
     list.map(async ({ id }) => {
       const files = scopedFiles(root, prefixOf(id));
@@ -119,7 +120,7 @@ const foldersElsewhere = (kept: Kept[], open: string): string[] =>
  * chosen folder can no longer be reached (`storageChoice.ts` has the rules).
  * `others` are the other locations' folders: theirs, never this one's.
  */
-async function notesFolder(priv: FileOps, others: string[]): Promise<PickedFolder | null> {
+async function notesFolder(priv: PrivateFiles, others: string[]): Promise<PickedFolder | null> {
   const record = await readStorage(priv);
   if (record?.moving) return finishMove(priv, record.moving, others);
   const choice = record?.kind ?? null;
@@ -139,7 +140,9 @@ async function notesFolder(priv: FileOps, others: string[]): Promise<PickedFolde
   if (start === "folder" || start === "lost") {
     let folder = granted;
     if (!folder) {
-      folder = await askFolderAgain(others);
+      // Before the question: a save cut short was the lost folder's, whatever is chosen.
+      await setJournalAside(priv);
+      folder = await askFolderAgain(others, await anyUnsaved(priv));
       await reachableFolder(FolderAccess, folder, others);
       // The folder chosen may be another, or the old one made again and
       // empty (the same address then): the record would read every note as
@@ -249,8 +252,8 @@ async function startIn(
   });
 }
 
-/** What Add a location… came to: nothing is said of a picker that was left. */
-export type AddAnswer = "added" | "cancelled" | "refused" | "in-use";
+/** What Add location came to: the new location's id, or why none; nothing is said of a picker that was left. */
+export type AddAnswer = { added: string } | "cancelled" | "refused" | "in-use";
 
 /** What a press on "Move notes to a folder…" came to; `moving` is followed by a restart. */
 export type MoveAnswer = "moving" | "cancelled" | "refused" | "not-empty" | "in-use";
@@ -315,6 +318,11 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const kept = await keptOf(root, locations);
   const others = foldersElsewhere(kept, locations.open);
   const folder = await notesFolder(priv, others);
+  // A location just added for Dropbox: it is open now, so it can connect.
+  const connects = connectWasAsked(locations.open);
+  if (connects && !kept.find((k) => k.id === locations.open)?.binding) {
+    await startWithConnect("added");
+  }
   // With a folder, the vault is the folder's and the rest stays private.
   const files: FileOps = folder ? routedFiles(priv, folderFiles(folder, priv), VAULT) : priv;
   await files.recover("vault");
@@ -323,6 +331,13 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
     onLocalChange: () => sync?.localChanged(),
     place: folder?.tree ?? "",
   });
+  // What was typed as the last start lost its folder goes back before anything reads or syncs.
+  let putBack: PutBack | null = await vault.putBackUnsaved().catch((error) => {
+    console.error("[unsaved]", error);
+    return null;
+  });
+  /** The window's part of starting again: its typing saved, or kept for the next start. */
+  let settled: () => Promise<boolean> = async () => true;
   // The Dropbox folders the other locations sync with are theirs alone.
   // The list as this start found it, for the first frame; the open one's folder as just settled.
   const listed = locationRows(locations, kept).map((l) =>
@@ -370,9 +385,9 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         return startIn(root, vault.atRest, { ...locations, open: id }, saved, before);
       },
       /**
-       * Adds a folder as a location, as the desktop's Add folder… does:
+       * Adds a folder as a location, as the desktop's Add location does:
        * Android's folder screen, and the folder taken joins the list under
-       * its own name. The open location stays open. Its choice is written
+       * its own name. Opening it is the caller's (`open`). Its choice is written
        * before the list, so a location listed always knows its folder.
        */
       add: async (): Promise<AddAnswer> => {
@@ -399,7 +414,7 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         await writeChoice(scopedFiles(root, prefixOf(id)), "folder", { folder: picked });
         await writeLocations(root, next);
         locations = next;
-        return "added";
+        return { added: id };
       },
       /** A name in the app alone: its folder, and its Dropbox folder, keep theirs. */
       rename: async (id: string, name: string) => {
@@ -434,6 +449,15 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         if (kept) await FolderAccess.release({ tree: kept.tree }).catch(() => {});
       },
     },
+    onFolderLost: (settle: () => Promise<boolean>) => {
+      settled = settle;
+    },
+    // Said once, however often the app asks.
+    takePutBack: () => {
+      const said = putBack;
+      putBack = null;
+      return said;
+    },
     // Where the notes are, for Settings: the folder as a person reads it, or null inside the app.
     notesFolder: folder ? folderLabel(folder) : null,
     // Offered only where there is a folder to move to, and the notes are not in one.
@@ -463,7 +487,12 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const watch = watchOutside({
     check: vault.checkOutside,
     stillThere: async () => (await folderReached(folder)) !== null,
-    lost: () => location.reload(),
+    // Never over typing that is nowhere else: then the notes stay on screen, and the next look asks again.
+    lost: async () => {
+      if (!(await settled().catch(() => false))) return false;
+      location.reload();
+      return true;
+    },
   });
   watch.active(true, false);
   let front = true;

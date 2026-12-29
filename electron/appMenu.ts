@@ -198,7 +198,7 @@ function template(state: MenuState, isDev: boolean, send: (id: string) => () => 
         file("trash", isMac ? "Move to Trash" : "Delete", { icon: icon("trash") }),
         { type: "separator" },
         // Elsewhere Settings closes the menu with Exit; Check for Updates and
-        // the website live in Settings (its Updates section and footer).
+        // the website live in Settings (its footer).
         ...(isMac ? [{ role: "close" } as const] : [settings, { role: "quit" } as const]),
       ],
     },

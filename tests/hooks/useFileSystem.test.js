@@ -15,6 +15,8 @@ vi.mock("../../src/utils/platform", () => platform);
 const readAllNotes = vi.fn();
 const trashNote = vi.fn();
 const writeNote = vi.fn();
+/** The phone's store for notes whose saves fail; absent on the desktop. */
+const phone = vi.hoisted(() => ({ keepUnsaved: undefined }));
 // On the desktop getAPI() is window.electronAPI: its event subscriptions come
 // from there (each test sets them), the calls under test from these spies.
 vi.mock("../../src/services/apiProvider", () => ({
@@ -24,10 +26,12 @@ vi.mock("../../src/services/apiProvider", () => ({
     readAllNotes,
     trashNote,
     writeNote,
+    ...(phone.keepUnsaved && { keepUnsaved: phone.keepUnsaved }),
   }),
 }));
 
-import { conflictCopyTitle, persistedEquals, useFileSystem } from "../../src/hooks/useFileSystem";
+import { persistedEquals, useFileSystem } from "../../src/hooks/useFileSystem";
+import { conflictCopyTitle } from "../../src/utils/conflictCopy";
 
 // Unmount every hook a test rendered before the next test runs. Vitest has no
 // globals here, so Testing Library never unmounts on its own, and a hook left
@@ -281,6 +285,109 @@ describe("useFileSystem — initial load", () => {
     expect(onError).toHaveBeenCalledTimes(2);
     expect(onError).toHaveBeenLastCalledWith("Saved — your edits reached the disk", "done", {
       key: "save",
+    });
+  });
+
+  describe("a save that fails, before a history action or a restart", () => {
+    const note = (id, text) => ({
+      id,
+      title: id,
+      content: { title: id, blocks: [{ id: "b", type: "p", text }] },
+    });
+    /** Two notes with typing not yet in state; `failing` names those whose saves fail. */
+    const typing = async (failing) => {
+      readAllNotes.mockResolvedValue({});
+      const latestNoteDataRef = { current: { a: note("a", "typed a"), b: note("b", "typed b") } };
+      const unflushedNotes = { current: new Set(["a", "b"]) };
+      const shown = renderFS({
+        noteData: { a: note("a", "saved"), b: note("b", "saved") },
+        links: { latestNoteDataRef, unflushedNotes },
+      });
+      await waitFor(() => expect(shown.result.current.loading).toBe(false));
+      writeNote.mockImplementation(async (n) => {
+        if (failing.has(n.id)) throw new Error("folder gone");
+        return {};
+      });
+      const type = (id, text) => {
+        latestNoteDataRef.current = { ...latestNoteDataRef.current, [id]: note(id, text) };
+        unflushedNotes.current.add(id);
+      };
+      return { ...shown, latestNoteDataRef, type };
+    };
+    const run = async (fn) => {
+      let answer;
+      await act(async () => {
+        answer = await fn();
+      });
+      return answer;
+    };
+    beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+    afterEach(() => {
+      phone.keepUnsaved = undefined;
+      writeNote.mockReset();
+      vi.restoreAllMocks();
+    });
+
+    it("answers for one note: another's failure is not its own", async () => {
+      const failing = new Set(["b"]);
+      const { result } = await typing(failing);
+      expect(await run(() => result.current.saveNote("a"))).toBe(true);
+      expect(await run(() => result.current.saveNote("b"))).toBe(false);
+      failing.clear();
+      expect(await run(() => result.current.saveNote("b"))).toBe(true);
+    });
+
+    it("says no when the edits went to a conflict copy, not the note's file", async () => {
+      const { result } = await typing(new Set());
+      writeNote.mockImplementation(async (n) =>
+        n.id === "a" ? { stale: true, note: note("a", "theirs") } : { title: n.title },
+      );
+      expect(await run(() => result.current.saveNote("a"))).toBe(false);
+    });
+
+    it("hands the phone what is failing, as last typed, and clears it once saved", async () => {
+      phone.keepUnsaved = vi.fn(async () => {});
+      const failing = new Set(["b"]);
+      const { result, latestNoteDataRef, type } = await typing(failing);
+      await run(() => result.current.flushAll());
+      const kept = () => phone.keepUnsaved.mock.lastCall[0];
+      expect(kept()).toEqual([{ note: latestNoteDataRef.current.b, clash: false }]);
+      // A retry of the same text keeps nothing twice.
+      await run(() => result.current.flushAll());
+      expect(phone.keepUnsaved).toHaveBeenCalledOnce();
+      type("b", "typed more");
+      await run(() => result.current.flushAll());
+      expect(kept()[0].note).toBe(latestNoteDataRef.current.b);
+      failing.clear();
+      await run(() => result.current.flushAll());
+      expect(kept()).toEqual([]);
+    });
+
+    it("lets the app start again once every edit is saved or kept", async () => {
+      phone.keepUnsaved = vi.fn(async () => {});
+      const { result } = await typing(new Set(["a", "b"]));
+      expect(await run(() => result.current.settleForRestart())).toBe(true);
+      expect(phone.keepUnsaved.mock.lastCall[0]).toHaveLength(2);
+    });
+
+    it("includes what was typed while the rest was being kept", async () => {
+      let once = true;
+      const { result, latestNoteDataRef, type } = await typing(new Set(["a", "b"]));
+      phone.keepUnsaved = vi.fn(async () => {
+        if (once) type("a", "typed at the last moment");
+        once = false;
+      });
+      expect(await run(() => result.current.settleForRestart())).toBe(true);
+      const kept = phone.keepUnsaved.mock.lastCall[0].map(({ note: n }) => n);
+      expect(kept).toContain(latestNoteDataRef.current.a);
+    });
+
+    it("holds the restart when an edit is neither saved nor kept", async () => {
+      phone.keepUnsaved = vi.fn(async () => {
+        throw new Error("storage full");
+      });
+      const { result } = await typing(new Set(["b"]));
+      expect(await run(() => result.current.settleForRestart())).toBe(false);
     });
   });
 

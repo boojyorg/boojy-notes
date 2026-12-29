@@ -1,4 +1,4 @@
-import { type FileOps, recoverWrites } from "../../src/phone/files";
+import { type PrivateFiles, recoverWrites } from "../../src/phone/files";
 
 /**
  * The phone's files in memory, case-sensitive as Android's storage is (the
@@ -15,7 +15,7 @@ export function memoryFiles({
   coarseClock?: boolean;
   /** What a write is stamped with, where a test needs real moments, not a count. */
   clock?: () => number;
-} = {}): FileOps & {
+} = {}): PrivateFiles & {
   store: Map<string, Uint8Array | "dir">;
   /** Changes a file as something other than the app would: new bytes, a later time. */
   touch(path: string, bytes: Uint8Array): void;
@@ -37,7 +37,7 @@ export function memoryFiles({
       throw new Error(`killed at ${op} ${path}`);
     }
   };
-  const ops: FileOps = {
+  const ops: PrivateFiles = {
     async list(dir) {
       return children(dir).map((p) => ({
         name: p.split("/").pop() as string,
@@ -53,6 +53,8 @@ export function memoryFiles({
       const v = store.get(p);
       return v && v !== "dir" ? v : null;
     },
+    head: async (p, length) => (await ops.read(p))?.subarray(0, length) ?? null,
+    place: (p) => p,
     async write(p, bytes) {
       crash("write", p);
       ensureDir(parent(p));

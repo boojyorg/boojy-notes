@@ -19,8 +19,22 @@ interface Disk {
   browsed: string[];
   /** Something Android tells the app (`appUrlOpen`, `resume`). */
   tell: (event: string, payload?: unknown) => void;
+  /** The folder the notes are kept in, when the app was opened with one (`folder`). */
+  folder: PickedDisk | null;
+}
+/** A picked folder: its files (path → base64) and folders, and whether Android still finds it. */
+interface PickedDisk {
+  files: Record<string, string>;
+  dirs: string[];
+  lost: boolean;
 }
 type PhoneWindow = Window & { __phone: Disk };
+
+/** The picked folder's address and top, as Android names them. */
+export const PICKED = {
+  tree: "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FNotes",
+  root: "primary:Documents/Notes",
+};
 
 /**
  * Opens the app on `files` (vault path → text), pinned in the order given.
@@ -31,16 +45,32 @@ export async function openPhone(
   files: Record<string, string>,
   pinned: string[] = [],
   kept: Record<string, unknown> = {},
-  /** No storage chosen yet: the app opens on its welcome, not Home. */
-  { firstRun = false } = {},
+  {
+    /** No storage chosen yet: the app opens on its welcome, not Home. */
+    firstRun = false,
+    /**
+     * The notes are in a folder the user picked, holding these files (path →
+     * text). The phone's disk then outlives a reload, as a real one does.
+     */
+    folder = null as Record<string, string> | null,
+    /**
+     * The notes are in the app's own storage, and Android's folder screen gives
+     * a folder holding these files. The disk outlives a reload here too.
+     */
+    toPick = null as Record<string, string> | null,
+  } = {},
 ) {
+  const choice = folder
+    ? { kind: "folder", folder: { tree: PICKED.tree, root: PICKED.root } }
+    : { kind: "app" };
   const seed: Record<string, string> = {
-    ...(firstRun ? {} : { "state/storage.json": JSON.stringify({ kind: "app" }) }),
+    ...(firstRun ? {} : { "state/storage.json": JSON.stringify(choice) }),
     ...Object.fromEntries(Object.entries(files).map(([rel, text]) => [`vault/${rel}`, text])),
     ...Object.fromEntries(Object.entries(kept).map(([path, v]) => [path, JSON.stringify(v)])),
   };
   if (pinned.length) seed["vault/.boojy/pinned.json"] = JSON.stringify({ version: 1, pinned });
-  await page.addInitScript((given) => {
+  const start = { given: seed, folder: folder ?? toPick, picked: PICKED };
+  await page.addInitScript(({ given, folder, picked }) => {
     const b64 = (text: string) => {
       let binary = "";
       for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
@@ -55,6 +85,7 @@ export async function openPhone(
       dirs: new Set([""]),
       felt: 0,
       browsed: [],
+      folder: null,
       tell: (event, payload = {}) => {
         for (const on of [...heard.values()]) if (on.event === event) on.listener(payload);
       },
@@ -65,6 +96,22 @@ export async function openPhone(
     for (const [path, text] of Object.entries(given)) {
       disk.files.set(path, b64(text));
       makeDirs(parent(path));
+    }
+    if (folder) {
+      const put: PickedDisk = { files: {}, dirs: [], lost: false };
+      for (const [path, text] of Object.entries(folder)) put.files[path] = b64(text);
+      disk.folder = put;
+      const kept = sessionStorage.getItem("phone-disk");
+      if (kept) {
+        const was = JSON.parse(kept);
+        disk.files = new Map(was.files);
+        disk.dirs = new Set(was.dirs);
+        disk.folder = was.folder;
+      }
+      window.addEventListener("pagehide", () => {
+        const now = { files: [...disk.files], dirs: [...disk.dirs], folder: disk.folder };
+        sessionStorage.setItem("phone-disk", JSON.stringify(now));
+      });
     }
     const missing = () => Object.assign(new Error("does not exist"), { code: "OS-PLUG-FILE-0008" });
     // A stamp the app can trust: well before it is listed.
@@ -80,14 +127,19 @@ export async function openPhone(
       stat: ({ path }) => entry(clean(path)),
       getUri: ({ path }) => ({ uri: `file:///${clean(path)}` }),
       mkdir: ({ path }) => makeDirs(clean(path)),
-      readFile: ({ path }) => {
+      readFile: ({ path, length }) => {
         const data = disk.files.get(clean(path));
         if (data === undefined) throw missing();
-        return { data };
+        return { data: length ? btoa(atob(data).slice(0, Number(length))) : data };
       },
       writeFile: ({ path, data }) => {
         disk.files.set(clean(path), data);
         return { uri: path };
+      },
+      appendFile: ({ path, data }) => {
+        const had = disk.files.get(clean(path));
+        if (had === undefined) throw missing();
+        disk.files.set(clean(path), btoa(atob(had) + atob(data)));
       },
       deleteFile: ({ path }) => {
         if (!disk.files.delete(clean(path))) throw missing();
@@ -123,17 +175,93 @@ export async function openPhone(
         }
       },
     };
+    // The picked folder's own calls (FolderAccessPlugin.java): an id is the path under its root.
+    const inFolder = () => {
+      const at = disk.folder;
+      if (!at || at.lost) throw Object.assign(new Error("Missing file"), { code: "MISSING" });
+      return at;
+    };
+    const idOf = (path: string) => (path ? `${picked.root}/${path}` : picked.root);
+    const pathOf = (id: string) => id.slice(picked.root.length + 1);
+    const nameOf = (path: string) => path.split("/").pop() as string;
+    const folderEntries = (dir: string, deep: boolean) => {
+      const { files, dirs } = inFolder();
+      return [...dirs, ...Object.keys(files)]
+        .filter((p) => (deep ? !dir || under(dir, p) : parent(p) === dir))
+        .map((p) => ({
+          id: idOf(p),
+          name: nameOf(p),
+          dir: !(p in files),
+          mtime,
+          size: p in files ? atob(files[p]).length : 0,
+          path: dir ? p.slice(dir.length + 1) : p,
+        }));
+    };
+    const moveInFolder = (from: string, to: string) => {
+      const at = inFolder();
+      const moved = (p: string) => (p === from || under(from, p) ? to + p.slice(from.length) : p);
+      at.files = Object.fromEntries(Object.entries(at.files).map(([p, d]) => [moved(p), d]));
+      at.dirs = at.dirs.map(moved);
+      return { id: idOf(to), name: nameOf(to) };
+    };
+    const folderAccess: Record<string, (o: Record<string, string>) => unknown> = {
+      persisted: () => ({
+        trees: disk.folder?.lost ? [] : [{ tree: picked.tree, root: picked.root }],
+      }),
+      release: () => {},
+      // Choosing the folder again finds it as it is now.
+      pick: () => {
+        if (disk.folder) disk.folder.lost = false;
+        return { picked: true, tree: picked.tree, root: picked.root };
+      },
+      list: ({ id }) => ({ entries: folderEntries(pathOf(id), false) }),
+      walk: ({ id }) => ({ entries: folderEntries(pathOf(id), true) }),
+      readMany: (o) => ({
+        parts: (o.files as unknown as { id: string; from: number }[]).map(({ id, from }) => {
+          const data = inFolder().files[pathOf(id)];
+          return data === undefined
+            ? null
+            : { data: btoa(atob(data).slice(from)), end: true, stamp: "1" };
+        }),
+      }),
+      create: ({ parent: at, name, dir }) => {
+        const path = pathOf(at) ? `${pathOf(at)}/${name}` : name;
+        if (dir) inFolder().dirs.push(path);
+        else inFolder().files[path] = "";
+        return { id: idOf(path), name };
+      },
+      write: ({ id, from, skip }) => {
+        const bytes = atob(disk.files.get(clean(from)) as string).slice(Number(skip));
+        inFolder().files[pathOf(id)] = btoa(bytes);
+        return { size: bytes.length };
+      },
+      rename: ({ id, name }) => {
+        const from = pathOf(id);
+        return moveInFolder(from, parent(from) ? `${parent(from)}/${name}` : name);
+      },
+      move: ({ id, to }) => {
+        const from = pathOf(id);
+        return moveInFolder(from, pathOf(to) ? `${pathOf(to)}/${nameOf(from)}` : nameOf(from));
+      },
+      remove: ({ id }) => {
+        const at = inFolder();
+        delete at.files[pathOf(id)];
+        at.dirs = at.dirs.filter((p) => p !== pathOf(id));
+      },
+    };
     const plugins: Record<string, Record<string, (o: Record<string, string>) => unknown>> = {
       Filesystem: filesystem,
       HoldFeel: { held: () => void disk.felt++ },
       Start: { shown: () => {} },
       // No folder was ever picked: the notes are in the app's own storage.
       // Its folder screen is always left without one.
-      FolderAccess: {
-        persisted: () => ({ trees: [] }),
-        ensureDefault: ({ name }) => ({ made: true, initial: name }),
-        pick: () => ({ picked: false }),
-      },
+      FolderAccess: folder
+        ? folderAccess
+        : {
+            persisted: () => ({ trees: [] }),
+            ensureDefault: ({ name }) => ({ made: true, initial: name }),
+            pick: () => ({ picked: false }),
+          },
       Browser: { open: ({ url }) => void disk.browsed.push(url), close: () => {} },
       App: {
         removeListener: ({ callbackId }) => void heard.delete(callbackId),
@@ -167,7 +295,7 @@ export async function openPhone(
           plugins[name][method](options ?? {}),
       },
     });
-  }, seed);
+  }, start);
   await page.goto("/");
   if (firstRun) return void (await page.getByRole("heading", { name: "Boojy Notes" }).waitFor());
   // Home may draw before its notes are read.
@@ -197,6 +325,41 @@ export const vaultFileOnPhone = (page: Page, rel: string) =>
     const data = (window as unknown as PhoneWindow).__phone.files.get(`vault/${at}`);
     return data === undefined ? null : atob(data);
   }, rel);
+
+/** The picked folder's notes (path → text), whether or not the app can reach it. */
+export const pickedFolder = (page: Page) =>
+  page.evaluate(() => {
+    const files = (window as unknown as PhoneWindow).__phone.folder?.files ?? {};
+    return Object.fromEntries(
+      Object.entries(files)
+        .filter(([path]) => path.endsWith(".md"))
+        .map(([path, data]) => [path, atob(data)]),
+    );
+  });
+
+/** Another app takes the folder away, or changes a note in it (text; null removes it). */
+export const changePickedFolder = (
+  page: Page,
+  { lost, files = {} }: { lost?: boolean; files?: Record<string, string | null> },
+) =>
+  page.evaluate(
+    (o) => {
+      const at = (window as unknown as PhoneWindow).__phone.folder;
+      if (!at) throw new Error("opened without a folder");
+      if (o.lost !== undefined) at.lost = o.lost;
+      for (const [path, text] of Object.entries(o.files)) {
+        if (text === null) delete at.files[path];
+        else at.files[path] = btoa(text);
+      }
+    },
+    { lost, files },
+  );
+
+/** The app comes back to the front, as Android says it. */
+export const backToFront = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as PhoneWindow).__phone.tell("appStateChange", { isActive: true }),
+  );
 
 /** How many times the phone was told to buzz. */
 export const holdsFelt = (page: Page) =>

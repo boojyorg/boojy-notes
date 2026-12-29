@@ -3,7 +3,7 @@ import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
-import { connectToBegin, takeConnect } from "./startConnect";
+import { type ConnectStart, connectToBegin, takeConnect } from "./startConnect";
 import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "./syncFolder";
 import { answerTaken, keptBoth, signInFailed, UNREACHABLE } from "./syncWords";
 
@@ -59,11 +59,14 @@ const syncAPI = (): PhoneSyncAPI | undefined =>
 export function useSyncStatus({
   showToast,
   openSettings,
+  onConnectLeft,
   findNotes,
 }: {
   showToast: ShowToast;
-  /** The way to a location's ··· menu, absent while Settings is already open. */
+  /** The way to a location's ··· menu, absent while the locations are already on screen. */
   openSettings?: () => void;
+  /** A location added for Dropbox was left unconnected: it stays, on this phone only. */
+  onConnectLeft?: () => void;
   /** Opens Search on these words. */
   findNotes?: (words: string) => void;
 }) {
@@ -73,8 +76,8 @@ export function useSyncStatus({
   const told = useRef("");
   /** The person asked for a try: what it comes to is said, whether or not it is news. */
   const tried = useRef(false);
-  const go = useRef({ openSettings, findNotes });
-  go.current = { openSettings, findNotes };
+  const go = useRef({ openSettings, onConnectLeft, findNotes });
+  go.current = { openSettings, onConnectLeft, findNotes };
   /** From a connect until its first sync settles: the states met since, so each is said once. */
   const firstSync = useRef<Set<SyncStatus["state"]> | null>(null);
   /** A connect waiting to be told the folder: the page it began on asks, and answers once. */
@@ -90,6 +93,8 @@ export function useSyncStatus({
   /** A first run's connect not yet answered: its own page is up, from the first frame. */
   const [joining, setJoining] = useState(() => !!api && connectToBegin());
   const leave = useRef<AbortController | null>(null);
+  /** Ends that page with nothing connected. */
+  const leftUnconnected = useRef(() => {});
 
   useEffect(() => {
     if (!api) return;
@@ -165,9 +170,10 @@ export function useSyncStatus({
   );
 
   const connectFrom = useCallback(
-    async function from(place: "first-run" | "settings"): Promise<void> {
+    async function from(place: ConnectStart | "settings"): Promise<void> {
       if (!api) return;
-      const first = place === "first-run";
+      // Under a page of its own, not from the location's menu.
+      const first = place !== "settings";
       const mine = new AbortController();
       if (first) {
         leave.current = mine;
@@ -177,6 +183,15 @@ export function useSyncStatus({
       const over = () => {
         if (first && leave.current === mine) setJoining(false);
       };
+      let left = false;
+      /** Not connected: a first run goes on to Home, a location added goes back to the list. */
+      const unconnected = () => {
+        over();
+        if (left) return;
+        left = true;
+        if (place === "added") go.current.onConnectLeft?.();
+      };
+      if (first) leftUnconnected.current = unconnected;
       try {
         await api.connect(
           {
@@ -186,7 +201,7 @@ export function useSyncStatus({
                   folders,
                   answer: (folder) => {
                     setChoosing(null);
-                    if (folder === null) over();
+                    if (folder === null) unconnected();
                     resolve(folder);
                   },
                 }),
@@ -197,7 +212,8 @@ export function useSyncStatus({
                   plan,
                   answer: (answer) => {
                     setConfirming(null);
-                    if (answer !== "other-account") over();
+                    if (answer === null) unconnected();
+                    else if (answer !== "other-account") over();
                     resolve(answer);
                   },
                 }),
@@ -208,12 +224,16 @@ export function useSyncStatus({
         firstSync.current = new Set();
         tellFirstSync(api.status());
       } catch (error) {
+        unconnected();
         if (cancelled(error)) return;
         console.log("[sync] connect:", (error as Error)?.message ?? error);
         showToast(signInFailed(error, "connect to"), "warning", {
           key: TOAST_KEY,
           // On Home nothing else in sight begins one.
-          action: first ? { label: "Try again", run: () => from("first-run") } : undefined,
+          action:
+            place === "first-run"
+              ? { label: "Try again", run: () => from("first-run") }
+              : undefined,
         });
       } finally {
         over();
@@ -222,15 +242,16 @@ export function useSyncStatus({
     [api, showToast, tellFirstSync],
   );
   const connect = useCallback(() => connectFrom("settings"), [connectFrom]);
-  /** Back, while a first run's connect waits for Dropbox. */
+  /** Back, while a start's own connect waits for Dropbox. */
   const leaveConnect = useCallback(() => {
-    setJoining(false);
+    leftUnconnected.current();
     leave.current?.abort();
   }, []);
 
-  // First run chose Dropbox: the connect Settings' menu begins, begun once.
+  // First run, or Add location, chose Dropbox: the connect Settings' menu begins, begun once.
   useEffect(() => {
-    if (api && takeConnect()) connectFrom("first-run");
+    const start = api ? takeConnect() : null;
+    if (start) connectFrom(start);
   }, [api, connectFrom]);
 
   const disconnect = useCallback(async () => {

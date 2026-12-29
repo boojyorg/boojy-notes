@@ -82,7 +82,7 @@ for (const themeMode of ["day", "night"] as const) {
 
     test("Settings", async ({ page }) => {
       await open(page, themeMode);
-      await page.getByTestId("wordmark-settings-button").click();
+      await page.getByTestId("sidebar-settings-row").click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await expectNoSeriousViolations(page);
     });

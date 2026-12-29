@@ -5,7 +5,7 @@ import { SmallButton } from "./SettingsPrimitives";
 
 /**
  * Which Dropbox folder to choose, and the ones found on this computer: first
- * run's Dropbox step and Settings' Add Dropbox folder… alike. Mounting it is
+ * run's Dropbox step and Settings' Add location alike. Mounting it is
  * the user asking for Dropbox, so it looks then and never before. A row opens
  * the picker at its folder; choosing is always the picker's, so nothing is
  * picked for the user and a folder inside can be chosen instead. The caller

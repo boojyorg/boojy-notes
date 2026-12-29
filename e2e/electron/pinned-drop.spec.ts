@@ -9,7 +9,7 @@
  * no drop until it has.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { expandAllFolders, isMac, launchApp, sleep, waitForFile } from "./harness";
+import { chooseTheme, expandAllFolders, isMac, launchApp, sleep, waitForFile } from "./harness";
 
 const FILES = {
   "Alpha.md": "Alpha.\n",
@@ -282,9 +282,9 @@ test("at a larger interface size the line still lies in the gap, in Dark too", a
   try {
     await pinNotes(h.page, ["Alpha", "Beta"]);
     await h.page.keyboard.press(isMac ? "Meta+," : "Control+,");
-    await h.page.getByRole("radio", { name: "Dark" }).click();
+    await chooseTheme(h.page, "Dark");
     await h.page.keyboard.press("Escape");
-    await expect(h.page.getByRole("radio", { name: "Dark" })).toHaveCount(0);
+    await expect(h.page.getByTestId("theme-choice")).toHaveCount(0);
     for (let i = 0; i < 2; i++) await h.page.keyboard.press(isMac ? "Meta+=" : "Control+=");
     await expect
       .poll(() => h.page.evaluate(() => (document.documentElement as any).currentCSSZoom))

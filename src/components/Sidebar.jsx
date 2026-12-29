@@ -36,6 +36,7 @@ import {
   NewNoteIcon,
   SidebarToggleIcon,
   SortIcon,
+  SettingsIcon,
 } from "./Icons";
 import {
   BTN_GAP,
@@ -86,7 +87,6 @@ import {
   TREE_ROW_H as DESKTOP_ROW_H,
   WORDMARK_H,
 } from "../constants/layout";
-import { fromTouch } from "../utils/touch";
 import { baseName, parentFolder } from "../utils/vaultPath";
 
 // ── Sidebar header geometry ─────────────────────────────────────────────────
@@ -533,8 +533,6 @@ const Sidebar = memo(function Sidebar({
   const { setSettingsOpen } = useSettings();
   const drawnScale = useDrawnScale();
   const { theme } = useTheme();
-  const wordmarkTip = useTooltip();
-  const wordmarkRef = useRef(null);
   const { BG, TEXT } = theme;
   const { noteData } = useNoteData();
   const {
@@ -1477,8 +1475,8 @@ const Sidebar = memo(function Sidebar({
           On macOS Electron the native traffic lights sit in this row too
           (hiddenInset, no title bar): the wordmark shifts right to clear them
           (not in full screen, where macOS hides them) and the whole header
-          doubles as the window drag region — the wordmark and toggle opt back
-          out so they stay clickable. */}
+          doubles as the window drag region — the toggle opts back
+          out so it stays clickable. */}
       <div
         data-drag-region=""
         inert={hiddenControls}
@@ -1517,52 +1515,11 @@ const Sidebar = memo(function Sidebar({
           />
         ) : (
           <>
-            <button
-              data-testid="wordmark-settings-button"
-              ref={wordmarkRef}
-              className="wordmark-button"
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Notes — open Settings"
-              style={{
-                position: "relative",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                padding: 0,
-                display: "flex",
-                alignItems: "center",
-                flexShrink: 0,
-                WebkitAppRegion: "no-drag",
-              }}
-              onMouseEnter={(e) => {
-                if (fromTouch(e)) return;
-                wordmarkTip.handlers.onMouseEnter();
-              }}
-              onMouseLeave={wordmarkTip.handlers.onMouseLeave}
-              onMouseDown={wordmarkTip.handlers.onMouseDown}
-              onMouseUp={wordmarkTip.handlers.onMouseUp}
-              onFocus={wordmarkTip.handlers.onFocus}
-              onBlur={wordmarkTip.handlers.onBlur}
-              onKeyDown={wordmarkTip.handlers.onKeyDown}
-            >
-              {/* WORDMARK_H, 18px: a label, not a headline — at 20 it out-shouted
-              the note's H1. Drawn in the theme's ink (Wordmark picks the
-              per-theme asset); the 0.92-opacity stand-in for a black asset is
-              gone with it. */}
-              <Wordmark height={WORDMARK_H} litMark />
-              {/* The wordmark is the one control nothing marks as clickable: the
-              chip is what says it opens Settings. */}
-              {wordmarkTip.shown && (
-                <Tooltip
-                  label="Settings"
-                  shortcut={SHORTCUTS.settings}
-                  anchor={wordmarkRef.current}
-                  placement="below"
-                  testId="chrome-tooltip"
-                />
-              )}
-            </button>
+            {/* WORDMARK_H, 18px: a label, not a headline, and no button: Settings
+            has its own row at the sidebar's foot. */}
+            <div data-testid="sidebar-wordmark" style={{ flexShrink: 0 }}>
+              <Wordmark height={WORDMARK_H} />
+            </div>
             {/* Search and the toggle, one group at the chrome row's own gap. The
             same two neighbours the collapsed header shows, so Search keeps
             its place beside the toggle in both sidebar states. */}
@@ -1719,11 +1676,20 @@ const Sidebar = memo(function Sidebar({
       {isPhone ? (
         <HomeFoot onNewNote={() => createNote(null)} />
       ) : (
-        recentlyDeletedRow && (
-          <div style={{ borderTop: `1px solid ${BG.divider}`, padding: "6px 0", flexShrink: 0 }}>
-            {recentlyDeletedRow}
-          </div>
-        )
+        <div style={{ borderTop: `1px solid ${BG.divider}`, padding: "6px 0", flexShrink: 0 }}>
+          {recentlyDeletedRow}
+          <button
+            type="button"
+            data-testid="sidebar-settings-row"
+            className="sidebar-row lift-ink"
+            aria-haspopup="dialog"
+            onClick={() => setSettingsOpen(true)}
+            style={{ ...treeRowStyle(0, TEXT.secondary), marginBottom: 0 }}
+          >
+            <SettingsIcon />
+            <span style={{ flex: 1 }}>Settings</span>
+          </button>
+        </div>
       )}
     </div>
   );

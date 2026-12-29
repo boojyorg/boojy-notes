@@ -131,7 +131,8 @@ export default function BoojyNotes() {
     unflushedNotes,
   } = useNoteDataActions();
 
-  const { uiScale, setUiScale, settingsOpen, setSettingsOpen } = useSettings();
+  const { uiScale, setUiScale, settingsOpen, setSettingsOpen, settingsPage, openLocations } =
+    useSettings();
 
   const {
     sidebarWidth,
@@ -355,6 +356,8 @@ export default function BoojyNotes() {
     refreshVaults,
     addVault,
     flushAll,
+    saveNote,
+    settleForRestart,
     downloadOffloaded,
     rereadNote,
     openOutside,
@@ -385,7 +388,7 @@ export default function BoojyNotes() {
   const savePoint = useSavePoint({
     activeNote,
     activeNoteRef,
-    flushAll,
+    saveNote,
     toasts,
     showToast,
     updateToast,
@@ -393,8 +396,9 @@ export default function BoojyNotes() {
   });
   const versionHistory = useVersionHistory({
     activeNote,
+    activeNoteRef,
     noteDataRef,
-    flushAll,
+    saveNote,
     commitNoteData,
     syncGeneration,
     pauseSourceView,
@@ -441,7 +445,8 @@ export default function BoojyNotes() {
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const sync = useSyncStatus({
     showToast,
-    openSettings: settingsOpen ? undefined : () => setSettingsOpen(true),
+    openSettings: settingsOpen && settingsPage === "locations" ? undefined : openLocations,
+    onConnectLeft: openLocations,
     findNotes: (words) => {
       setSettingsOpen(false);
       setTagFilter(null);
@@ -450,7 +455,7 @@ export default function BoojyNotes() {
     },
   });
   // Where the phone keeps its notes, for its Settings page.
-  const phoneStorage = usePhoneStorage({ showToast, flushAll });
+  const phoneStorage = usePhoneStorage({ showToast, settleForRestart });
   // A start that opens on Settings has its page loaded already: no frame of Home first.
   const [PhoneSettingsPage] = useState(() => settingsPageToOpen() ?? PhoneSettings);
   // A first run that chose Dropbox starts under this, and it alone asks that connect's questions.
@@ -564,7 +569,7 @@ export default function BoojyNotes() {
   useEffect(() => {
     if (settingsOpen) refreshVaults();
   }, [settingsOpen, refreshVaults]);
-  // Remove from list asks first, saying what stays where. The open location
+  // Remove location… asks first, saying what stays where. The open location
   // can go too: the app always needs one, so it switches to the first other
   // that is there, then removes; with none, the row offers no Remove. A
   // switch that fails removes nothing: the app never forgets where it is.
@@ -578,17 +583,6 @@ export default function BoojyNotes() {
     },
     [vaults, requestConfirm, changeNotesDir, forgetVault],
   );
-  const manageVaults = useCallback(() => {
-    setSettingsOpen(true);
-    // Once the pane is up, bring its storage locations into view.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document
-          .querySelector('[data-settings-section="storage"]')
-          ?.scrollIntoView({ block: "nearest" }),
-      ),
-    );
-  }, [setSettingsOpen]);
   // A file that is not a note, by its vault-relative path: opened in its own
   // app, shown in Finder, or moved to the Trash at once with a toast, as a
   // single note is.
@@ -1922,7 +1916,7 @@ export default function BoojyNotes() {
             vaults={vaults}
             otherFiles={otherFiles}
             onSwitchVault={switchVault}
-            onManageVaults={manageVaults}
+            onManageVaults={openLocations}
             onOpenFile={showFile}
             openFilePath={viewedRel}
             trashFile={trashOtherFile}

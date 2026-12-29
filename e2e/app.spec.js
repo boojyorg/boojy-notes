@@ -22,12 +22,12 @@ test.describe("Boojy Notes", () => {
     await expect(title).toHaveText("E2E Test Note");
   });
 
-  test("settings modal opens directly from the wordmark and closes", async ({ page }) => {
+  test("settings modal opens from the sidebar's row and closes", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector("[data-editor]", { timeout: 10000 });
-    const wordmarkBtn = page.locator('[data-testid="wordmark-settings-button"]').first();
-    await expect(wordmarkBtn).toBeVisible({ timeout: 5000 });
-    await wordmarkBtn.click();
+    const settingsRow = page.locator('[data-testid="sidebar-settings-row"]').first();
+    await expect(settingsRow).toBeVisible({ timeout: 5000 });
+    await settingsRow.click();
     // Modal should appear
     await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 5000 });
     // Close with Escape

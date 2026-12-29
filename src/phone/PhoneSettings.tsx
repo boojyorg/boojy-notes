@@ -1,248 +1,27 @@
-import { type RefObject, useRef, useState } from "react";
-import {
-  CheckIcon,
-  CloseIcon,
-  InfoIcon,
-  MoreHorizontalIcon,
-  MoveToIcon,
-  PencilIcon,
-  SyncingIcon,
-  SyncOfflineIcon,
-  TrashIcon,
-  NewFolderIcon,
-  VaultIcon,
-} from "../components/Icons";
-import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
-import AppearanceTab from "../components/settings/AppearanceTab";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import AppearanceRows from "../components/settings/AppearanceRows";
+import LocationDetails from "../components/settings/LocationDetails";
+import { PageRow } from "../components/settings/rows";
 import SettingsFooter from "../components/settings/SettingsFooter";
-import { SectionTitle } from "../components/settings/SettingsPrimitives";
-import { heldFiles, them } from "../sync/syncStatus";
-import { heldActions, rowStatus, syncAction } from "./syncWords";
+import { SettingsRule } from "../components/settings/SettingsPrimitives";
 import { Z } from "../constants/zIndex";
+import { useSettings } from "../context/SettingsContext";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
-import { currentEnterMs } from "../tokens/motion";
-import LocationDetails from "./LocationDetails";
-import { type LocationRow, liveRows } from "./locations";
 import ConnectPages from "./ConnectPages";
+import { detailsOf, type LocationRow, liveRows } from "./locations";
+import PhoneLocations, { type removePrompt } from "./PhoneLocations";
+import { PAGE_PADDING, PageHead } from "./pageParts";
 import RenameLocation from "./RenameLocation";
-import { PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
-import { reopenSettingsAfterRestart } from "./reopenSettings";
 import type { PhoneStorage } from "./usePhoneStorage";
 import type { PhoneSync } from "./useSyncStatus";
 
 /**
- * A storage location: its glyph (a cloud if it syncs), its name and a tick on
- * the open one, all on the name's line; under it whose Dropbox and how sync
- * stands. Where its folders are is its details page's. A press opens that location; its ··· holds what can be done about it, which
- * is only what can work: sync and a move need the location open, a removal
- * needs it closed.
- */
-function Location({
-  row,
-  status: { lines, warn },
-  items,
-  onOpen,
-  ticked,
-  opening,
-}: {
-  /** A press is opening a location: no card stays shaded through the restart. */
-  opening: boolean;
-  row: LocationRow;
-  /** The tick: on the open one, or on the one a press is opening. */
-  ticked: boolean;
-  /** Opens it, for one that is not open: a press on the row, as on the desktop. */
-  onOpen?: () => void;
-  status: ReturnType<typeof rowStatus>;
-  items: MenuItem[];
-}) {
-  const { theme } = useTheme();
-  const { TEXT } = theme;
-  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
-  const close = () => setAnchor(null);
-  const said = row.dropbox !== null && row.account ? [row.account, ...lines] : lines;
-  // The open one is where you are: nothing to press.
-  const Body = onOpen ? "button" : "div";
-  return (
-    <div style={{ marginBottom: 10 }}>
-      {/* The desktop's row: a press on it opens that location; its ··· is what can be done to it. */}
-      <div
-        className="press-card"
-        data-opening={opening || undefined}
-        style={{ ...rowStyle(theme), padding: 0, gap: 0 }}
-      >
-        <Body
-          {...(onOpen
-            ? { type: "button", className: "press-card-body", onClick: onOpen }
-            : { "aria-current": "true" })}
-          aria-label={[row.name, ...said, ...(row.open ? ["open"] : [])].join(", ")}
-          data-testid={`location-${row.id}`}
-          style={{
-            flexGrow: 1,
-            minWidth: 0,
-            minHeight: 56,
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            padding: "10px 4px 10px 16px",
-            border: "none",
-            borderRadius: 14,
-            background: "transparent",
-            color: "inherit",
-            font: "inherit",
-            textAlign: "left",
-          }}
-        >
-          <span style={{ display: "flex", gap: 14 }}>
-            <span
-              style={{ height: 24, display: "flex", alignItems: "center", color: TEXT.secondary }}
-            >
-              <VaultIcon cloud={row.dropbox !== null} size={20} />
-            </span>
-            <span style={{ flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" }}>{row.name}</span>
-            {ticked && (
-              <span
-                data-testid="location-tick"
-                style={{ height: 24, display: "flex", alignItems: "center", color: TEXT.primary }}
-              >
-                <CheckIcon size={18} />
-              </span>
-            )}
-          </span>
-          {/* Under the name, past the glyph. */}
-          <span
-            style={{
-              paddingLeft: 34,
-              display: "flex",
-              flexDirection: "column",
-              fontSize: 14,
-              lineHeight: "20px",
-              color: TEXT.muted,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {row.dropbox !== null && row.account && <span>{row.account}</span>}
-            {lines.length > 0 && (
-              <span
-                role={row.open && row.dropbox !== null ? (warn ? "alert" : "status") : undefined}
-                style={{ color: warn ? theme.SEMANTIC.warning : undefined }}
-              >
-                {lines.map((line) => (
-                  <span key={line} style={{ display: "block" }}>
-                    {line}
-                  </span>
-                ))}
-              </span>
-            )}
-          </span>
-        </Body>
-        <button
-          type="button"
-          className="press"
-          aria-label={`More for ${row.name}`}
-          aria-haspopup="menu"
-          aria-expanded={anchor !== null}
-          data-testid={`location-more-${row.id}`}
-          onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
-          style={{
-            width: 48,
-            // Centred on the name's line, however many follow it.
-            height: 44,
-            alignSelf: "flex-start",
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            borderRadius: 14,
-            background: "transparent",
-            color: TEXT.secondary,
-          }}
-        >
-          <MoreHorizontalIcon size={20} />
-        </button>
-      </div>
-      {anchor && (
-        <Menu
-          label={row.name}
-          idPrefix={`location-${row.id}`}
-          testId="location-menu"
-          anchor={anchor}
-          onClose={close}
-          maxWidth={300}
-          overSettings
-          items={items.map((item) => ({
-            ...item,
-            action: () => {
-              close();
-              item.action?.();
-            },
-          }))}
-        />
-      )}
-    </div>
-  );
-}
-
-/** How much of what leaves the phone can come back. */
-const heldRestore = ({ count, notes }: { count: number; notes: number }) =>
-  count === notes
-    ? `You can restore ${them(count)} from Recently Deleted for 30 days.`
-    : "Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.";
-
-/** What letting go of files the other side no longer has asks first. */
-export function removeHeldPrompt(
-  from: "phone" | "dropbox",
-  held: { count: number; notes: number },
-) {
-  const { count } = held;
-  if (from === "dropbox") {
-    return {
-      title: `Delete ${heldFiles(held)} from Dropbox?`,
-      message: `This phone no longer has ${them(count)}. ${count === 1 ? "It" : "They"} will also go from your computer and any other device that syncs with this folder.`,
-      confirmLabel: "Delete",
-      danger: true,
-    };
-  }
-  return {
-    title: `Remove ${heldFiles(held)} from this phone?`,
-    message: `Dropbox no longer has ${them(count)}. ${heldRestore(held)}`,
-    confirmLabel: "Remove",
-    danger: true,
-  };
-}
-
-/** What Remove asks first: the folder stays, but notes kept inside the app go with it. */
-export function removePrompt(row: LocationRow) {
-  const title = `Remove "${row.name}" from Boojy Notes?`;
-  if (row.phone) {
-    return {
-      title,
-      message: `The folder and its notes stay in ${row.phone}.${
-        row.dropbox !== null ? " Nothing in Dropbox changes." : ""
-      }`,
-      confirmLabel: "Remove",
-      danger: false,
-    };
-  }
-  return {
-    title,
-    message: `Its notes are kept inside the app, so they will be deleted from this phone. ${
-      row.dropbox !== null ? "The copies in Dropbox stay." : "This can't be undone."
-    }`,
-    confirmLabel: "Remove and delete",
-    danger: true,
-  };
-}
-
-/**
- * Settings on the phone: a page of its own in Home's place, not the desktop's
- * pane. The storage locations stand as the desktop lists them, each saying
- * where it is, with what can be done about it in its menu: Dropbox is the
- * location's own, not a section beside it. Then the appearance and the
- * version line. Back (Android's is Escape) returns to Home.
+ * Settings on the phone: a page of its own in Home's place, with the
+ * desktop's rows at a finger's size, and Locations, a page inside it. Back
+ * (Android's is Escape) returns from Locations to the rows, and from them to Home.
  */
 export default function PhoneSettings({
   open,
@@ -260,111 +39,35 @@ export default function PhoneSettings({
   onClose: () => void;
 }) {
   const { theme } = useTheme();
+  const { settingsPage, setSettingsPage } = useSettings() as {
+    settingsPage: "main" | "locations";
+    setSettingsPage: (page: "main" | "locations") => void;
+  };
   const pageRef = useRef<HTMLDivElement>(null);
   useFocusTrap(pageRef as RefObject<HTMLElement>, open, "container");
   const connecting = !!(sync?.joining || sync?.choosing || sync?.confirming);
   const [renaming, setRenaming] = useState<LocationRow | null>(null);
   /** The location whose details are on show, by id: its row is live. */
   const [detailed, setDetailed] = useState<string | null>(null);
-  const [opening, setOpening] = useState<string | null>(null);
   const rows = liveRows(storage.locations, sync?.status);
+  const onLocations = settingsPage === "locations" && rows.length > 0;
   const shown = rows.find((row) => row.id === detailed) ?? null;
+  const back = onLocations ? () => setSettingsPage("main") : onClose;
   // A page or question standing over this one takes Back first.
-  useModalEscape(open && !connecting && !renaming && !shown, onClose);
+  useModalEscape(open && !connecting && !renaming && !shown, back);
   // The page keeps the interface size it opened with: the − and + stay under the finger.
   const heldScale = useHeldScale(open);
+  // Each page from its top, focus on the page: the button that turned it has gone.
+  const was = useRef(onLocations);
+  useEffect(() => {
+    if (was.current === onLocations) return;
+    was.current = onLocations;
+    if (!pageRef.current) return;
+    pageRef.current.scrollTop = 0;
+    pageRef.current.focus({ preventScroll: true });
+  }, [onLocations]);
 
   if (!open) return null;
-
-  const move = storage.moveToFolder;
-  // Opened from here, the app starts again here: not on Home, a step away from where it was asked.
-  // The tick moves at the press: the app then starts again on this same page, so that is all that changes.
-  const openFromHere = async (id: string) => {
-    reopenSettingsAfterRestart();
-    setOpening(id);
-    // The press fades out first, as any press does: the restart would hold it grey.
-    const faded = new Promise((done) => setTimeout(done, currentEnterMs()));
-    if (await storage.openLocation(id, faded)) return;
-    reopenSettingsAfterRestart(false);
-    setOpening(null);
-  };
-  const rename = (row: LocationRow): MenuItem => ({
-    label: "Rename…",
-    icon: <PencilIcon />,
-    testId: "location-rename",
-    action: () => setRenaming(row),
-  });
-  const details = (row: LocationRow): MenuItem => ({
-    label: "Location details",
-    icon: <InfoIcon />,
-    testId: "location-details-open",
-    action: () => setDetailed(row.id),
-  });
-  /** The open location's: sync is its own, and only an open one can sync or move. */
-  const openItems = (row: LocationRow): MenuItem[] => {
-    const act = sync ? syncAction(sync) : null;
-    const [keep, remove] = sync
-      ? heldActions(sync, (from, held) => confirm(removeHeldPrompt(from, held)))
-      : [];
-    const answers = keep
-      ? [
-          { ...keep, icon: <VaultIcon cloud /> },
-          { ...remove, icon: <TrashIcon /> },
-        ]
-      : [];
-    // The answers stand in for Try again, which would only ask once more; a
-    // sign-in that has gone must still be mended first, so that row stays.
-    const showAct = act && (!answers.length || act.testId === "sync-sign-in");
-    return [
-      ...(!sync
-        ? []
-        : sync.status.state === "off"
-          ? [
-              {
-                label: "Sync with Dropbox…",
-                icon: <VaultIcon cloud />,
-                testId: "sync-connect",
-                action: () => sync.connect(),
-              },
-            ]
-          : [
-              ...(showAct ? [{ ...act, icon: <SyncingIcon /> }] : []),
-              ...answers,
-              {
-                label: "Disconnect Dropbox",
-                icon: <SyncOfflineIcon />,
-                testId: "sync-disconnect",
-                action: () => sync.disconnect(),
-              },
-            ]),
-      { ...details(row), rule: sync !== null },
-      rename(row),
-      ...(move
-        ? [
-            {
-              label: "Move to a folder…",
-              icon: <MoveToIcon />,
-              testId: "move-to-folder",
-              action: () => move(),
-            },
-          ]
-        : []),
-    ];
-  };
-  const closedItems = (row: LocationRow): MenuItem[] => [
-    details(row),
-    rename(row),
-    {
-      label: "Remove from list…",
-      icon: <CloseIcon size={16} />,
-      rule: true,
-      testId: "location-remove",
-      danger: row.phone === null,
-      action: async () => {
-        if (await confirm(removePrompt(row))) storage.removeLocation(row.id);
-      },
-    },
-  ];
 
   return (
     <div
@@ -386,54 +89,43 @@ export default function PhoneSettings({
         color: theme.TEXT.primary,
         fontSize: 16,
         lineHeight: "24px",
+        overflowX: "hidden",
         overflowY: "auto",
         outline: "none",
         ...heldScale,
       }}
     >
-      <PageHead title="Settings" onBack={onClose} />
+      <PageHead title={onLocations ? "Locations" : "Settings"} onBack={back} />
 
-      {rows.length > 0 && (
-        <div style={{ marginBottom: 10 }}>
-          <SectionTitle title="Storage locations" />
-        </div>
-      )}
-      {rows.map((row) => (
-        <Location
-          key={row.id}
-          row={row}
-          ticked={opening === null ? row.open : row.id === opening}
-          opening={opening !== null}
-          status={rowStatus(row, row.open ? sync?.status : undefined)}
-          items={row.open ? openItems(row) : closedItems(row)}
-          onOpen={row.open ? undefined : () => openFromHere(row.id)}
+      {onLocations ? (
+        <PhoneLocations
+          rows={rows}
+          sync={sync}
+          storage={storage}
+          confirm={confirm}
+          onRename={setRenaming}
+          onDetails={setDetailed}
         />
-      ))}
-
-      {/* The desktop's Add folder…: Android's folder screen, and the folder joins the list under its name. */}
-      {rows.length > 0 && (
-        <button
-          type="button"
-          className="press"
-          data-testid="location-add"
-          onClick={() => storage.addLocation()}
-          style={{ ...rowStyle(theme), marginBottom: 28 }}
-        >
-          <span style={{ display: "flex", color: theme.TEXT.secondary }}>
-            <NewFolderIcon size={20} />
-          </span>
-          <span style={{ flexGrow: 1 }}>Add a location…</span>
-        </button>
+      ) : (
+        <>
+          <AppearanceRows />
+          {rows.length > 0 && (
+            <>
+              <SettingsRule />
+              <PageRow
+                label="Locations"
+                value={rows.find((row) => row.open)?.name ?? ""}
+                testId="settings-locations"
+                onOpen={() => setSettingsPage("locations")}
+              />
+            </>
+          )}
+          <SettingsFooter />
+        </>
       )}
-
-      {/* The desktop's own section: the theme, and the interface size (the phone has no keys for it). */}
-      <AppearanceTab SectionHeader={SectionTitle} />
-
-      <div style={{ flexGrow: 1 }} />
-      <SettingsFooter />
       {/* A first run's connect has a page of its own (FirstConnect). */}
       {sync && !sync.joining && <ConnectPages sync={sync} storage={storage} />}
-      {shown && <LocationDetails row={shown} onClose={() => setDetailed(null)} />}
+      {shown && <LocationDetails facts={detailsOf(shown)} onClose={() => setDetailed(null)} />}
       {renaming && (
         <RenameLocation
           name={renaming.name}

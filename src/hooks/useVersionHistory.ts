@@ -41,11 +41,17 @@ const CLOSED: VersionHistoryState = {
   ask: false,
 };
 
+/** One notice at a time about a history action that was refused; a later one takes its place. */
+const REFUSED = "history-refused";
+/** How many times the note may change under a restore's safety save before it gives up. */
+const TRIES = 2;
+
 interface Options {
   activeNote: string | null;
+  activeNoteRef: MutableRefObject<string | null>;
   noteDataRef: MutableRefObject<NoteMap>;
-  /** Writes every pending edit (useFileSystem). */
-  flushAll: () => Promise<void>;
+  /** Writes every pending edit; false when this note's did not reach its own file (useFileSystem). */
+  saveNote: (noteId: string) => Promise<boolean>;
   commitNoteData: (updater: (prev: NoteMap) => NoteMap) => void;
   syncGeneration: MutableRefObject<number>;
   /** Hides a note's Markdown view without changing its saved choice (LayoutContext). */
@@ -63,8 +69,9 @@ interface Options {
  */
 export function useVersionHistory({
   activeNote,
+  activeNoteRef,
   noteDataRef,
-  flushAll,
+  saveNote,
   commitNoteData,
   syncGeneration,
   pauseSourceView,
@@ -103,21 +110,31 @@ export function useVersionHistory({
     // Its file cannot be read as text, so it is never written: nothing to restore into.
     if (noteDataRef.current[noteId]?.unreadable) return;
     // The list shows what the file holds, so pending edits are written first.
-    await flushAll();
-    // The Markdown view is hidden while the past is looked at, and back after;
-    // its saved choice is untouched, so a quit meanwhile keeps it.
-    pauseSourceView(noteId);
+    // Unwritten they would be in no version, under a "Now" that leaves them out.
+    if (!(await saveNote(noteId))) {
+      showToast(
+        "Version History not opened: your latest edits aren't in this note's file yet.",
+        "warning",
+        { key: REFUSED },
+      );
+      return;
+    }
     // The list opens with its versions in it: shown empty first, an arrow
     // pressed before they arrived landed on Now (seen under load).
     const api = historyAPI();
     if (!api) return;
     const { versions, off } = await api.list(noteId);
+    // Another note opened meanwhile: this one's past must not stand over it.
+    if (activeNoteRef.current !== noteId) return;
+    // The Markdown view is hidden while the past is looked at, and back after;
+    // its saved choice is untouched, so a quit meanwhile keeps it.
+    pauseSourceView(noteId);
     setState((s) =>
       s.noteId === noteId
         ? { ...s, listOpen: true, versions, off }
         : { ...CLOSED, noteId, listOpen: true, versions, off },
     );
-  }, [activeNote, flushAll, pauseSourceView, noteDataRef]);
+  }, [activeNote, activeNoteRef, saveNote, pauseSourceView, noteDataRef, showToast]);
 
   // Escape is Now from anywhere while a version is on screen and the list is
   // hidden (the list takes its own Escape). On the document, before the
@@ -175,26 +192,56 @@ export function useVersionHistory({
     [commitNoteData, syncGeneration],
   );
 
-  /** The version becomes the note; what the note held is kept first, and Undo puts it back. */
+  /**
+   * The version becomes the note; what the note held is kept first, and Undo
+   * puts it back. Kept means in its file and then in its history: a failed
+   * save or safety save refuses, as does the note changing under both
+   * (`useMoveFootnotes` waits the same way). History off leaves Undo alone. A
+   * switch to another note, or closing the list, drops it silently.
+   */
+  const restoring = useRef(false);
   const restore = useCallback(
     async (versionId: string) => {
       const { noteId, versions } = stateRef.current;
       const api = historyAPI();
       const v = versions.find((x) => x.id === versionId);
-      if (!noteId || !api || !v) return;
-      await flushAll();
-      await api.mark(noteId, "Before restore");
-      const text = await api.read(noteId, versionId);
-      const before = noteDataRef.current[noteId]?.content.blocks;
-      if (text === null || !before) return;
-      close();
-      replaceBlocks(noteId, markdownToBlocks(text) as Block[]);
-      showToast(`Restored ${versionLabel(v)}`, "done", {
-        icon: "history",
-        action: { label: "Undo", run: () => replaceBlocks(noteId, before) },
-      });
+      if (!noteId || !api || !v || restoring.current) return;
+      const refuse = (why: string) =>
+        showToast(`Not restored: ${why}`, "warning", { key: REFUSED });
+      const blocksNow = () => noteDataRef.current[noteId]?.content.blocks;
+      const stillHere = () =>
+        activeNoteRef.current === noteId && stateRef.current.noteId === noteId;
+      restoring.current = true;
+      try {
+        const text = await api.read(noteId, versionId).catch(() => null);
+        if (text === null) return void refuse("that version couldn't be read.");
+        for (let tries = 0; tries < TRIES; tries++) {
+          const before = blocksNow();
+          if (!before) return;
+          if (!(await saveNote(noteId)))
+            return void refuse("your latest edits aren't in this note's file yet.");
+          if (!stillHere()) return;
+          if (blocksNow() !== before) continue;
+          const kept = await api.mark(noteId, "Before restore").catch(() => null);
+          if (!stillHere()) return;
+          if (!kept || (!kept.ok && kept.reason !== "off"))
+            return void refuse("a copy of the note as it is couldn't be kept first.");
+          if (blocksNow() !== before) continue;
+          close();
+          replaceBlocks(noteId, markdownToBlocks(text) as Block[]);
+          showToast(`Restored ${versionLabel(v)}`, "done", {
+            icon: "history",
+            key: REFUSED,
+            action: { label: "Undo", run: () => replaceBlocks(noteId, before) },
+          });
+          return;
+        }
+        refuse("the note kept changing while it was being saved. Try again.");
+      } finally {
+        restoring.current = false;
+      }
     },
-    [flushAll, noteDataRef, close, replaceBlocks, showToast],
+    [saveNote, activeNoteRef, noteDataRef, close, replaceBlocks, showToast],
   );
 
   const rename = useCallback(

@@ -32,7 +32,7 @@ function phone(kind: "the app's storage" | "a picked folder", { untimed = false 
   const clock = () => at.now;
   const priv = memoryFiles({ clock });
   // `untimed`: a folder whose provider tells no modified time.
-  const fake = fakeFolderAccess({ clock: untimed ? () => 0 : clock });
+  const fake = fakeFolderAccess({ clock: untimed ? () => 0 : clock, priv });
   const tree = { tree: "tree", root: "root" };
   const files = () =>
     kind === "a picked folder"

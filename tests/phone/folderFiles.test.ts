@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { folderFiles, folderAddress, JOURNAL } from "../../src/phone/folderFiles";
+import { folderFiles, folderAddress } from "../../src/phone/folderFiles";
+import { JOURNAL } from "../../src/phone/journal";
 import { fakeFolderAccess } from "./folderMemory";
 import { memoryFiles } from "./memoryFiles";
 
@@ -9,8 +10,8 @@ const text = (b: Uint8Array | "dir" | null | undefined) =>
 const PICKED = { tree: "tree", root: "root" };
 
 function setup(failOn?: (op: string, name: string) => boolean) {
-  const fake = fakeFolderAccess({ failOn });
   const journal = memoryFiles();
+  const fake = fakeFolderAccess({ failOn, priv: journal });
   const open = () => folderFiles(PICKED, journal, fake.plugin);
   const journalled = () => [...journal.store.keys()].filter((p) => p.startsWith(`${JOURNAL}/`));
   return { fake, journal, files: open(), restart: open, journalled };
@@ -52,11 +53,11 @@ describe("a note saved to a picked folder", () => {
   });
 
   it("killed before the folder was touched, keeps the old text whole", async () => {
-    const fake = fakeFolderAccess();
     let armed = false;
     const journal = memoryFiles({
       failOn: (op, p) => armed && op === "write" && p.startsWith(JOURNAL),
     });
+    const fake = fakeFolderAccess({ priv: journal });
     const files = folderFiles(PICKED, journal, fake.plugin);
     await files.write("Note.md", bytes("old"));
     armed = true;
@@ -67,11 +68,11 @@ describe("a note saved to a picked folder", () => {
   });
 
   it("killed after the file was written, is not written a second time over a later save", async () => {
-    const fake = fakeFolderAccess();
     let armed = false;
     const journal = memoryFiles({
       failOn: (op, p) => armed && op === "remove" && p.startsWith(JOURNAL),
     });
+    const fake = fakeFolderAccess({ priv: journal });
     const files = folderFiles(PICKED, journal, fake.plugin);
     armed = true;
     await expect(files.write("Note.md", bytes("saved"))).rejects.toThrow(/killed/);
