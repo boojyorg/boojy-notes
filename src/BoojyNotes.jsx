@@ -46,6 +46,7 @@ import EditorChrome from "./components/EditorChrome";
 import ConfirmDialog from "./components/ConfirmDialog";
 import { toastPersists, useToast } from "./hooks/useToast";
 import { useSavePoint } from "./hooks/useSavePoint";
+import { useSetupFocus } from "./hooks/useSetupFocus";
 import { useUpdateReadyToast } from "./hooks/useUpdateReadyToast";
 import { useVersionHistory } from "./hooks/useVersionHistory";
 import { useMoveFootnotes } from "./hooks/useMoveFootnotes";
@@ -789,27 +790,26 @@ export default function BoojyNotes() {
     },
     [changeNotesDir],
   );
+  const requestSetupFocus = useSetupFocus({
+    noteData,
+    activeNote,
+    noteDataRef,
+    activeNoteRef,
+    blockRefs,
+    titleRef,
+  });
   const finishSetup = useCallback(
     async (how) => {
+      const placeFocus = requestSetupFocus(how);
       setFirstRun(false);
       try {
         await window.electronAPI?.completeSetup?.();
       } catch (err) {
         console.error("completeSetup failed", err);
       }
-      requestAnimationFrame(() => {
-        const id = activeNoteRef.current;
-        const first = id ? noteDataRef.current[id]?.content?.blocks?.[0] : null;
-        const el = first ? blockRefs.current[first.id] : null;
-        if (how === "start" && el) {
-          el.closest('[contenteditable="true"]')?.focus();
-          placeCaret(el, 0);
-        } else {
-          titleRef.current?.focus();
-        }
-      });
+      placeFocus();
     },
-    [activeNoteRef, noteDataRef],
+    [requestSetupFocus],
   );
   const toggle = useCallback((n) => setExpanded((p) => ({ ...p, [n]: !p[n] })), [setExpanded]);
 
