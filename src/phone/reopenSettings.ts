@@ -40,24 +40,5 @@ export async function prepareSettingsToReopen() {
   return page !== null;
 }
 
-let connect = false;
-
-/**
- * First run chose Dropbox: this start opens on Settings, where a connect asks
- * its questions, and begins one (`takeConnect`). Kept in memory alone, so an
- * app closed at the sign-in never opens the browser again by itself.
- */
-export async function openSettingsToConnect() {
-  page = (await import("./PhoneSettings")).default;
-  connect = true;
-}
-
-/** Whether to begin that connect now: true for the first to ask, once. */
-export function takeConnect() {
-  const asked = connect;
-  connect = false;
-  return asked;
-}
-
 /** The Settings page loaded for this start to open on; null on any other start. */
 export const settingsPageToOpen = () => page;

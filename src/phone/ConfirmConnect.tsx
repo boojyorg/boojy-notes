@@ -1,15 +1,60 @@
-import { type RefObject, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
-import { Facts, PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
-import { type ConnectAnswer, type ConnectPlan, syncFolderPath } from "./syncFolder";
+import { PhoneIcon } from "../components/Icons";
+import { PAGE_PADDING } from "./pageParts";
+import { Chosen, DropboxGlyph, Step, StepButton } from "./stepParts";
+import {
+  type ConnectAnswer,
+  type ConnectPlan,
+  type FolderContents,
+  syncFolderPath,
+} from "./syncFolder";
 
 /**
- * A connect's last word, over Settings, asked every time: whose Dropbox was
+ * What the first sync will do to these two folders, or null when they are both
+ * empty and it does nothing; where one is unknown, what is true of any two.
+ */
+export function firstSyncMeans({ phone, dropbox }: FolderContents) {
+  if (phone === false && dropbox === false) return null;
+  if (phone && dropbox === false) {
+    return "The notes on this phone, and any files with them, will be copied to Dropbox.";
+  }
+  if (phone === false && dropbox) {
+    return "The notes in the Dropbox folder, and any files with them, will be copied to this phone.";
+  }
+  return "Different versions are kept when notes merge.";
+}
+
+/** One of the two folders that will sync: whose it is, over where it is. */
+function Place({ icon, side, path }: { icon: React.ReactNode; side: string; path: string }) {
+  const { TEXT, ACCENT } = useTheme().theme;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+      <span style={{ display: "flex", flexShrink: 0, color: ACCENT.text }}>{icon}</span>
+      <span style={{ minWidth: 0 }}>
+        <span
+          style={{ display: "block", fontSize: 14, lineHeight: 20 / 14, color: TEXT.secondary }}
+        >
+          {side}
+        </span>{" "}
+        <span
+          style={{ display: "block", lineHeight: 1.5, fontWeight: 500, overflowWrap: "anywhere" }}
+        >
+          {path}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A connect's last word, over Settings or a first run's page, asked every time: whose Dropbox was
  * signed in to (the browser may have answered with another person's), which
- * two folders will sync, and what that does. Nothing is kept or synced until
- * Connect; Back (and Escape) connects nothing.
+ * two folders will sync, and what that does, by what is in them. That deletions
+ * sync too is always said. Connect waits until the folders have been looked at. Nothing is kept or synced until Connect; Back (and
+ * Escape) connects nothing.
  */
 export default function ConfirmConnect({
   plan,
@@ -22,19 +67,22 @@ export default function ConfirmConnect({
   onAnswer: (answer: ConnectAnswer) => void;
 }) {
   const { theme } = useTheme();
-  const { TEXT, BG } = theme;
+  const { TEXT, BG, ACCENT } = theme;
   const pageRef = useRef<HTMLDivElement>(null);
   const cancel = () => onAnswer(null);
+  const [contents, setContents] = useState<FolderContents | null>(null);
+  useEffect(() => {
+    let gone = false;
+    setContents(null);
+    plan.contents.then((found) => !gone && setContents(found));
+    return () => {
+      gone = true;
+    };
+  }, [plan]);
   // The page takes the focus, not Connect: a stray Enter must not start a sync.
   useFocusTrap(pageRef as RefObject<HTMLElement>, true, "container");
   useModalEscape(true, cancel);
-  const facts: [string, string][] = [
-    ["Dropbox account", plan.account ?? "Dropbox has no verified email address for this account"],
-    ["Dropbox folder", syncFolderPath(plan.folder)],
-    ["Notes on this phone", phone ?? "Inside the app"],
-  ];
-  const button = { ...rowStyle(theme), justifyContent: "center", padding: "10px 16px" };
-  const note = { margin: "0 2px", fontSize: 14, lineHeight: "20px" };
+  const means = contents ? firstSyncMeans(contents) : "Checking what is in the two folders…";
 
   return (
     <div
@@ -42,7 +90,7 @@ export default function ConfirmConnect({
       role="dialog"
       aria-modal="true"
       aria-label="Connect to Dropbox"
-      aria-describedby="connect-means"
+      aria-describedby="connect-means step-hint"
       tabIndex={-1}
       data-testid="confirm-connect"
       style={{
@@ -59,34 +107,50 @@ export default function ConfirmConnect({
         outline: "none",
       }}
     >
-      <PageHead title="Connect to Dropbox" onBack={cancel} />
-      <Facts facts={facts} />
-      <div id="connect-means" style={{ color: TEXT.secondary, marginBottom: 28 }}>
-        <p style={note}>
-          The two folders will be combined: what is in only one is copied to the other, and a note
-          that differs is kept twice.
+      <Step mark={<DropboxGlyph size={48} />} title="Connect to Dropbox" onBack={cancel}>
+        <Chosen
+          value={plan.account ?? "Dropbox has no verified email address for this account"}
+          change="Change Dropbox account"
+          onChange={() => onAnswer("other-account")}
+        />
+        <div style={{ marginTop: 14, maxWidth: "100%", textAlign: "left" }}>
+          <Place
+            icon={<PhoneIcon size={24} />}
+            side="On this phone"
+            path={phone ?? "Inside the app"}
+          />
+          {/* The two are joined: a line from one glyph to the other. */}
+          <div
+            aria-hidden="true"
+            style={{ width: 2, height: 18, margin: "-3px 0 -3px 11px", background: ACCENT.primary }}
+          />
+          <Place
+            icon={<DropboxGlyph size={24} />}
+            side="In Dropbox"
+            path={syncFolderPath(plan.folder).replace(/^Dropbox\//, "")}
+          />
+        </div>
+        <p
+          id="connect-means"
+          role="status"
+          style={{
+            margin: `${means ? 22 : 0}px 0 24px`,
+            fontSize: 14,
+            lineHeight: 20 / 14,
+            textWrap: "balance",
+            color: TEXT.secondary,
+          }}
+        >
+          {means}
         </p>
-        <p style={{ ...note, marginTop: 10 }}>
-          After that, changes go both ways. A note you delete in one is deleted from the other.
-        </p>
-        <p style={{ ...note, marginTop: 10 }}>Nothing is synced until you press Connect.</p>
-      </div>
-      <button
-        type="button"
-        className="press"
-        onClick={() => onAnswer("connect")}
-        style={{ ...button, marginBottom: 10, flexShrink: 0, fontWeight: 600 }}
-      >
-        Connect
-      </button>
-      <button
-        type="button"
-        className="press"
-        onClick={() => onAnswer("other-account")}
-        style={{ ...button, flexShrink: 0 }}
-      >
-        Use a different account…
-      </button>
+        <StepButton
+          disabled={!contents}
+          onClick={() => onAnswer("connect")}
+          hint="Changes and deletions sync both ways."
+        >
+          Connect and sync
+        </StepButton>
+      </Step>
     </div>
   );
 }

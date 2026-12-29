@@ -296,6 +296,48 @@ describe("createDropboxRemote", () => {
     expect(f.sent.map((s) => s.body)).toEqual([{ path: "", recursive: false }, { cursor: "C1" }]);
   });
 
+  describe("whether a folder holds files", () => {
+    const page = (entries: unknown[], cursor: string | null = null) =>
+      json({ entries, cursor: cursor ?? "end", has_more: cursor !== null });
+    const folder = { ".tag": "folder", path_display: "/Personal/a", path_lower: "/personal/a" };
+    const at = (...answers: Response[]) => {
+      const f = fakeFetch(...answers);
+      const remote = createDropboxRemote({
+        root: "/Personal",
+        token: async () => "T",
+        fetch: f.fetch,
+      });
+      return { remote, sent: f.sent };
+    };
+
+    it("lists that folder and those in it, and stops at the first file", async () => {
+      const { remote, sent } = at(
+        page([folder], "C1"),
+        page([fileMeta("/Personal/a/b/Note.md")], "C2"),
+      );
+      expect(await remote.holdsFiles()).toBe(true);
+      expect(sent.map((s) => s.body)).toEqual([
+        { path: "/Personal", recursive: true, include_deleted: false },
+        { cursor: "C1" },
+      ]);
+    });
+
+    it("counts no folder and nothing hidden, and a folder not made yet as empty", async () => {
+      const hidden = ["/Personal/.DS_Store", "/Personal/.boojy/pinned.json"].map((p) =>
+        fileMeta(p),
+      );
+      expect(await at(page([folder, ...hidden])).remote.holdsFiles()).toBe(false);
+      expect(await at(error(409, "path/not_found/")).remote.holdsFiles()).toBe(false);
+    });
+
+    it("fails rather than guess, and asks no further once unwanted", async () => {
+      await expect(at(error(500, "oops")).remote.holdsFiles()).rejects.toThrow();
+      const { remote, sent } = at(page([folder], "C1"));
+      await remote.holdsFiles(() => false);
+      expect(sent).toHaveLength(1);
+    });
+  });
+
   it("names the signed-in account, with its email", async () => {
     const { remote, sent } = remoteWith(
       json({ account_id: "dbid:A", email: "alex@example.com", email_verified: true }),

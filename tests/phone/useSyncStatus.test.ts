@@ -7,7 +7,7 @@ import { SyncProblemError, type SyncStatus } from "../../src/sync/syncStatus";
 let api: Record<string, unknown> = {};
 vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 
-import { openSettingsToConnect } from "../../src/phone/reopenSettings";
+import { startWithConnect } from "../../src/phone/startConnect";
 import type { ConnectQuestions } from "../../src/phone/syncFolder";
 import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
 
@@ -43,7 +43,7 @@ function fakeSync(first: SyncStatus) {
   return { sync, set };
 }
 
-vi.mock("../../src/phone/PhoneSettings", () => ({ default: () => null }));
+vi.mock("../../src/phone/FirstConnect", () => ({ default: () => null }));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -209,7 +209,11 @@ describe("connecting and disconnecting from Home", () => {
     async (word) => {
       const { sync } = fakeSync(status("off"));
       api = { sync };
-      const plan = { account: "alex@example.com", folder: "" };
+      const plan = {
+        account: "alex@example.com",
+        folder: "",
+        contents: Promise.resolve({ phone: false, dropbox: false }),
+      };
       let said: unknown;
       sync.connect.mockImplementationOnce(async (ask: ConnectQuestions) => {
         said = await ask.confirm(plan);
@@ -310,6 +314,61 @@ describe("connecting and disconnecting from Home", () => {
   });
 });
 
+describe("a new connection", () => {
+  /** Connected, with sync at `first` as the connect ends. */
+  async function connected(first: SyncStatus) {
+    const { sync, set } = fakeSync(status("off"));
+    api = { sync };
+    const showToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast }));
+    sync.connect.mockImplementationOnce(async () => set(first));
+    await act(() => result.current?.connect());
+    const said = () => showToast.mock.calls.map(([text, kind]) => [text, kind]);
+    return { set, said };
+  }
+  const UNDER_WAY = ["Connected to Dropbox. The first sync is under way.", "done"];
+  const SYNCED = ["Connected to Dropbox and synced", "done"];
+  const FULL = status("problem", [{ kind: "dropbox-full" }]);
+
+  it("is told apart from its first sync, each once", async () => {
+    const { set, said } = await connected(status("syncing"));
+    expect(said()).toEqual([UNDER_WAY]);
+    set({ ...status("syncing"), progress: { done: 1, total: 9 } });
+    expect(said()).toEqual([UNDER_WAY]);
+    set(status("synced"));
+    expect(said()).toEqual([UNDER_WAY, SYNCED]);
+    set(status("syncing")); // a later save's pass
+    set(status("synced"));
+    expect(said()).toEqual([UNDER_WAY, SYNCED]);
+  });
+
+  it("says synced once when the first sync was already done", async () => {
+    const { said } = await connected(status("synced"));
+    expect(said()).toEqual([SYNCED]);
+  });
+
+  it("says once that Dropbox can't be reached, through every retry", async () => {
+    const { set, said } = await connected(status("syncing"));
+    for (let i = 0; i < 3; i++) {
+      set(status("offline"));
+      set(status("syncing"));
+    }
+    expect(said()).toEqual([UNDER_WAY, [expect.stringMatching(/can't be reached now/), "done"]]);
+    set(status("synced"));
+    expect(said().at(-1)).toEqual(SYNCED);
+  });
+
+  it("leaves trouble's warning standing, and is synced, not synced again, when it ends", async () => {
+    const { set, said } = await connected(FULL);
+    expect(said()).toEqual([[expect.stringMatching(/Dropbox is full/), "warning"]]);
+    set(status("synced"));
+    expect(said().slice(1)).toEqual([SYNCED]);
+    set(FULL);
+    set(status("synced"));
+    expect(said().at(-1)).toEqual(["Synced again", "done"]);
+  });
+});
+
 describe("a first run that chose Dropbox", () => {
   it("begins the connect once, and not again when it was left", async () => {
     const { sync } = fakeSync(status("off"));
@@ -317,7 +376,7 @@ describe("a first run that chose Dropbox", () => {
     sync.connect.mockRejectedValue(left);
     api = { sync };
     const showToast = vi.fn();
-    await openSettingsToConnect();
+    await startWithConnect();
     const { rerender, unmount } = renderHook(() => useSyncStatus({ showToast }), {
       reactStrictMode: true,
     });
@@ -328,5 +387,74 @@ describe("a first run that chose Dropbox", () => {
     await act(async () => {});
     expect(sync.connect).toHaveBeenCalledOnce();
     expect(showToast).not.toHaveBeenCalled();
+  });
+
+  /** Begun, up to the question; what the page is told at each render. */
+  const asked = async (connect: (ask: ConnectQuestions, leave?: AbortSignal) => Promise<void>) => {
+    const { sync } = fakeSync(status("off"));
+    sync.connect.mockImplementation(connect as never);
+    api = { sync };
+    const showToast = vi.fn();
+    await startWithConnect();
+    const seen: boolean[] = [];
+    const { result } = renderHook(() => {
+      const now = useSyncStatus({ showToast });
+      seen.push(!!now?.joining);
+      return now;
+    });
+    await act(async () => {});
+    return { result, sync, showToast, seen };
+  };
+  const plan = { account: null, folder: "", contents: new Promise<never>(() => {}) };
+
+  it("has its page up from the first render, through another account, until Connect", async () => {
+    const { result, seen } = await asked(async (ask) => {
+      while ((await ask.confirm(plan)) === "other-account");
+      await new Promise(() => {}); // still binding
+    });
+    expect(seen[0]).toBe(true);
+    await act(async () => result.current?.confirming?.answer("other-account"));
+    expect(result.current?.joining).toBe(true);
+    await act(async () => result.current?.confirming?.answer("connect"));
+    expect(result.current?.joining).toBe(false);
+    expect(new Set(seen.slice(0, -1))).toEqual(new Set([true]));
+  });
+
+  it("is left at once while it waits, and says nothing", async () => {
+    const { result, showToast } = await asked(
+      (_, leave) =>
+        new Promise((_ok, reject) =>
+          leave?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("left"), { name: "SignInCancelled" })),
+          ),
+        ),
+    );
+    expect(result.current?.joining).toBe(true);
+    await act(async () => result.current?.leaveConnect());
+    expect(result.current?.joining).toBe(false);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it("goes when it fails, and only its button begins another", async () => {
+    const { result, sync, showToast } = await asked(async () => {
+      throw new Error("no");
+    });
+    expect(result.current?.joining).toBe(false);
+    expect(sync.connect).toHaveBeenCalledOnce();
+    const [, , { action }] = showToast.mock.calls[0];
+    expect(action.label).toBe("Try again");
+    sync.connect.mockImplementation(() => new Promise(() => {}));
+    await act(async () => void action.run());
+    expect(result.current?.joining).toBe(true);
+  });
+
+  it("a connect from Settings never puts that page up", async () => {
+    const { sync } = fakeSync(status("off"));
+    sync.connect.mockImplementation(() => new Promise(() => {}));
+    api = { sync };
+    const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
+    await act(async () => void result.current?.connect());
+    expect(sync.connect).toHaveBeenCalledOnce();
+    expect(result.current?.joining).toBe(false);
   });
 });

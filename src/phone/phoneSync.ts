@@ -13,7 +13,12 @@ import { createSyncRunner } from "../sync/syncRunner";
 import { createSyncStatus, type FailureMeaning, SyncProblemError } from "../sync/syncStatus";
 import { CursorResetError, type LocalStore } from "../sync/types";
 import type { FileOps } from "./files";
-import { type ConnectQuestions, folderChosen, folderClash } from "./syncFolder";
+import {
+  type ConnectQuestions,
+  type FolderContents,
+  folderChosen,
+  folderClash,
+} from "./syncFolder";
 
 /**
  * Sign-in and sync for the phone, both optional: with no Dropbox connected
@@ -70,6 +75,8 @@ const RETRY_MS = 15_000;
 const PROBLEM_RETRY_MS = 5 * 60_000;
 /** Back from the browser with no answer from Dropbox in this long: cancelled. */
 const SIGN_IN_GRACE_MS = 2000;
+/** A look at a folder longer than this is given up, and the connect says what is true either way. */
+export const LOOK_MS = 10_000;
 
 interface Secrets {
   refreshToken: string;
@@ -99,8 +106,13 @@ interface About {
   lastSynced: number | null;
 }
 
-/** The phone's store, which also forgets what sync knew (the record) on a disconnect. */
-export type PhoneSyncStore = LocalStore & { forgetSync(): Promise<void> };
+/** The phone's store, with what only a connect or disconnect asks of it. */
+export type PhoneSyncStore = LocalStore & {
+  /** Forgets what sync knew (the record). */
+  forgetSync(): Promise<void>;
+  /** Whether there is any file that isn't hidden, in any folder: a listing, reading and keeping nothing. */
+  holdsFiles(): Promise<boolean>;
+};
 
 /**
  * Dropbox's page was closed without an answer, or the folder's choice was
@@ -111,6 +123,17 @@ export class SignInCancelled extends Error {
   constructor() {
     super("the page was closed");
   }
+}
+
+/** `work`, or the cancel `leave` makes of it: what is slow or never answers is not waited out. */
+function untilLeft<T>(work: Promise<T>, leave?: AbortSignal): Promise<T> {
+  if (!leave) return work;
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(new SignInCancelled());
+    if (leave.aborted) cancel();
+    leave.addEventListener("abort", cancel, { once: true });
+    work.then(resolve, reject);
+  });
 }
 
 /** Where a binding's folder is for Dropbox's API, whose root is Apps/Boojy Notes. */
@@ -240,8 +263,15 @@ export function createPhoneSync(
    * browser back. Back in the app with no answer (the page closed) is a
    * cancel: the sign-in kept before is untouched. `otherAccount` has Dropbox
    * ask who it is, where the browser would answer with the same account again.
+   * `leave` ends the wait from the app itself; an answer after it is nobody's.
    */
-  async function signIn({ otherAccount = false } = {}): Promise<Secrets> {
+  async function signIn({
+    otherAccount = false,
+    leave,
+  }: {
+    otherAccount?: boolean;
+    leave?: AbortSignal;
+  } = {}): Promise<Secrets> {
     const { verifier, challenge } = await createPkce();
     const state = crypto.randomUUID();
     await files.write(PENDING, encode({ verifier, state }));
@@ -267,6 +297,8 @@ export function createPhoneSync(
               verifier: pending.verifier,
               redirectUri: REDIRECT,
             });
+            // What waits now may be a later sign-in's.
+            if (leave?.aborted) return;
             if (!tokens.refreshToken) throw new Error("Dropbox gave no refresh token");
             await files.remove(PENDING);
             log("signed in", tokens.accountId);
@@ -288,18 +320,21 @@ export function createPhoneSync(
         }),
       );
     });
-    await Browser.open({
-      url: authorizeUrl({
-        clientId: APP_KEY,
-        redirectUri: REDIRECT,
-        challenge,
-        state,
-        otherAccount,
-      }),
-    });
+    done.catch(() => {}); // left, nobody waits for it
     try {
-      return await done;
+      if (leave?.aborted) throw new SignInCancelled();
+      await Browser.open({
+        url: authorizeUrl({
+          clientId: APP_KEY,
+          redirectUri: REDIRECT,
+          challenge,
+          state,
+          otherAccount,
+        }),
+      });
+      return await untilLeft(done, leave);
     } finally {
+      if (leave?.aborted) files.remove(PENDING).catch(() => {});
       clearTimeout(cancelTimer);
       for (const handle of handles) (await handle).remove();
     }
@@ -534,6 +569,39 @@ export function createPhoneSync(
     return holdsSyncedFiles(probe);
   }
 
+  /**
+   * What the two folders of a connect hold, for its last word: only whether
+   * there is a file, so nothing is read, hashed or kept. `leave` ends it early.
+   */
+  function look(folder: string, signedIn: () => Promise<string>) {
+    let leave = () => {};
+    let wanted = true;
+    const left = new Promise<null>((resolve) => {
+      leave = () => {
+        wanted = false;
+        resolve(null);
+      };
+    });
+    const timer = setTimeout(leave, LOOK_MS);
+    const known = (holds: Promise<boolean>) =>
+      Promise.race([
+        holds.catch((error) => {
+          log("folder not looked at:", message(error));
+          return null;
+        }),
+        left,
+      ]);
+    const there = createDropboxRemote({ root: rootOf({ folder }), token: signedIn });
+    const contents: Promise<FolderContents> = Promise.all([
+      known(local.holdsFiles()),
+      known(there.holdsFiles(() => wanted)),
+    ]).then(([phone, dropbox]) => {
+      clearTimeout(timer);
+      return { phone, dropbox };
+    });
+    return { contents, leave };
+  }
+
   const removeIfThere = async (path: string) => {
     if (await files.exists(path)) await files.remove(path);
   };
@@ -551,17 +619,22 @@ export function createPhoneSync(
      * any point leaves nothing connected. A record left
      * by a connect or binding that didn't last is forgotten first: it must
      * never be read against this account. Throws when cancelled
-     * (`SignInCancelled`) or failed; nothing is connected then.
+     * (`SignInCancelled`) or failed; nothing is connected then. `leave` cancels
+     * it while it waits for Dropbox; a question is left by its own answer.
      */
-    async connect(ask: ConnectQuestions) {
+    async connect(ask: ConnectQuestions, leave?: AbortSignal) {
       if (binding) throw new Error("Dropbox is already connected");
       for (let otherAccount = false; ; otherAccount = true) {
-        const fresh = await signIn({ otherAccount });
-        const probe = createDropboxRemote({
-          root: "",
-          token: refreshingToken({ clientId: APP_KEY, refreshToken: fresh.refreshToken }),
+        const fresh = await signIn({ otherAccount, leave });
+        const signedIn = refreshingToken({
+          clientId: APP_KEY,
+          refreshToken: fresh.refreshToken,
         });
-        const [account, there] = await Promise.all([probe.account(), probe.folders()]);
+        const probe = createDropboxRemote({ root: "", token: signedIn });
+        const [account, there] = await untilLeft(
+          Promise.all([probe.account(), probe.folders()]),
+          leave,
+        );
         // The email shown must be the account bound: Dropbox says which twice, and they must agree.
         if (!fresh.accountId || account.id !== fresh.accountId) {
           throw new Error("Dropbox didn't say which account signed in");
@@ -573,7 +646,9 @@ export function createPhoneSync(
         if (folderClash(folder, taken)) {
           throw new Error("Another storage location syncs with that Dropbox folder");
         }
-        const answer = await ask.confirm({ account: account.email, folder });
+        const { contents, leave: stopLooking } = look(folder, signedIn);
+        const answer = await ask.confirm({ account: account.email, folder, contents });
+        stopLooking();
         if (answer === "other-account") continue;
         if (answer !== "connect") throw new SignInCancelled();
         const kept: Binding = { folder, accountId: account.id };

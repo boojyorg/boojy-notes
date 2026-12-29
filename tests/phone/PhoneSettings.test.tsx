@@ -444,7 +444,12 @@ describe("Settings on the phone", () => {
       const { onClose } = show(
         sync({
           confirming: {
-            plan: { account: "alex@example.com", folder: "Personal", ...plan },
+            plan: {
+              account: "alex@example.com",
+              folder: "Personal",
+              contents: Promise.resolve({ phone: true, dropbox: true }),
+              ...plan,
+            },
             answer,
           },
         }),
@@ -453,31 +458,62 @@ describe("Settings on the phone", () => {
       const page = within(screen.getByRole("dialog", { name: "Connect to Dropbox" }));
       return { answer, onClose, page };
     };
-    const facts = () => screen.getAllByRole("definition").map((el) => el.textContent);
+    const BOTH_WAYS = "Changes and deletions sync both ways.";
 
-    it("shows the account and both folders, and what a sync does to them", () => {
+    it("shows the account and both folders, and what a sync does to them", async () => {
       const { page } = asking();
-      expect(facts()).toEqual([
-        "alex@example.com",
-        "Dropbox/Apps/Boojy Notes/Personal",
-        "Documents/Boojy Notes",
-      ]);
-      expect(page.getByText(/copied to the other/)).toBeTruthy();
-      expect(page.getByText(/delete in one is deleted from the other/)).toBeTruthy();
+      expect(page.getByText("alex@example.com")).toBeTruthy();
+      expect(page.getByText("Apps/Boojy Notes/Personal")).toBeTruthy();
+      expect(page.getByText("Documents/Boojy Notes")).toBeTruthy();
+      expect(await page.findByText(/Different versions are kept/)).toBeTruthy();
+      expect(page.getByText(BOTH_WAYS)).toBeTruthy();
       cleanup();
-      asking({ account: null, folder: "" }, { notesFolder: null });
-      expect(facts()).toEqual([
-        "Dropbox has no verified email address for this account",
-        "Dropbox/Apps/Boojy Notes",
-        "Inside the app",
-      ]);
+      const { page: bare } = asking({ account: null, folder: "" }, { notesFolder: null });
+      expect(bare.getByText("Dropbox has no verified email address for this account")).toBeTruthy();
+      expect(bare.getByText("Apps/Boojy Notes")).toBeTruthy();
+      expect(bare.getByText("Inside the app")).toBeTruthy();
     });
 
-    it("connects, or asks for another account, only on its own button", () => {
+    it.each([
+      [true, false, /on this phone.*copied to Dropbox/],
+      [false, true, /in the Dropbox folder.*copied to this phone/],
+      [true, true, /Different versions are kept/],
+      // Not known is never taken for empty.
+      [null, false, /Different versions are kept/],
+      [false, null, /Different versions are kept/],
+      [null, null, /Different versions are kept/],
+    ])("says what applies: phone %s, Dropbox %s", async (phone, dropbox, says) => {
+      const { page } = asking({ contents: Promise.resolve({ phone, dropbox }) });
+      expect(await page.findByText(says)).toBeTruthy();
+      expect(page.getByText(BOTH_WAYS)).toBeTruthy();
+    });
+
+    it("says nothing more of two empty folders, and can then connect", async () => {
+      const { answer, page } = asking({
+        contents: Promise.resolve({ phone: false, dropbox: false }),
+      });
+      await waitFor(() => expect(page.getByRole("status").textContent).toBe(""));
+      expect(page.getByText(BOTH_WAYS)).toBeTruthy();
+      fireEvent.click(page.getByRole("button", { name: "Connect and sync" }));
+      expect(answer).toHaveBeenCalledWith("connect");
+    });
+
+    it("holds Connect until it has said what that does; the ways out are open", () => {
+      const { answer, page } = asking({ contents: new Promise(() => {}) });
+      expect(page.getByText(BOTH_WAYS)).toBeTruthy();
+      fireEvent.click(page.getByRole("button", { name: "Connect and sync" }));
+      expect(answer).not.toHaveBeenCalled();
+      fireEvent.click(page.getByRole("button", { name: "Change Dropbox account" }));
+      fireEvent.click(page.getByRole("button", { name: "Back" }));
+      expect(answer.mock.calls).toEqual([["other-account"], [null]]);
+    });
+
+    it("connects, or asks for another account, only on its own button", async () => {
       const { answer, page } = asking();
+      await page.findByText(/Different versions are kept/);
       expect(document.activeElement?.tagName).not.toBe("BUTTON");
-      fireEvent.click(page.getByRole("button", { name: "Connect" }));
-      fireEvent.click(page.getByRole("button", { name: "Use a different account…" }));
+      fireEvent.click(page.getByRole("button", { name: "Connect and sync" }));
+      fireEvent.click(page.getByRole("button", { name: "Change Dropbox account" }));
       expect(answer.mock.calls).toEqual([["connect"], ["other-account"]]);
     });
 

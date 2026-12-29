@@ -1,6 +1,8 @@
 import { useTheme } from "../hooks/useTheme";
 import wordmarkLight from "/assets/boojy-notes-wordmark-light.png";
 import wordmarkDark from "/assets/boojy-notes-wordmark-dark.png";
+import lockupLight from "/assets/boojy-notes-lockup-light.svg";
+import lockupDark from "/assets/boojy-notes-lockup-dark.svg";
 
 /**
  * The Notes wordmark, drawn in the theme's ink.
@@ -71,5 +73,21 @@ export default function Wordmark({
         {image()}
       </span>
     </span>
+  );
+}
+
+/**
+ * The whole name, "Boojy Notes", as boojy.org draws it: the phone's welcome,
+ * whose heading it is. Read out as its words; narrower than `width` where the page is.
+ */
+export function Lockup({ width }: { width: number }) {
+  const { isDark } = useTheme();
+  return (
+    <img
+      src={isDark ? lockupDark : lockupLight}
+      alt="Boojy Notes"
+      style={{ width, maxWidth: "100%", height: "auto", display: "block" }}
+      draggable="false"
+    />
   );
 }

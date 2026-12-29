@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-import { fakeDropbox, keptOnPhone, openPhone, PHONE } from "./phoneApp";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { fakeDropbox, keptOnPhone, notesOnPhone, openPhone, PHONE } from "./phoneApp";
 
 // Connecting Dropbox and reading whose it is, in the real Android app over a
 // stand-in disk and a made-up Dropbox: every account here is fictional.
@@ -33,6 +33,12 @@ async function startConnect(page: Page) {
   await page.getByTestId("location-more-main").click();
   await page.getByRole("menuitem", { name: "Sync with Dropbox…" }).click();
 }
+/** From the folder's page: Android's screen is left (the stand-in's always is), then the app's own storage, asked twice. */
+async function keepInApp(page: Page) {
+  await page.getByRole("button", { name: "Use this folder" }).click();
+  await page.getByRole("button", { name: "Keep notes inside the app instead" }).click();
+  await page.getByRole("button", { name: "Keep inside app" }).click();
+}
 const kept = async (page: Page) =>
   Promise.all(
     ["binding", "dropbox", "dropbox-about", "sync-record"].map((name) =>
@@ -52,11 +58,15 @@ test("a first connect shows whose Dropbox and waits for a yes, then says when it
   await dropbox.signIn(ALEX);
   // No folder there to choose between: asked all the same.
   await expect(confirm(page)).toContainText(ALEX.email);
-  await expect(confirm(page)).toContainText("Dropbox/Apps/Boojy Notes");
+  await expect(confirm(page)).toContainText("Apps/Boojy Notes");
   expect(await kept(page)).toEqual([null, null, null, null]);
   expect(syncCalls(dropbox.calls)).toEqual([]);
 
-  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  // Once it can be pressed it is in the page's own ink, no longer greyed.
+  const connect = confirm(page).getByRole("button", { name: "Connect" });
+  const ink = await confirm(page).evaluate((el) => getComputedStyle(el).color);
+  await expect(connect).toHaveCSS("color", ink);
+  await connect.click();
   await expect(main(page)).toContainText(ALEX.email);
   await expect(main(page)).toContainText("Last synced:");
   expect(syncCalls(dropbox.calls)).toEqual(["files/upload", "files/upload"]);
@@ -76,7 +86,7 @@ test("the wrong account is left for another, or for none, with nothing kept or s
   await page.getByText("Personal", { exact: true }).click();
   await expect(confirm(page)).toContainText(SAM.email);
 
-  await confirm(page).getByRole("button", { name: "Use a different account…" }).click();
+  await confirm(page).getByRole("button", { name: "Change Dropbox account" }).click();
   const again = await dropbox.signIn(ALEX, 2);
   expect(again.searchParams.get("force_reauthentication")).toBe("true");
   await page.getByText("Personal", { exact: true }).click();
@@ -193,64 +203,363 @@ test("the page's name and Back stay at the top as Settings scrolls", async ({ pa
   await expect(settings(page)).toHaveCount(0);
 });
 
-test("a first run that chose Dropbox signs in once, asks as Settings does, and can be left", async ({
+/** Notes, from the first frame, whether Settings was ever drawn. */
+const watchForSettings = (page: Page) =>
+  page.addInitScript(() => {
+    const seen = { settings: false };
+    Object.assign(window, { __seen: seen });
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="phone-settings"]')) seen.settings = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+const sawSettings = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __seen: { settings: boolean } }).__seen.settings);
+const browsed = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __phone: { browsed: string[] } }).__phone.browsed.length,
+  );
+const waiting = (page: Page) => page.getByRole("dialog", { name: "Waiting for Dropbox" });
+const home = (page: Page) => page.getByRole("button", { name: "New note", exact: true });
+/** First run, as far as Dropbox's sign-in. */
+async function chooseDropbox(page: Page) {
+  await watchForSettings(page);
+  await openPhone(page, {}, [], {}, { firstRun: true });
+  await page.getByRole("button", { name: "Sync with Dropbox" }).click();
+  await keepInApp(page);
+  await expect.poll(() => browsed(page)).toBe(1);
+  expect(await sawSettings(page)).toBe(false);
+  await expect(waiting(page)).toBeVisible();
+}
+
+test("a first run goes from Dropbox's sign-in to the question to Home, never by Settings, and syncs there", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page, ["Personal"], { "Personal/Hello.md": "Hello.\n" });
+  await chooseDropbox(page);
+  // Back from the browser, with Dropbox slow to say who it is.
+  const release = dropbox.hold("users/get_current_account");
+  await dropbox.signIn(ALEX);
+  await expect.poll(() => dropbox.calls).toContain("users/get_current_account");
+  await expect(waiting(page)).toBeVisible();
+  release();
+  await page.getByText("Personal", { exact: true }).click();
+  await expect(confirm(page)).toContainText(/will be copied to this phone/);
+  // Home waits for the binding, never for the notes.
+  const arrive = dropbox.hold("files/download");
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(home(page)).toBeInViewport();
+  await expect(page.getByText("Connected to Dropbox. The first sync is under way.")).toBeVisible();
+  arrive();
+  await expect(page.getByText("Connected to Dropbox and synced")).toBeVisible();
+  expect(await notesOnPhone(page)).toEqual(["Hello.md"]);
+  expect(await sawSettings(page)).toBe(false);
+  expect(await browsed(page)).toBe(1);
+});
+
+test("a first run's other account signs in again on the same pages, and Back leaves Home for local use", async ({
   page,
 }) => {
   const dropbox = await fakeDropbox(page);
-  await openPhone(page, {}, [], {}, { firstRun: true });
-  await page.getByRole("button", { name: "Sync with Dropbox" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  // Android's folder screen was left: the app's own storage, and what it costs.
-  await page.getByRole("button", { name: /inside the app \(removed on uninstall\)/ }).click();
-
-  await expect(settings(page)).toBeVisible();
-  await dropbox.signIn(ALEX);
+  await chooseDropbox(page);
+  await dropbox.signIn(SAM);
+  await confirm(page).getByRole("button", { name: "Change Dropbox account" }).click();
+  await expect(waiting(page)).toBeVisible();
+  await dropbox.signIn(ALEX, 2);
   await expect(confirm(page)).toContainText(ALEX.email);
   await page.keyboard.press("Escape"); // Android's Back
   await expect(confirm(page)).toHaveCount(0);
-  await expect(main(page)).toContainText("On this phone only");
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(home(page)).toBeInViewport();
   expect(await kept(page)).toEqual([null, null, null, null]);
   expect(await keptOnPhone(page, "state/storage.json")).toEqual({ kind: "app" });
   expect(syncCalls(dropbox.calls)).toEqual([]);
+  expect(await sawSettings(page)).toBe(false);
 
-  // Out of Settings and in again: no sign-in begins by itself.
-  await page.keyboard.press("Escape");
+  // Nothing begins by itself after; from Settings, a connect ends in Settings.
   await openSettings(page);
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { __phone: { browsed: string[] } }).__phone.browsed.length,
-    ),
-  ).toBe(1);
+  await expect(main(page)).toContainText("On this phone only");
+  expect(await browsed(page)).toBe(2);
+  await startConnect(page);
+  await dropbox.signIn(ALEX, 3);
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(main(page)).toContainText(ALEX.email);
+  await expect(settings(page)).toBeVisible();
 });
 
-test("a first run on this device never opens Dropbox", async ({ page }) => {
+test("a first run's wait for Dropbox can be left, and a late answer to it connects nothing", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page);
+  await chooseDropbox(page);
+  const release = dropbox.hold("users/get_current_account");
+  await dropbox.signIn(ALEX);
+  await expect.poll(() => dropbox.calls).toContain("users/get_current_account");
+  await waiting(page).getByRole("button", { name: "Back" }).click();
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(home(page)).toBeInViewport();
+  release();
+  await openSettings(page);
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(main(page)).toContainText("On this phone only");
+  expect(await kept(page)).toEqual([null, null, null, null]);
+});
+
+test("a first run whose sign-in fails says so on Home, and tries again only when asked", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page);
+  await chooseDropbox(page);
+  dropbox.reach(false);
+  await dropbox.signIn(ALEX);
+  await expect(page.getByText(/Couldn't connect to Dropbox/)).toBeVisible();
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(home(page)).toBeInViewport();
+  expect(await browsed(page)).toBe(1);
+  dropbox.reach(true);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await dropbox.signIn(ALEX, 2);
+  await expect(confirm(page)).toContainText(ALEX.email);
+  expect(await sawSettings(page)).toBe(false);
+});
+
+test("a first run on this phone never opens Dropbox", async ({ page }) => {
   await openPhone(page, {}, [], {}, { firstRun: true });
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: /inside the app/ }).click();
+  await page.getByRole("button", { name: "Use on this phone" }).click();
+  await keepInApp(page);
   await expect(page.getByText("No notes yet")).toBeVisible();
   await expect(settings(page)).toHaveCount(0);
   expect(await keptOnPhone(page, "state/storage.json")).toEqual({ kind: "app" });
 });
 
+test("a first run is dark from its first frame on a dark phone, and each page opens at its top", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => {
+    const w = window as unknown as { modes: Set<string> };
+    w.modes = new Set();
+    new MutationObserver(() => {
+      const src = document.querySelector<HTMLImageElement>("h1 img")?.src;
+      if (src) w.modes.add(src);
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  await page.setViewportSize({ width: 360, height: 420 });
+  await openPhone(page, {}, [], {}, { firstRun: true });
+  await expect(page.getByRole("img", { name: "Boojy Notes" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { modes: Set<string> }).modes.size)).toBe(
+    1,
+  );
+  await page.getByRole("button", { name: "Sync with Dropbox" }).click();
+  await expect(page.getByTestId("step-mark")).toBeInViewport({ ratio: 1 });
+  // The page's own ground, for the moment between setup and the app: never white.
+  const ground = await page.evaluate(
+    () => getComputedStyle(document.documentElement).backgroundColor,
+  );
+  expect(ground).toBe("rgb(33, 33, 33)");
+});
+
+const COMBINED = /Different versions are kept when notes merge\./;
+const cases: [string, Record<string, string>, Record<string, string>, RegExp | null, string[]][] = [
+  // A hidden file, and another folder's notes, are not what this folder holds.
+  ["both empty", {}, { "Personal/.DS_Store": "x", "Work/Old.md": "Old.\n" }, null, []],
+  [
+    "notes on the phone alone, in a folder",
+    { "Trips/Oslo.md": "Oslo.\n" },
+    {},
+    /on this phone.*will be copied to Dropbox/,
+    ["files/upload"],
+  ],
+  [
+    "notes in Dropbox alone, in a folder",
+    {},
+    { "Personal/Trips/Oslo.md": "Oslo.\n" },
+    /in the Dropbox folder.*will be copied to this phone/,
+    ["files/download"],
+  ],
+  [
+    "notes in both",
+    { "Plan.md": "Plan.\n" },
+    { "Personal/Ideas.md": "Ideas.\n" },
+    COMBINED,
+    ["files/download", "files/upload"],
+  ],
+];
+for (const [name, onPhone, inDropbox, says, does] of cases) {
+  test(`a connect says what it will do and does that: ${name}`, async ({ page }) => {
+    const dropbox = await fakeDropbox(page, ["Personal", "Work"], inDropbox);
+    await openPhone(page, onPhone);
+    await openSettings(page);
+    await startConnect(page);
+    await dropbox.signIn(ALEX);
+    await page.getByText("Personal", { exact: true }).click();
+    await expect(confirm(page).getByRole("button", { name: "Connect and sync" })).toBeEnabled();
+    if (says) await expect(confirm(page)).toContainText(says);
+    else await expect(confirm(page).getByRole("status")).toBeEmpty();
+    if (says !== COMBINED) await expect(confirm(page)).not.toContainText("merge");
+    await expect(confirm(page)).toContainText("Changes and deletions sync both ways.");
+    expect(dropbox.listed).toEqual(["/Personal"]);
+    expect(await kept(page)).toEqual([null, null, null, null]);
+    expect(syncCalls(dropbox.calls)).toEqual([]);
+
+    await confirm(page).getByRole("button", { name: "Connect" }).click();
+    await expect(page.getByText("Connected to Dropbox and synced")).toBeVisible();
+    await expect(main(page)).toContainText("Last synced:");
+    // A folder made on the other side is no note copied.
+    const copied = syncCalls(dropbox.calls).filter((call) => !call.includes("create_folder"));
+    expect(copied.sort()).toEqual(does);
+    if (does.includes("files/download")) {
+      const came = Object.keys(inDropbox).map((path) => path.replace("Personal/", ""));
+      expect(await notesOnPhone(page)).toEqual(expect.arrayContaining(came));
+    }
+  });
+}
+
+test("a connect can be left while the folders are still being looked at", async ({ page }) => {
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, FILES);
+  await openSettings(page);
+  await startConnect(page);
+  const release = dropbox.hold("files/list_folder");
+  const signedIn = dropbox.signIn(ALEX);
+  // The first listing is of the folders to choose from; only the look inside is held.
+  await expect.poll(() => dropbox.calls.filter((c) => c === "files/list_folder").length).toBe(1);
+  release();
+  const releaseLook = dropbox.hold("files/list_folder");
+  await signedIn;
+  await expect(confirm(page)).toContainText("Checking what is in the two folders…");
+  await expect(confirm(page).getByRole("button", { name: "Connect" })).toBeDisabled();
+  await page.keyboard.press("Escape"); // Android's Back
+  await expect(confirm(page)).toHaveCount(0);
+  releaseLook();
+  await expect(main(page)).toContainText("On this phone only");
+  expect(await kept(page)).toEqual([null, null, null, null]);
+  expect(syncCalls(dropbox.calls)).toEqual([]);
+});
+
+test("connected is said before the first sync is done, and synced only after", async ({ page }) => {
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, FILES);
+  await openSettings(page);
+  await startConnect(page);
+  await dropbox.signIn(ALEX);
+  const release = dropbox.hold("files/upload");
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText("Connected to Dropbox. The first sync is under way.")).toBeVisible();
+  await expect(main(page)).toContainText("Syncing…");
+  await expect(page.getByText("Connected to Dropbox and synced")).toHaveCount(0);
+  await expect(main(page)).not.toContainText("Last synced:");
+  release();
+  await expect(page.getByText("Connected to Dropbox and synced")).toBeVisible();
+  await expect(main(page)).toContainText("Last synced:");
+});
+
+test("a connection lost before the first sync is never called synced", async ({ page }) => {
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, FILES);
+  await openSettings(page);
+  await startConnect(page);
+  await dropbox.signIn(ALEX);
+  await expect(confirm(page).getByRole("button", { name: "Connect" })).toBeEnabled();
+  dropbox.reach(false);
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText(/^Connected to Dropbox, but it can't be reached now/)).toBeVisible();
+  await expect(main(page)).toContainText("Can't reach Dropbox");
+  await expect(main(page)).not.toContainText("Last synced:");
+});
+
+test("setting up holds its heading, Back and button in place, and fits small and enlarged screens", async ({
+  page,
+}) => {
+  const email = `${"a.very.long.name.that.goes.on".repeat(2)}@department.example.com`;
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, {}, [], {}, { firstRun: true });
+  /** Nothing runs past the window's side. */
+  const fits = async () => {
+    const said = await page.evaluate(() => {
+      const wide = [...document.querySelectorAll("#root *")].filter(
+        (e) => e.getBoundingClientRect().right > window.innerWidth + 1,
+      );
+      return wide.map((e) => e.outerHTML.slice(0, 80));
+    });
+    expect(said).toEqual([]);
+  };
+  const place = async (button: string) => {
+    const box = async (el: Locator) => (await el.boundingBox())!;
+    const step = page.getByTestId("step-mark").locator("..");
+    const go = step.getByRole("button", { name: button });
+    const hint = step.locator("#step-hint");
+    const [mark, heading, back, pressed, under] = await Promise.all([
+      box(page.getByTestId("step-mark")),
+      box(step.getByRole("heading")),
+      box(page.getByRole("button", { name: "Back" }).last()),
+      box(go),
+      box(hint),
+    ]);
+    return {
+      mark: mark.y,
+      heading: heading.y,
+      back,
+      w: pressed.width,
+      h: pressed.height,
+      gap: under.y - pressed.y - pressed.height,
+      hint: under.height,
+      look: await hint.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return [c.fontSize, c.fontWeight, c.lineHeight, c.color, c.textAlign];
+      }),
+    };
+  };
+
+  await fits();
+  await page.getByRole("button", { name: "Sync with Dropbox" }).click();
+  await fits();
+  // Android's status bar moves Back below it, and the mark not at all.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 48, bottom: 24 } });
+  const folder = await place("Use this folder");
+  await keepInApp(page);
+  await dropbox.signIn({ id: "dbid:long", email });
+  await expect(confirm(page).getByRole("button", { name: "Connect and sync" })).toBeEnabled();
+  await fits();
+  const connect = await place("Connect and sync");
+  expect(connect).toEqual(folder);
+  // 22% of the window, and one line under the button, at the phone's drawn size.
+  expect(folder.mark).toBeCloseTo(PHONE.viewport.height * 0.22, 0);
+  expect(folder.back.y).toBeGreaterThanOrEqual(45);
+  expect(folder.w / 1.1).toBeCloseTo(200, 0);
+  expect(folder.h / 1.1).toBeCloseTo(52, 0);
+  expect(folder.gap / 1.1).toBeCloseTo(14, 0);
+  expect(folder.hint / 1.1).toBeCloseTo(20, 0);
+
+  await page.setViewportSize({ width: 320, height: 480 });
+  await fits();
+  const back = confirm(page).getByRole("button", { name: "Back" });
+  const before = await back.boundingBox();
+  await confirm(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(confirm(page).locator("#step-hint")).toBeInViewport({ ratio: 1 });
+  expect(await back.boundingBox()).toEqual(before);
+});
+
 test("after a first sync, Home's cards are in the order the notes were edited", async ({
   page,
 }) => {
-  const at = (path: string, text: string, edited: string) => ({
-    path: `/Personal/${path}`,
-    text,
-    edited,
-  });
   await fakeDropbox(
     page,
     ["Personal"],
-    [
-      at("Apple.md", "a\n", "2026-03-02T09:00:00Z"),
-      at("Bread.md", "b\n", "2026-03-03T09:00:00Z"),
-      at("Cheese.md", "c\n", "2026-03-01T09:00:00Z"),
-      // Already on the phone word for word, its file stamped a minute ago.
-      at("Plan.md", "Plan.\n", "2026-02-01T09:00:00Z"),
-    ],
+    {
+      "Personal/Apple.md": "a\n",
+      "Personal/Bread.md": "b\n",
+      "Personal/Cheese.md": "c\n",
+      "Personal/Plan.md": "Plan.\n",
+    },
+    {
+      "Personal/Apple.md": "2026-03-02T09:00:00Z",
+      "Personal/Bread.md": "2026-03-03T09:00:00Z",
+      "Personal/Cheese.md": "2026-03-01T09:00:00Z",
+      "Personal/Plan.md": "2026-02-01T09:00:00Z",
+    },
   );
   await openPhone(page, { "Plan.md": "Plan.\n" }, [], CONNECTED);
   const cards = page.getByTestId("recent-card");

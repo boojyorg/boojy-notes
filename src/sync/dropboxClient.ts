@@ -114,6 +114,12 @@ export interface DropboxRemote extends Remote {
   holdsAnyOf(ids: string[]): Promise<boolean>;
   /** The names of the folders directly in the root, A to Z. */
   folders(): Promise<string[]>;
+  /**
+   * Whether the root, or any folder in it, holds a file that isn't hidden;
+   * false when it isn't there yet. It only lists, and stops at the first file,
+   * or once `wanted` says no.
+   */
+  holdsFiles(wanted?: () => boolean): Promise<boolean>;
 }
 
 export interface DropboxAccount {
@@ -184,20 +190,20 @@ export function createDropboxRemote({
     hasMore: result.has_more,
   });
 
-  return {
-    async list() {
-      return toPage(
-        await rpc<ListResult>("files/list_folder", {
-          path: root,
-          recursive: true,
-          include_deleted: false,
-        }),
-      );
-    },
+  const list = async () =>
+    toPage(
+      await rpc<ListResult>("files/list_folder", {
+        path: root,
+        recursive: true,
+        include_deleted: false,
+      }),
+    );
+  const listContinue = async (cursor: string) =>
+    toPage(await rpc<ListResult>("files/list_folder/continue", { cursor }));
 
-    async listContinue(cursor) {
-      return toPage(await rpc<ListResult>("files/list_folder/continue", { cursor }));
-    },
+  return {
+    list,
+    listContinue,
 
     async download(path) {
       const res = await send(`${CONTENT}files/download`, {
@@ -305,6 +311,22 @@ export function createDropboxRemote({
         page = await rpc<ListResult>("files/list_folder/continue", { cursor: page.cursor });
       }
       return names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    },
+
+    async holdsFiles(wanted = () => true) {
+      const shown = (e: RemoteEntry) =>
+        e.kind === "file" && !e.path.split("/").some((part) => part.startsWith("."));
+      try {
+        let page = await list();
+        while (!page.entries.some(shown)) {
+          if (!page.hasMore || !wanted()) return false;
+          page = await listContinue(page.cursor);
+        }
+        return true;
+      } catch (error) {
+        if (error instanceof RemoteNotFoundError) return false;
+        throw error;
+      }
     },
   };
 }
