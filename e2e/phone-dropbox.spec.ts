@@ -586,6 +586,17 @@ test("two versions of a note are kept with a word that says so, and both are fou
   expect(await notesOnPhone(page)).toHaveLength(3);
 });
 
+test("two versions of a photo are told by their folder, with no search that would find nothing", async ({
+  page,
+}) => {
+  await fakeDropbox(page, ["Personal"], { "Personal/attachments/Boat.png": "computer" });
+  await openPhone(page, { "attachments/Boat.png": "phone", "Trip.md": "Oslo.\n" }, [], CONNECTED);
+  const said = page.getByRole("alert").filter({ hasText: "two versions of “Boat.png”" });
+  await expect(said).toContainText("in “attachments”");
+  await expect(said).toContainText("The app doesn't list these");
+  await expect(said.getByRole("button")).toHaveCount(1); // its × alone
+});
+
 test("putting back what Dropbox lost answers the press at once, and counts to the end", async ({
   page,
 }) => {

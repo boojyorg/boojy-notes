@@ -223,6 +223,24 @@ describe("sync's state", () => {
     expect(sync.status()).toMatchObject({ state: "synced", lastSynced: 3000 });
   });
 
+  // Sent up to when? Not past an edit still on the phone alone.
+  it("never moves the last sync past a save the pass did not send", () => {
+    let at = 1000;
+    const sync = createSyncStatus({ now: () => at });
+    sync.connected("Personal");
+    sync.started();
+    sync.finished(done());
+    at = 2000;
+    sync.started();
+    sync.changed();
+    sync.finished(done());
+    expect(sync.status()).toMatchObject({ state: "waiting", lastSynced: 1000 });
+    at = 3000;
+    sync.started();
+    sync.finished(done());
+    expect(sync.status()).toMatchObject({ state: "synced", lastSynced: 3000 });
+  });
+
   it("keeps a stopping problem until a pass settles", () => {
     const sync = settled();
     sync.started();

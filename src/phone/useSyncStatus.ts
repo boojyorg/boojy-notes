@@ -292,15 +292,13 @@ export function useSyncStatus({
     const news = kept.length > keptTold.current;
     keptTold.current = kept.length;
     if (!news) return;
-    const { text, find } = keptBoth(kept);
+    const { text, search } = keptBoth(kept);
     showToast(text, "notice", {
       key: KEPT_KEY,
-      action: go.current.findNotes
-        ? {
-            label: kept.length === 1 ? "Show both" : "Show them",
-            run: () => go.current.findNotes?.(find),
-          }
-        : undefined,
+      action:
+        search && go.current.findNotes
+          ? { label: search.label, run: () => go.current.findNotes?.(search.words) }
+          : undefined,
     });
   }, [kept, showToast]);
 

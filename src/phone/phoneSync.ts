@@ -102,7 +102,7 @@ interface About {
   accountId: string;
   /** The account's email; null when Dropbox has none it has verified. */
   email: string | null;
-  /** When a pass last settled with nothing held back (ms). */
+  /** When a pass last settled with nothing held back or left unsent (ms). */
   lastSynced: number | null;
 }
 
@@ -409,6 +409,7 @@ export function createPhoneSync(
     const through = remote;
     if (!bound || !through) return nothingDone();
     const started = Date.now();
+    const before = status.status().lastSynced;
     status.started();
     const given = answers;
     try {
@@ -430,9 +431,8 @@ export function createPhoneSync(
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));
       log(`pass done in ${Date.now() - started} ms${result.again ? ", another to follow" : ""}`);
       status.finished(result);
-      if (!result.again && !result.attention.length) {
-        note(bound, { lastSynced: status.status().lastSynced });
-      }
+      const { lastSynced } = status.status();
+      if (lastSynced !== before) note(bound, { lastSynced });
       return result;
     } catch (error) {
       log("pass failed:", message(error));

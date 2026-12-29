@@ -254,38 +254,107 @@ describe("sync's state on Home", () => {
     expect(shown()).toBe("syncing");
   });
 
-  it("names both versions of a note kept twice, and where to find them", () => {
-    const { sync, set } = fakeSync(status("synced"));
-    api = { sync };
-    const showToast = vi.fn();
-    const findNotes = vi.fn();
-    renderHook(() => useSyncStatus({ showToast, findNotes }));
-    const pair = (name: string) => ({
-      path: `Ideas/${name}.md`,
-      copyPath: `Ideas/${name} (conflicted copy 2026-10-15).md`,
+  describe("two versions kept", () => {
+    const COPY = "(conflicted copy 2026-10-15)";
+    const pair = (path: string, copy = COPY) => ({
+      path,
+      copyPath: path.replace(/(\.\w+)$/, ` ${copy}$1`),
     });
-    set({ ...status("syncing"), kept: [pair("Plan")] });
-    expect(showToast).toHaveBeenCalledTimes(1);
-    const [text, kind, { key, action }] = showToast.mock.calls[0];
-    expect(text).toBe(
-      "There were two versions of “Plan”, so both were kept. This phone's is now “Plan (conflicted copy 2026-10-15)”.",
-    );
-    expect(kind).toBe("notice");
-    // Its own: sync's next news must not take it away unread.
-    expect(key).not.toBe("sync");
-    expect(action.label).toBe("Show both");
-    action.run();
-    expect(findNotes).toHaveBeenLastCalledWith("Plan");
-    set({ ...status("synced"), kept: [pair("Plan")] });
-    expect(showToast).toHaveBeenCalledTimes(1);
+    /** What is said once sync has kept these, a pass at a time. */
+    const toldOf = (...passes: ReturnType<typeof pair>[][]) => {
+      const { sync, set } = fakeSync(status("synced"));
+      api = { sync };
+      const showToast = vi.fn();
+      const findNotes = vi.fn();
+      renderHook(() => useSyncStatus({ showToast, findNotes }));
+      const kept: ReturnType<typeof pair>[] = [];
+      for (const more of passes) {
+        kept.push(...more);
+        set({ ...status("synced"), kept: [...kept] });
+      }
+      const [text, kind, { key, action }] = showToast.mock.lastCall ?? [];
+      const found = () => {
+        action.run();
+        return findNotes.mock.lastCall?.[0];
+      };
+      return { text, kind, key, action, found, times: showToast.mock.calls.length };
+    };
 
-    set({ ...status("synced"), kept: [pair("Plan"), pair("Trip")] });
-    const [many, , options] = showToast.mock.calls[1];
-    expect(many).toBe(
-      "Both versions were kept of 2 notes. This phone's have “conflicted copy” in their names.",
-    );
-    options.action.run();
-    expect(findNotes).toHaveBeenLastCalledWith("conflicted copy");
+    it("names both of a note, where they are, and finds them", () => {
+      const said = toldOf([pair("Ideas/Trips/Plan.md")], []);
+      expect(said.text).toBe(
+        `There were two versions of “Plan” in “Ideas/Trips”, so both were kept. This phone's is now “Plan ${COPY}”.`,
+      );
+      expect(said.kind).toBe("notice");
+      // Its own: sync's next news must not take it away unread.
+      expect(said.key).not.toBe("sync");
+      expect(said.action.label).toBe("Show both");
+      expect(said.found()).toBe("Plan");
+      expect(said.times).toBe(1);
+      expect(toldOf([pair("Plan.md")]).text).toMatch(/^There were two versions of “Plan”, so both/);
+    });
+
+    it("says several notes as notes, over one pass or more, and finds the copies", () => {
+      for (const said of [
+        toldOf([pair("Ideas/Plan.md"), pair("Trip.md")]),
+        toldOf([pair("Ideas/Plan.md")], [pair("Trip.md")]),
+      ]) {
+        expect(said.text).toBe(
+          "Every version was kept of 2 notes. This phone's have “conflicted copy” in their names.",
+        );
+        expect(said.action.label).toBe("Show copies");
+        expect(said.found()).toBe("conflicted copy");
+      }
+    });
+
+    // Search on the phone knows notes alone: "Show both" of a photo found nothing.
+    it("offers no search for a file that is not a note, and says where it is", () => {
+      const said = toldOf([pair("Ideas/attachments/Boat.png")]);
+      expect(said.text).toBe(
+        `There were two versions of “Boat.png” in “Ideas/attachments”, so both were kept. This phone's is now “Boat ${COPY}.png”. The app doesn't list these; once synced, they are in Dropbox.`,
+      );
+      expect(said.action).toBeUndefined();
+      // Nor a Markdown file among the attachments, which is no note in the app.
+      expect(toldOf([pair("attachments/Read me.md")]).action).toBeUndefined();
+    });
+
+    it("names the folders of several files, each once, and no more than three", () => {
+      const said = toldOf([pair("a/1.png"), pair("a/2.png"), pair("3.pdf")]);
+      expect(said.text).toBe(
+        "Every version was kept of 3 files. This phone's have “conflicted copy” in their names. The app doesn't list the files in “a” and the top folder; once synced, they are in Dropbox.",
+      );
+      expect(said.action).toBeUndefined();
+      const many = toldOf(["a", "b", "c", "d", "e"].map((dir) => pair(`${dir}/1.png`)));
+      expect(many.text).toMatch(/the files in “a”, “b”, “c” and 2 other folders;/);
+    });
+
+    it("tells notes from files when both were kept, and shows the notes alone", () => {
+      for (const said of [
+        toldOf([pair("Plan.md"), pair("attachments/Boat.png")]),
+        toldOf([pair("attachments/Boat.png")], [pair("Plan.md")]),
+        toldOf([pair("Plan.md")], [pair("attachments/Boat.png")]),
+      ]) {
+        expect(said.text).toBe(
+          "Every version was kept of 1 note and 1 other file. This phone's have “conflicted copy” in their names. The app doesn't list the file in “attachments”; once synced, it is in Dropbox.",
+        );
+        expect(said.action.label).toBe("Show note");
+        expect(said.found()).toBe("Plan");
+      }
+      const more = toldOf([pair("Plan.md"), pair("Trip.md"), pair("Boat.png")]);
+      expect(more.action.label).toBe("Show note copies");
+      expect(more.found()).toBe("conflicted copy");
+    });
+
+    it("counts a note that clashed twice as one", () => {
+      const said = toldOf([pair("Plan.md")], [pair("Plan.md", "(conflicted copy 2026-10-15)-2")]);
+      expect(said.text).toMatch(/^Every version was kept of 1 note\./);
+      expect(said.action.label).toBe("Show all");
+      expect(said.found()).toBe("Plan");
+    });
+
+    it("searches a name that would read as a tag or a phrase by its words", () => {
+      expect(toldOf([pair('#1 "Best".md')]).found()).toBe("1 Best");
+    });
   });
 
   it("tells nothing of disconnecting from a problem, and a connect starts the telling afresh", () => {

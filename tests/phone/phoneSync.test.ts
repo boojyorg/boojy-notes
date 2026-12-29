@@ -1209,6 +1209,27 @@ describe("what is kept to show about the account", () => {
     expect((await readConnection(files))?.lastSynced).toBe(Date.now());
   });
 
+  it("keeps the last sync where it was while a save made during the pass is unsent", async () => {
+    const files = await withAbout(ABOUT_A);
+    const passGate = gate();
+    const { sync } = await started(undefined, undefined, undefined, files);
+    sync.localChanged();
+    await passGate.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.status.status().lastSynced).toBe(1000);
+    expect((await readConnection(files))?.lastSynced).toBe(1000);
+    // Its own pass that fails moves nothing either.
+    await vi.advanceTimersByTimeAsync(1500);
+    await passGate.end(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect((await readConnection(files))?.lastSynced).toBe(1000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await passGate.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await readConnection(files))?.lastSynced).toBe(Date.now());
+  });
+
   it("goes with a disconnect, one cut short too, and none comes back from a pass that ended with it", async () => {
     const passGate = gate();
     const first = await started();

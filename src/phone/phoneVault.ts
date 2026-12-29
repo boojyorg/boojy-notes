@@ -16,6 +16,7 @@ import { changePins, PINS_FILE, type PinChange, parsePins, serializePins } from 
 import { genNoteId } from "../utils/storage";
 import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
+import { inAttachments, isNote } from "./listedNotes";
 import type { PhoneSyncStore } from "./phoneSync";
 
 /**
@@ -163,9 +164,6 @@ const baseName = (rel: string) => (rel.split("/").pop() ?? "").replace(/\.md$/, 
 const hidden = (name: string) => name.startsWith(".");
 /** How long the editor's notice of new or gone attachments waits for the rest of a run. */
 const ATTACHMENT_NOTICE_MS = 100;
-const isNote = (rel: string) => rel.toLowerCase().endsWith(".md");
-/** Under the attachment store, which the desktop lists neither as a folder nor for its notes. */
-const inAttachments = (rel: string) => rel.split("/").includes("attachments");
 /** The first segment of a bin path is when it went; the rest is where it was. */
 const splitBinPath = (path: string) => {
   const at = path.indexOf("/");

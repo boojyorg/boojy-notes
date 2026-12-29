@@ -49,7 +49,7 @@ export interface SyncStatus {
    * until Dropbox has said it, once the account is known to be the right one.
    */
   account: string | null;
-  /** When a pass last settled with nothing held back (ms), this time the app is open or an earlier one; null if none did. */
+  /** When a pass last settled with nothing held back or left unsent (ms), this time the app is open or an earlier one; null if none did. */
   lastSynced: number | null;
   problems: SyncProblem[];
   /** How far the pass under way is through the files that differ; null when none do. */
@@ -266,7 +266,8 @@ export function createSyncStatus({ now = Date.now } = {}) {
       settled = !result.again;
       if (settled) {
         stopped = null;
-        if (!held.length) lastSynced = now();
+        // A save made while the pass ran is not in it: the time waits for its own.
+        if (!held.length && !pending) lastSynced = now();
       }
       emit();
     },
@@ -302,7 +303,8 @@ export function createSyncStatus({ now = Date.now } = {}) {
   };
 }
 
-const some = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+/** `1 note`, `3 notes`. */
+export const some = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 /** What waits for an answer: "88 notes", "88 notes and 1 other file", "2 files"; and the word for it after. */
 export const heldFiles = ({ count, notes }: { count: number; notes: number }) =>
   !notes

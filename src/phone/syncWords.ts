@@ -3,10 +3,13 @@ import type { HeldAnswer, HeldAnswers } from "../sync/engine";
 import {
   describeProblem,
   failureMeaning,
+  heldFiles,
+  some,
   type SyncProblem,
   SyncProblemError,
 } from "../sync/syncStatus";
 import { clock, versionTime } from "../utils/versionTime";
+import { isListed } from "./listedNotes";
 import type { LocationRow } from "./locations";
 import type { PhoneSync } from "./useSyncStatus";
 
@@ -147,25 +150,64 @@ export function answerTaken({ allDeleted, allMissing }: HeldAnswers): string {
     : "Deleting them from Dropbox…";
 }
 
-/** A file as Home lists it: a note by its title. */
-const listed = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+/** A note by its title, as Home lists it; any other file by its whole name. */
+const nameOf = (path: string) => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return isListed(path) ? name.replace(/\.md$/i, "") : name;
+};
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+/** Words for Search: a `#` would open its tags, a quote a phrase. */
+const wordsOf = (name: string) => name.replace(/[#"]/g, " ").replace(/\s+/g, " ").trim();
+
+/** The folders of these files, each once: `“a”, “b” and the top folder`, at most three by name. */
+function foldersOf(paths: string[]): string {
+  const names = [...new Set(paths.map(folderOf))].map((f) => (f ? `“${f}”` : "the top folder"));
+  const more = names.length > 3 ? names.splice(3).length : 0;
+  if (more) names.push(some(more, "other folder"));
+  const last = names.pop();
+  return names.length ? `${names.join(", ")} and ${last}` : `${last}`;
+}
 
 /**
- * That two versions were kept, of each of `kept`, and what finds them in
- * Search. The phone's own is the one renamed, perhaps while it was open.
+ * That every version was kept, of all that sync has kept since the app opened
+ * (the notice replaces its last, so it leaves none out unread), and the way to
+ * them. Search finds notes alone: it is offered for those, and any other file
+ * is told by its folder.
  */
-export function keptBoth(kept: PhoneSync["status"]["kept"]): { text: string; find: string } {
+export function keptBoth(kept: PhoneSync["status"]["kept"]): {
+  text: string;
+  search?: { label: string; words: string };
+} {
+  // A file that clashed twice is one file.
+  const paths = [...new Set(kept.map(({ path }) => path))];
+  const notes = paths.filter(isListed);
+  const others = paths.filter((path) => !isListed(path));
+  const one = notes.length === 1 ? wordsOf(nameOf(notes[0])) : "";
+  const words = one || "conflicted copy";
   if (kept.length === 1) {
-    const [name, copy] = [listed(kept[0].path), listed(kept[0].copyPath)];
+    const [{ path, copyPath }] = kept;
+    const folder = folderOf(path);
+    const said = `There were two versions of “${nameOf(path)}”${folder ? ` in “${folder}”` : ""}, so both were kept. This phone's is now “${nameOf(copyPath)}”.`;
+    return others.length
+      ? { text: `${said} The app doesn't list these; once synced, they are in Dropbox.` }
+      : { text: said, search: { label: "Show both", words } };
+  }
+  const what = notes.length
+    ? heldFiles({ count: paths.length, notes: notes.length })
+    : some(others.length, "file");
+  const said = `Every version was kept of ${what}. This phone's have “conflicted copy” in their names.`;
+  if (!others.length) {
     return {
-      text: `There were two versions of “${name}”, so both were kept. This phone's is now “${copy}”.`,
-      find: name,
+      text: said,
+      search: { label: notes.length === 1 ? "Show all" : "Show copies", words },
     };
   }
-  const what = kept.every(({ path }) => /\.md$/i.test(path)) ? "notes" : "files";
+  const [files, are] = others.length === 1 ? ["file", "it is"] : ["files", "they are"];
   return {
-    text: `Both versions were kept of ${kept.length} ${what}. This phone's have “conflicted copy” in their names.`,
-    find: "conflicted copy",
+    text: `${said} The app doesn't list the ${files} in ${foldersOf(others)}; once synced, ${are} in Dropbox.`,
+    search: notes.length
+      ? { label: notes.length === 1 ? "Show note" : "Show note copies", words }
+      : undefined,
   };
 }
 
