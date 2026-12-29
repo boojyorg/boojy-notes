@@ -217,6 +217,33 @@ test("Sync with Dropbox shows each account's folder; only the picker chooses, an
   }
 });
 
+test("on a slow machine the caret waits for the chosen folder's draft, and typing starts it", async () => {
+  const h = await launchApp({}, { firstRun: true });
+  try {
+    const { root, dir } = dropboxFolder(h, "Dropbox");
+    fs.writeFileSync(path.join(dir, "From the phone.md"), "Hello from the phone.\n");
+    dropboxSays(h, { personal: root });
+    const guide = await dropboxStep(h);
+    await answerPicker(h, dir);
+    // Slowed, setup ends before the draft that replaces the empty app's is drawn.
+    const cdp = await h.page.context().newCDPSession(h.page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+    await guide.getByRole("listitem").first().getByRole("button").click();
+    await expect(guide).toHaveCount(0);
+    await caretInBody(h.page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+
+    await h.page.keyboard.type("Hello");
+    await waitForFile(path.join(dir, "Untitled.md"), (t) => t.includes("Hello"));
+    expect(fs.readFileSync(path.join(dir, "From the phone.md"), "utf-8")).toBe(
+      "Hello from the phone.\n",
+    );
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("with no Dropbox, a stale one or no notes folder in it, the picker still chooses", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
