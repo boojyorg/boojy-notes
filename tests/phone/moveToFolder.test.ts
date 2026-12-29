@@ -21,7 +21,7 @@ async function phone(failOn?: (op: string, name: string) => boolean) {
   await priv.mkdir("vault/Empty");
   await priv.write("vault/.~Draft.md.tmp", bytes("a save cut short"));
   await priv.write("state/ids.json", bytes("{}"));
-  const fake = fakeFolderAccess({ failOn });
+  const fake = fakeFolderAccess({ failOn, priv });
   return { priv, fake, folder: folderFiles(FOLDER, priv, fake.plugin) };
 }
 const inVault = (priv: ReturnType<typeof memoryFiles>) =>

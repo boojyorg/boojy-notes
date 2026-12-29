@@ -1,5 +1,6 @@
 import { registerPlugin } from "@capacitor/core";
-import type { FileOps } from "./files";
+import { fromBase64 } from "./base64";
+import type { FileOps, PrivateFiles } from "./files";
 
 /** A file or folder in the picked folder, as Android lists it. */
 export interface FolderEntry {
@@ -43,14 +44,15 @@ export interface FolderAccessPlugin {
     files: { id: string; from: number }[];
     limit: number;
   }): Promise<{ parts: (FilePart | null)[] }>;
+  /** A new empty file, or a folder. */
   create(o: {
     tree: string;
     parent: string;
     name: string;
-    data?: string;
     dir?: boolean;
   }): Promise<{ id: string; name: string }>;
-  write(o: { tree: string; id: string; data: string }): Promise<void>;
+  /** A file's bytes replaced by those of `from`, in the app's private storage, after its first `skip`. */
+  write(o: { tree: string; id: string; from: string; skip: number }): Promise<{ size: number }>;
   rename(o: { tree: string; id: string; name: string }): Promise<{ id: string; name: string }>;
   move(o: {
     tree: string;
@@ -74,20 +76,6 @@ const RESTARTS = 3;
 
 /** The plugin's code for a file or folder that is not there. */
 const isMissing = (error: unknown) => (error as { code?: string })?.code === "MISSING";
-
-const toBase64 = (bytes: Uint8Array) => {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-};
-const fromBase64 = (data: string) => {
-  const binary = atob(data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-};
 
 const joined = (parts: Uint8Array[]) => {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -141,17 +129,9 @@ const decoder = new TextDecoder();
 
 /** What a journal file says is under way: its first line; a save's bytes follow it. */
 type Intent = { op: "write"; path: string } | { op: "case"; temp: string; to: string };
-const record = (intent: Intent, bytes: Uint8Array = new Uint8Array()) => {
-  const head = encoder.encode(`${JSON.stringify(intent)}\n`);
-  const out = new Uint8Array(head.length + bytes.length);
-  out.set(head);
-  out.set(bytes, head.length);
-  return out;
-};
-const readRecord = (raw: Uint8Array): { intent: Intent; bytes: Uint8Array } => {
-  const end = raw.indexOf(10);
-  return { intent: JSON.parse(decoder.decode(raw.subarray(0, end))), bytes: raw.subarray(end + 1) };
-};
+const headOf = (intent: Intent) => encoder.encode(`${JSON.stringify(intent)}\n`);
+/** More than a first line can be: Android's longest path is 4096 bytes. */
+const HEAD_BYTES = 64 * 1024;
 
 /**
  * The phone's files in a folder the user picked (`Documents/Boojy Notes`),
@@ -169,6 +149,8 @@ const readRecord = (raw: Uint8Array): { intent: Intent; bytes: Uint8Array } => {
  * (whole or not at all there), then over the file, then the private copy
  * goes; `recover` writes again whatever a crash left in the journal. Nothing
  * temporary is ever put in the folder, where other apps would see and sync it.
+ * Android copies from the journal to the folder itself, now and at a start:
+ * a file's bytes leave the page once, however large, and never come back.
  *
  * **A save that failed keeps its entry** (the file may be cut short) only
  * until something newer is true of its path: saved again, removed, or taken
@@ -182,7 +164,7 @@ const readRecord = (raw: Uint8Array): { intent: Intent; bytes: Uint8Array } => {
  */
 export function folderFiles(
   { tree, root }: PickedFolder,
-  journal: FileOps,
+  journal: PrivateFiles,
   access: FolderAccessPlugin = FolderAccess,
 ): FileOps {
   const dirs = new Map<string, Map<string, FolderEntry>>();
@@ -215,13 +197,20 @@ export function folderFiles(
     }
   };
 
+  /** What a journal file says is under way, and where its bytes begin; null when it is gone. */
+  const readHead = async (name: string): Promise<{ intent: Intent; skip: number } | null> => {
+    const head = await journal.head(name, HEAD_BYTES);
+    if (!head) return null;
+    const end = head.indexOf(10);
+    return { intent: JSON.parse(decoder.decode(head.subarray(0, end))), skip: end + 1 };
+  };
+
   /** Writes the newest save left at and under `path` over its file, so the file is whole. */
   const finishSaves = async (path: string) => {
     for (const [, names] of under(path)) {
-      const raw = await journal.read(names[names.length - 1]);
-      if (!raw) continue;
-      const { intent, bytes } = readRecord(raw);
-      if (intent.op === "write") await put(intent.path, bytes);
+      const name = names[names.length - 1];
+      const kept = await readHead(name);
+      if (kept?.intent.op === "write") await put(kept.intent.path, name, kept.skip);
     }
     await dropSaves(path);
   };
@@ -307,29 +296,42 @@ export function folderFiles(
     map.set(name, { ...e, id: made.id, name });
   };
 
-  /** The bytes at `path`, in place or as a new file: not whole-or-nothing. */
-  const put = async (path: string, bytes: Uint8Array) => {
-    const data = toBase64(bytes);
+  /**
+   * The journal file `name`'s bytes, from `skip` on, at `path`: in place or as
+   * a new file, not whole-or-nothing. Answers how many there were.
+   */
+  const put = async (path: string, name: string, skip: number) => {
+    const from = journal.place(name);
     const existing = await entry(path);
     if (existing) {
-      await access.write({ tree, id: existing.id, data });
-      existing.size = bytes.length;
-      return;
+      const { size } = await access.write({ tree, id: existing.id, from, skip });
+      existing.size = size;
+      return size;
     }
     await mkdir(parentOf(path));
     const parent = (await dirId(parentOf(path))) as string;
-    const made = await access.create({ tree, parent, name: nameOf(path), data });
+    const made = await access.create({ tree, parent, name: nameOf(path) });
     if (made.name !== nameOf(path)) {
       await access.remove({ tree, id: made.id });
       dirs.delete(parentOf(path));
       throw new Taken(path);
     }
-    (await listing(parentOf(path))).set(made.name, {
-      ...made,
-      dir: false,
-      mtime: Date.now(),
-      size: bytes.length,
-    });
+    // Listed before it holds anything: if it is cut short and cannot be taken
+    // away, the next save goes over it and does not find its own name taken.
+    const map = await listing(parentOf(path));
+    const file = { ...made, dir: false, mtime: Date.now(), size: 0 };
+    map.set(made.name, file);
+    try {
+      ({ size: file.size } = await access.write({ tree, id: made.id, from, skip }));
+    } catch (error) {
+      // Half a new file is not one: left there, sync would send it.
+      await access.remove({ tree, id: made.id }).then(
+        () => map.delete(made.name),
+        () => {},
+      );
+      throw error;
+    }
+    return file.size;
   };
 
   const shown = (e: FolderEntry) => ({
@@ -367,7 +369,7 @@ export function folderFiles(
     // hidden name, journalled: a crash between the two is finished at start.
     const temp = join(parentOf(from), `.~${nameOf(to)}.case`);
     const name = journalName();
-    await journal.write(name, record({ op: "case", temp, to }));
+    await journal.write(name, headOf({ op: "case", temp, to }));
     await renameIn(from, e, nameOf(temp));
     await renameIn(temp, (await entry(temp)) as FolderEntry, nameOf(to));
     await journal.remove(name);
@@ -474,11 +476,13 @@ export function folderFiles(
 
     async write(path, bytes) {
       const name = journalName();
-      await journal.write(name, record({ op: "write", path }, bytes));
+      const head = headOf({ op: "write", path });
+      await journal.write(name, joined([head, bytes]));
       const key = path.toLowerCase();
       unfinished.set(key, [...(unfinished.get(key) ?? []), name]);
       try {
-        await put(path, bytes);
+        const size = await put(path, name, head.length);
+        if (size !== bytes.length) throw new Error(`${path} was not written whole`);
       } catch (error) {
         // Refused, not cut short: written again at the next start, it would
         // go over the file that holds the name.
@@ -520,17 +524,16 @@ export function folderFiles(
       await journal.recover(JOURNAL);
       const left = (await journal.list(JOURNAL)).filter((e) => e.kind === "file");
       for (const { name } of left.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (name.startsWith(".")) continue;
-        const raw = await journal.read(join(JOURNAL, name));
-        if (raw) {
-          const { intent, bytes } = readRecord(raw);
-          if (intent.op === "write") await put(intent.path, bytes);
-          else {
-            const temp = await entry(intent.temp);
-            if (temp) await renameIn(intent.temp, temp, nameOf(intent.to));
-          }
+        const at = join(JOURNAL, name);
+        // A temp with no file: a save that died before its journal was whole. It never began.
+        const kept = name.startsWith(".") ? null : await readHead(at);
+        if (kept?.intent.op === "write") await put(kept.intent.path, at, kept.skip);
+        else if (kept) {
+          const { temp: from, to } = kept.intent as Extract<Intent, { op: "case" }>;
+          const temp = await entry(from);
+          if (temp) await renameIn(from, temp, nameOf(to));
         }
-        await journal.remove(join(JOURNAL, name));
+        await journal.remove(at);
       }
     },
   };

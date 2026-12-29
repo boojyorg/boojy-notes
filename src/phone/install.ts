@@ -1,7 +1,7 @@
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { onCommand } from "./commands";
-import { capacitorFiles, type FileOps, fileAddress } from "./files";
+import { capacitorFiles, type FileOps, fileAddress, type PrivateFiles } from "./files";
 import {
   FolderAccess,
   JOURNAL,
@@ -50,7 +50,7 @@ const FOLDER_NAME =
  * the notes in the app's storage, and says so.
  */
 async function finishMove(
-  priv: FileOps,
+  priv: PrivateFiles,
   to: PickedFolder,
   others: string[],
 ): Promise<PickedFolder | null> {
@@ -80,7 +80,7 @@ async function finishMove(
 }
 
 /** The app's own copies of notes now in `folder` go; a failure is left for the next start. */
-async function clearMoved(priv: FileOps, folder: PickedFolder) {
+async function clearMoved(priv: PrivateFiles, folder: PickedFolder) {
   try {
     await clearCopied(priv, VAULT, folderFiles(folder, priv));
     await writeChoice(priv, "folder", { folder });
@@ -97,7 +97,7 @@ interface Kept {
 }
 
 /** Every location's records, each read once and all at the same time: a start waits on them. */
-const keptOf = (root: FileOps, { list }: Locations): Promise<Kept[]> =>
+const keptOf = (root: PrivateFiles, { list }: Locations): Promise<Kept[]> =>
   Promise.all(
     list.map(async ({ id }) => {
       const files = scopedFiles(root, prefixOf(id));
@@ -119,7 +119,7 @@ const foldersElsewhere = (kept: Kept[], open: string): string[] =>
  * chosen folder can no longer be reached (`storageChoice.ts` has the rules).
  * `others` are the other locations' folders: theirs, never this one's.
  */
-async function notesFolder(priv: FileOps, others: string[]): Promise<PickedFolder | null> {
+async function notesFolder(priv: PrivateFiles, others: string[]): Promise<PickedFolder | null> {
   const record = await readStorage(priv);
   if (record?.moving) return finishMove(priv, record.moving, others);
   const choice = record?.kind ?? null;

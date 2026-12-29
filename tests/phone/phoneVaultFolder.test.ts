@@ -470,7 +470,7 @@ describe("a notes folder chosen again, as sync sees it", () => {
   const NOTES = { "A.md": "alpha", "Ideas/B.md": "beta", "C.md": "gamma" };
   /** The vault over `priv` and a folder of its own. */
   const vaultIn = (priv: ReturnType<typeof memoryFiles>) => {
-    const fake = fakeFolderAccess();
+    const fake = fakeFolderAccess({ priv });
     const folder = folderFiles({ tree: "tree", root: "root" }, priv, fake.plugin);
     return { fake, vault: createPhoneVault(routedFiles(priv, folder, "vault")) };
   };

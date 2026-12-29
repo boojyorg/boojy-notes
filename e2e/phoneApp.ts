@@ -80,14 +80,19 @@ export async function openPhone(
       stat: ({ path }) => entry(clean(path)),
       getUri: ({ path }) => ({ uri: `file:///${clean(path)}` }),
       mkdir: ({ path }) => makeDirs(clean(path)),
-      readFile: ({ path }) => {
+      readFile: ({ path, length }) => {
         const data = disk.files.get(clean(path));
         if (data === undefined) throw missing();
-        return { data };
+        return { data: length ? btoa(atob(data).slice(0, Number(length))) : data };
       },
       writeFile: ({ path, data }) => {
         disk.files.set(clean(path), data);
         return { uri: path };
+      },
+      appendFile: ({ path, data }) => {
+        const had = disk.files.get(clean(path));
+        if (had === undefined) throw missing();
+        disk.files.set(clean(path), btoa(atob(had) + atob(data)));
       },
       deleteFile: ({ path }) => {
         if (!disk.files.delete(clean(path))) throw missing();

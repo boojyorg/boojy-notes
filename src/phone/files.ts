@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { fromBase64, toBase64 } from "./base64";
 
 /**
  * The phone's files, as the vault and the sync engine need them: paths
@@ -59,19 +60,28 @@ export interface FileOps {
   readText?(path: string): Promise<string | null>;
 }
 
+/** The app's private storage: what the picked folder's journal needs of it besides. */
+export interface PrivateFiles extends FileOps {
+  /** The first `length` bytes, or all there are; null when missing. */
+  head(path: string, length: number): Promise<Uint8Array | null>;
+  /** `path` from the top of the storage, as the app's own Android code finds it. */
+  place(path: string): string;
+}
+
 /** The plugin's code for a file that does not exist (FilesystemErrors.doesNotExist). */
 const DOES_NOT_EXIST = "OS-PLUG-FILE-0008";
 const isMissing = (error: unknown) => (error as { code?: string })?.code === DOES_NOT_EXIST;
 
-const toBase64 = (bytes: Uint8Array) => {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-};
-
-const fromBase64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+/**
+ * The most bytes one call to Android carries. It handles a call as text in the
+ * app's own memory, 256 MB on a Pixel, and copies that text several times: a
+ * 32 MiB file in one call asked for a 75 MB string and there was no room.
+ */
+const PART_BYTES = 1024 * 1024;
+/** A file under this is read in one call; a larger one the page reads itself. */
+const SMALL_BYTES = 256 * 1024;
+/** How often a file read by the page may come out at the wrong length before that is an error. */
+const READ_TRIES = 3;
 
 const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -92,8 +102,11 @@ const BACKUP_RE = /^\.~(.+)\.bak$/;
  * moves aside to `.~name.bak`, the new one moves in, and the backup goes. At
  * every instant the note is whole in one of the three, and `recover` puts the
  * newest whole one back at startup.
+ *
+ * The temp is written a part at a time, so two writes of one file take
+ * turns: their parts would mix in it.
  */
-export function capacitorFiles(): FileOps {
+export function capacitorFiles(): PrivateFiles {
   const directory = Directory.Data;
 
   const stat = async (path: string) => {
@@ -113,7 +126,71 @@ export function capacitorFiles(): FileOps {
   const move = (from: string, to: string) =>
     Filesystem.rename({ from, to, directory, toDirectory: directory });
 
-  const ops: FileOps = {
+  /** The page's own request for a file: Android streams it, whatever its size. */
+  const served = async (path: string) => {
+    const [top, ...rest] = path.split("/");
+    return fetch((await fileAddress(top))(rest.join("/")));
+  };
+
+  /** A large file, whole: an answer cut short ends as a finished one does, so its length is checked. */
+  const readLarge = async (path: string) => {
+    for (let tries = 0; tries < READ_TRIES; tries++) {
+      const answer = await served(path);
+      const bytes = answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null;
+      const now = await stat(path);
+      if (!now) return null;
+      if (bytes?.length === Number(now.size)) return bytes;
+    }
+    throw new Error(`${path} could not be read whole`);
+  };
+
+  /** The new bytes beside their file, whole or not there at all. */
+  const writeTemp = async (temp: string, bytes: Uint8Array) => {
+    try {
+      const data = toBase64(bytes.subarray(0, PART_BYTES));
+      await Filesystem.writeFile({ path: temp, data, directory });
+      if (bytes.length <= PART_BYTES) return;
+      for (let at = PART_BYTES; at < bytes.length; at += PART_BYTES) {
+        const part = toBase64(bytes.subarray(at, at + PART_BYTES));
+        await Filesystem.appendFile({ path: temp, data: part, directory });
+      }
+      const size = Number((await stat(temp))?.size);
+      if (size !== bytes.length) throw new Error(`${temp} was not written whole`);
+    } catch (error) {
+      await Filesystem.deleteFile({ path: temp, directory }).catch(() => {});
+      throw error;
+    }
+  };
+
+  const writeWhole = async (path: string, bytes: Uint8Array) => {
+    const temp = tempOf(path);
+    const backup = backupOf(path);
+    const [left] = await Promise.all([stat(backup), mkdir(parentOf(path))]);
+    // A backup promises that the temp beside it is whole: an earlier write's
+    // is settled before this one's temp is begun.
+    if (left) {
+      await settle(ops, path, { temp: !!(await stat(temp)), target: !!(await stat(path)) });
+    }
+    await writeTemp(temp, bytes);
+    const existed = !!(await stat(path));
+    if (existed) await move(path, backup);
+    try {
+      await move(temp, path);
+    } catch (error) {
+      // The old file goes back over anything half-copied; the new bytes
+      // stay in the temp.
+      if (existed) {
+        if (await stat(path)) await Filesystem.deleteFile({ path, directory });
+        await move(backup, path);
+      }
+      throw error;
+    }
+    if (existed) await Filesystem.deleteFile({ path: backup, directory });
+  };
+  /** The last write asked for of each file being written. */
+  const writing = new Map<string, Promise<void>>();
+
+  const ops: PrivateFiles = {
     // A list or a read asks once: the plugin's own "does not exist" is the
     // missing answer, so no stat goes first (each call is a round trip to
     // Android, and the vault's start made ~150 of them).
@@ -133,10 +210,10 @@ export function capacitorFiles(): FileOps {
       }));
     },
 
-    async read(path) {
+    async head(path, length) {
       let data: Awaited<ReturnType<typeof Filesystem.readFile>>["data"];
       try {
-        ({ data } = await Filesystem.readFile({ path, directory }));
+        ({ data } = await Filesystem.readFile({ path, directory, length }));
       } catch (error) {
         if (isMissing(error)) return null;
         throw error;
@@ -146,40 +223,35 @@ export function capacitorFiles(): FileOps {
         : new Uint8Array(await (data as Blob).arrayBuffer());
     },
 
+    place: (path) => path,
+
+    async read(path) {
+      const start = await ops.head(path, SMALL_BYTES);
+      return !start || start.length < SMALL_BYTES ? start : readLarge(path);
+    },
+
     async readText(path) {
       if (!Capacitor.isNativePlatform()) {
         const bytes = await ops.read(path);
         return bytes && new TextDecoder().decode(bytes);
       }
-      const { uri } = await Filesystem.getUri({ path, directory });
-      const answer = await fetch(Capacitor.convertFileSrc(uri));
+      const answer = await served(path);
       if (answer.status === 404) return null;
       if (!answer.ok) throw new Error(`${path} could not be read (${answer.status})`);
       return answer.text();
     },
 
     async write(path, bytes) {
-      await mkdir(parentOf(path));
-      const temp = tempOf(path);
-      const backup = backupOf(path);
-      await Filesystem.writeFile({ path: temp, data: toBase64(bytes), directory });
-      const existed = !!(await stat(path));
-      if (existed) {
-        if (await stat(backup)) await Filesystem.deleteFile({ path: backup, directory });
-        await move(path, backup);
-      }
+      const before = writing.get(path);
+      const mine = before
+        ? before.catch(() => {}).then(() => writeWhole(path, bytes))
+        : writeWhole(path, bytes);
+      writing.set(path, mine);
       try {
-        await move(temp, path);
-      } catch (error) {
-        // The old file goes back over anything half-copied; the new bytes
-        // stay in the temp.
-        if (existed) {
-          if (await stat(path)) await Filesystem.deleteFile({ path, directory });
-          await move(backup, path);
-        }
-        throw error;
+        await mine;
+      } finally {
+        if (writing.get(path) === mine) writing.delete(path);
       }
-      if (existed) await Filesystem.deleteFile({ path: backup, directory });
     },
 
     async rename(from, to) {
@@ -213,6 +285,18 @@ export function capacitorFiles(): FileOps {
 }
 
 /**
+ * Settles the write of `target` that left its backup there: with its temp
+ * too, the new version goes in; without, the old one goes back if it is needed.
+ */
+async function settle(files: FileOps, target: string, there: { temp: boolean; target: boolean }) {
+  if (there.temp) {
+    if (there.target) await files.remove(target);
+    await files.rename(tempOf(target), target);
+  } else if (!there.target) return files.rename(backupOf(target), target);
+  await files.remove(backupOf(target));
+}
+
+/**
  * Puts back what a `write` cut short left. A backup exists only once its
  * temp was written whole, so a backup with its temp beside it is a write
  * that never finished moving: the temp is the newest version and takes the
@@ -235,16 +319,9 @@ export async function recoverWrites(files: FileOps, dir: string): Promise<void> 
     if (backup) {
       const name = backup[1];
       const target = join(dir, name);
-      if (names.has(`.~${name}.tmp`)) {
-        if (names.has(name)) await files.remove(target);
-        await files.rename(tempOf(target), target);
-        names.delete(`.~${name}.tmp`);
-        await files.remove(path);
-      } else if (!names.has(name)) {
-        await files.rename(path, target);
-      } else {
-        await files.remove(path);
-      }
+      const temp = `.~${name}.tmp`;
+      await settle(files, target, { temp: names.has(temp), target: names.has(name) });
+      names.delete(temp);
       names.add(name);
       names.delete(entry.name);
       continue;

@@ -16,7 +16,6 @@ interface Node {
 }
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-const unb64 = (data: string) => new Uint8Array(Buffer.from(data, "base64"));
 const missing = (what: string) =>
   Object.assign(new Error(`Missing file ${what}`), { code: "MISSING" });
 
@@ -32,12 +31,15 @@ export function fakeFolderAccess({
   failOn,
   clock,
   listedSize,
+  priv,
 }: {
   failOn?: (op: string, name: string) => boolean;
   /** What a change is stamped with, where a test needs real moments, not a count. */
   clock?: () => number;
   /** The size a listing gives a file, where it is not the file's own. */
   listedSize?: (name: string) => number | undefined;
+  /** The app's private storage, which a file's bytes are copied from. */
+  priv?: { store: Map<string, Uint8Array | "dir"> };
 } = {}) {
   const nodes = new Map<string, Node>([
     ["root", { id: "root", name: "", parent: null, bytes: null, mtime: 0 }],
@@ -127,7 +129,7 @@ export function fakeFolderAccess({
       answered.push(limit - room);
       return { parts };
     },
-    async create({ parent, name, data, dir }) {
+    async create({ parent, name, dir }) {
       calls.push("create");
       crash("create", name);
       node(parent);
@@ -137,15 +139,17 @@ export function fakeFolderAccess({
         id,
         name: got,
         parent,
-        bytes: dir ? null : data ? unb64(data) : new Uint8Array(),
+        bytes: dir ? null : new Uint8Array(),
         mtime: stamp(),
       });
       return { id, name: got };
     },
-    async write({ id, data }) {
+    async write({ id, from, skip }) {
       calls.push("write");
       const n = node(id);
-      const bytes = unb64(data);
+      const source = priv?.store.get(from);
+      if (!source || source === "dir") throw new Error(`nothing to write from at ${from}`);
+      const bytes = source.slice(skip);
       if (failOn?.("write", n.name)) {
         failOn = undefined;
         // Truncated, then the app died part-way through the new bytes.
@@ -154,6 +158,7 @@ export function fakeFolderAccess({
       }
       n.bytes = bytes;
       n.mtime = stamp();
+      return { size: bytes.length };
     },
     async rename({ id, name }) {
       calls.push("rename");
@@ -247,7 +252,7 @@ export const routedMemory =
   (memoryFiles: typeof MemoryFiles) =>
   ({ failOn }: { failOn?: (op: string, path: string) => boolean } = {}) => {
     const priv = memoryFiles();
-    const fake = fakeFolderAccess();
+    const fake = fakeFolderAccess({ priv });
     const routed = routedFiles(
       priv,
       folderFiles({ tree: "tree", root: "root" }, priv, fake.plugin),

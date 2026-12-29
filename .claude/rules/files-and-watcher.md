@@ -9,12 +9,12 @@
 - **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
   text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
 - **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
-- **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
-  fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
-  **reads bounded by bytes, a failed one no deletion** (`readEach`,
+- **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
+  by Android** (`largeWrites.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  **calls bounded by bytes, a failed read no deletion** (`readEach`,
   `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
-  `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
-  first. `moveToFolder.test.ts`.
+  `phoneVaultFolder.test.ts`. **App storage moves to an empty one**.
+  `moveToFolder.test.ts`.
 - Phone Recents: synced edit times by content hash. `editTimes.test.ts`.
 - Phone locations open by restart, share no folder. `locations.test.ts`.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
@@ -23,14 +23,14 @@
   stops uploads alone. Report proven progress; a press shows at once. `engine.test.ts`, `syncStatus.test.ts`.
 - Desktop claims a save, never a sync.
 - Undo Move to new note trashes only an unchanged file, its text back (`trashUntouchedNote`).
-- Desktop confirms several, counting folders' notes; one has Undo.
+- Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
-**One watch for the vault** (`treeWatcher.ts`), no file open per note.
+**One watch per vault** (`treeWatcher.ts`), not per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` echoes match bytes, however late**. A changed or missing file ends it.
+- **`write-note` echoes match bytes, however late**. A changed or gone file ends it.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
   Trash move's end forgets the file and looks again (`unlinkDone`).
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
