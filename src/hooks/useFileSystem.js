@@ -1125,17 +1125,29 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
     [takeFromDisk, refreshFolders, refreshVaults, flushAll],
   );
 
-  // Settings' Add folder…: the list gains a location; nothing switches.
-  // Answers whether one was chosen.
-  const addVault = useCallback(async (near) => {
-    const api = getAPI();
-    if (typeof api?.addVault !== "function") return false;
-    const list = await api.addVault(near);
-    if (list) setVaults(list);
-    return !!list;
-  }, []);
+  // Settings' Add location: the picker, then the list gains the folder and the
+  // app switches to it. Not over edits that can't be saved: a switch leaves
+  // them behind, so the location is only listed. Answers whether one was added.
+  const addVault = useCallback(
+    async (near) => {
+      const api = getAPI();
+      if (typeof api?.addVault !== "function") return false;
+      const added = await api.addVault(near);
+      if (!added) return false;
+      setVaults(added.vaults);
+      if (added.vaults.some((v) => v.current && v.path === added.dir)) return true;
+      if (await settleForRestart()) await changeNotesDir(added.dir);
+      else
+        onError?.(
+          "Location added. Boojy Notes stayed here because your latest edits couldn't be saved.",
+        );
+      return true;
+    },
+    // Deps deliberately not exhaustive: onError is not stable
+    [settleForRestart, changeNotesDir],
+  );
 
-  // Settings' Remove from list: the folder and its notes stay on disk.
+  // Settings' Remove location…: the folder and its notes stay on disk.
   const forgetVault = useCallback(async (dir) => {
     const api = getAPI();
     if (typeof api?.forgetVault !== "function") return;

@@ -5,7 +5,7 @@
  * the sidebar's edge and against the window's edge are what is being proved.
  */
 import { expect, test } from "@playwright/test";
-import { type AppHandle, launchApp } from "./harness";
+import { type AppHandle, launchApp, sleep } from "./harness";
 
 let h: AppHandle;
 
@@ -59,7 +59,6 @@ test("a chrome control names itself under the pointer, shortcut on a pill, whole
     const control = h.page.locator(`[aria-label='${name}']:not([inert] *)`);
     await expect(control, name).not.toHaveAttribute("title", /.*/);
   }
-  await expect(h.page.getByTestId("wordmark-settings-button")).not.toHaveAttribute("title", /.*/);
   await expect(h.page.locator("button[aria-label='Note actions']")).not.toHaveAttribute(
     "title",
     /.*/,
@@ -91,19 +90,12 @@ test("a chrome control names itself under the pointer, shortcut on a pill, whole
     "rgba(0, 0, 0, 0)",
   );
 
-  // The wordmark's says what the wordmark does, and leaving hides it.
-  const wordmark = h.page.getByTestId("wordmark-settings-button");
-  await hoverForChip(wordmark, /^Settings(⌘,|Ctrl\+,)$/);
-  // Under the pointer the N alone answers, anywhere on the word: the copy of
-  // it laid over the artwork is livelier, and the word itself is untouched
-  // (before this the whole word faded to 0.75).
-  const lit = wordmark.locator(".wordmark-lit img");
-  await expect(lit).toHaveCSS("filter", "saturate(1.6) brightness(1.1)");
-  await expect(wordmark).toHaveCSS("opacity", "1");
-  await expect(wordmark.getByTestId("wordmark")).toHaveCSS("filter", "none");
+  // Leaving hides it; the wordmark is a name, not a control, and has none.
   await h.page.mouse.move(400, 300);
   await expect(chip).toHaveCount(0);
-  await expect(lit).toHaveCSS("filter", "none");
+  await h.page.getByTestId("sidebar-wordmark").hover();
+  await sleep(TOOLTIP_REST_MS * 2);
+  await expect(chip).toHaveCount(0);
   expect(h.pageErrors).toEqual([]);
 });
 
@@ -138,8 +130,8 @@ test("keyboard focus shows the chip at once, and activating hides it", async () 
   const search = h.page.locator("[aria-label='Search notes']:not([inert] *)");
   // Reached by Tab, as a keyboard user reaches it: focus a script moves after
   // a click is not keyboard focus to the browser, and shows nothing.
-  await h.page.getByTestId("wordmark-settings-button").focus();
-  await h.page.keyboard.press("Tab");
+  await h.page.locator("[aria-label='Toggle sidebar']:not([inert] *)").focus();
+  await h.page.keyboard.press("Shift+Tab");
   await expect(search).toBeFocused();
   await expect(chip).toHaveText(/^Search notes/, { timeout: TOOLTIP_REST_MS / 2 });
   await h.page.keyboard.press("Escape");
@@ -148,25 +140,14 @@ test("keyboard focus shows the chip at once, and activating hides it", async () 
   expect(h.pageErrors).toEqual([]);
 });
 
-// Hover, click, and the button's chip is up; the menu or dialog that opened
+// Hover, click, and the button's chip is up; the menu that opened
 // takes focus and, closing, hands it back to the button with the pointer
 // elsewhere. That focus is a click's, not the keyboard's, and shows nothing
-// (before this the chip stayed up after Settings or the Sort menu closed).
-test("a chip does not come back when a closing menu or dialog hands focus to its button", async () => {
+// (before this the chip stayed up after the Sort menu closed).
+test("a chip does not come back when a closing menu hands focus to its button", async () => {
   h = await launchApp({ "Alpha.md": "Alpha starts here.\n" });
   await h.openNote("Alpha");
   const chip = h.page.getByTestId("chrome-tooltip");
-
-  const wordmark = h.page.getByTestId("wordmark-settings-button");
-  await hoverForChip(wordmark, /^Settings/);
-  await wordmark.click();
-  const settings = h.page.getByRole("dialog", { name: "Settings" });
-  await expect(settings).toBeVisible();
-  await expect(chip).toHaveCount(0);
-  await h.page.getByRole("button", { name: "Close settings" }).click();
-  await expect(settings).toBeHidden();
-  await expect(wordmark).toBeFocused();
-  await expect(chip).toHaveCount(0);
 
   const sort = h.page.getByRole("button", { name: "Sort", exact: true });
   await hoverForChip(sort, /^Sort/);

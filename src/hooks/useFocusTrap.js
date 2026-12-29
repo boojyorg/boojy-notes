@@ -90,7 +90,8 @@ export function useFocusTrap(containerRef, isOpen, initialFocus = "first") {
     const raf = requestAnimationFrame(focusFirst);
 
     const handleKeyDown = (e) => {
-      if (e.key !== "Tab") return;
+      // One already taken is a trap's inside this one (Settings' location details).
+      if (e.key !== "Tab" || e.defaultPrevented) return;
       const stops = tabStops(container);
       const active = document.activeElement;
       const at = stops.indexOf(active);

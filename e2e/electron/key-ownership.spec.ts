@@ -178,7 +178,7 @@ test("Cmd+N and Cmd+P do nothing while Settings is open; Escape closes it", asyn
   try {
     await h.openNote("Alpha");
     const title = h.page.getByRole("textbox", { name: "Note title" });
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await h.page.getByTestId("sidebar-settings-row").click();
     const settings = h.page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
 

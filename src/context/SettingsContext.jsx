@@ -7,7 +7,20 @@ const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
   // The phone starts in Settings after a storage location was opened from there.
-  const [settingsOpen, setSettingsOpen] = useState(() => settingsPageToOpen() !== null);
+  const [settingsOpen, setOpen] = useState(() => settingsPageToOpen() !== null);
+  // Settings' page: its rows, or the locations. It opens on its rows unless a
+  // caller then asks for the locations.
+  const [settingsPage, setSettingsPage] = useState(() =>
+    settingsPageToOpen() !== null ? "locations" : "main",
+  );
+  const setSettingsOpen = useCallback((open) => {
+    setOpen(open);
+    if (open) setSettingsPage("main");
+  }, []);
+  const openLocations = useCallback(() => {
+    setOpen(true);
+    setSettingsPage("locations");
+  }, []);
 
   // UI Scale state, driven by Settings and the Cmd+Plus/Minus/0 shortcuts.
   // It is the one size control; a stored `boojy-font-size` is never read.
@@ -53,6 +66,9 @@ export function SettingsProvider({ children }) {
     () => ({
       settingsOpen,
       setSettingsOpen,
+      settingsPage,
+      setSettingsPage,
+      openLocations,
       uiScale,
       setUiScale,
       autoUpdateEnabled,
@@ -63,6 +79,9 @@ export function SettingsProvider({ children }) {
     }),
     [
       settingsOpen,
+      setSettingsOpen,
+      settingsPage,
+      openLocations,
       uiScale,
       autoUpdateEnabled,
       changeAutoUpdate,

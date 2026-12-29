@@ -63,8 +63,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   While the Markdown view is on, a lit `</>` stands left of the ···, its room kept by the path band.
 - **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`) and `useAppKeyboard` runs what the key runs,
-  under the key's ownership rules. It rebuilds only when the window's
-  `menu-state` changes. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
+  under the key's ownership rules. It rebuilds only on `menu-state`. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
 - **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`), portalled, placed via `cssZoom`. A shortcut shown matches `useAppKeyboard`. `chrome-tooltips.spec.ts`.
 - **Shell keys live in `useAppKeyboard`.** `⌘[`/`⌘]` (Alt+←/→ elsewhere) walk the notes and files opened
   (`useNoteHistory`, memory only), as do the desktop's ← → before the path. `⌘K` is link,
@@ -76,15 +75,15 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Settings, setup and UI scale
 
-- **Spelling: a Mac's system chooses the language**, so that row opens Keyboard settings; elsewhere, a menu ticks them. `SpellingSection.test.tsx`.
-- **Interface size is one segmented control; a press applies at once**.
-- **Settings keeps the scale it opened with**, and never takes a transform. A menu inside it passes `overSettings` (else it stacks under) and owns Escape; only scale keys work over it. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
+- **Spelling: a Mac's system chooses the language**, so that row opens its settings; elsewhere, a menu. `SpellingRows.test.tsx`.
+- **Settings is one set of rows, desktop and phone** (`rows.tsx`): right, else under. Locations is a page inside (Escape is Back), Updates the footer's menu.
+- **Settings keeps the scale it opened with**, and never takes a transform. A menu inside passes `overSettings` and owns Escape; only scale keys work over it. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
-  resets Chromium's on `dom-ready`.
+  resets Chromium's.
 - **First-run setup** (`SetupDialog`, `PhoneSetup`): this device or Dropbox; nothing written
   until a keystroke. The desktop lists Dropbox folders (`DropboxFolders`). The phone: folder,
-  then one connect (`takeConnect`) over Home (`FirstConnect`), never by Settings; app storage only after a refusal. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
+  then one connect (`takeConnect`) over Home (`FirstConnect`), never by Settings; app storage only after a refusal. An added location's ends on Home; left, on Locations. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
 
 ## Motion is two clocks
 
@@ -135,8 +134,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
-- The wordmark opens Settings; per theme (`wordmarks.sh`), never the master PNG; hovered,
-  its N alone lights (`litMark`). `chrome-tooltips.spec.ts`.
+- **Settings is the foot's last row**. The wordmark, no control: per theme (`wordmarks.sh`).
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the

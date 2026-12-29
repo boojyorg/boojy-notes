@@ -1,34 +1,24 @@
 /**
  * Storage locations: the sidebar's list is named after the open location's
  * folder, and its menu (a click on the name, or ⌘O) switches between them and
- * says what the tree shows besides notes; Settings adds, and each row's ···
+ * says what the tree shows besides notes; Settings → Locations adds, and each row's ···
  * switches, renames (in the app alone), reveals and removes. Both list A–Z. Files that are not notes open in their own app; the attachment store
  * is its own row, hidden until asked for.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { launchApp, type AppHandle } from "./harness";
+import { addLocation, closeSettings, launchApp, openLocations, type AppHandle } from "./harness";
 
 const readConfig = (userData: string) =>
   JSON.parse(fs.readFileSync(path.join(userData, "config.json"), "utf-8"));
-
-/** Settings → Storage locations → Add folder…, answering the native picker with `dir`. */
-async function addLocation(h: AppHandle, dir: string) {
-  await h.app.evaluate(({ dialog }, d) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
-  }, dir);
-  await h.page.getByRole("button", { name: "Add folder…" }).click();
-  await expect(location(h, path.basename(dir))).toBeVisible();
-}
 
 /** Settings' row for the location named `name`. */
 const location = (h: AppHandle, name: string) =>
   h.page.getByRole("listitem", { name: new RegExp(`^${name},`) });
 
-/** The row's ··· menu, opened as a pointer does: the ··· shows on the row's hover. */
+/** The row's ··· menu. */
 async function locationMenu(h: AppHandle, name: string) {
-  await location(h, name).hover();
   await h.page.getByRole("button", { name: `${name} options` }).click();
   const menu = h.page.getByTestId("location-menu");
   await expect(menu).toBeVisible();
@@ -39,7 +29,7 @@ async function locationMenu(h: AppHandle, name: string) {
 const az = (names: string[]) =>
   [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
 
-test("a location added in Settings is listed without switching; Switch to and the menu switch", async () => {
+test("a location added in Settings is opened; a press, Switch to and the menu switch", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const home = path.basename(h.vault.dir);
@@ -65,16 +55,11 @@ test("a location added in Settings is listed without switching; Switch to and th
     await expect(menu).not.toContainText("Open folder");
     await menu.getByRole("menuitem", { name: "Manage storage locations…" }).click();
     const settings = h.page.getByRole("dialog", { name: "Settings" });
-    await expect(settings.getByRole("list", { name: "Storage locations" })).toBeInViewport();
+    await expect(settings.getByRole("list", { name: "Locations" })).toBeInViewport();
 
-    // Add folder… lists it and stays where it is.
+    // Add location lists it and opens it, Settings staying where it is.
     await addLocation(h, other);
-    await expect(label).toHaveText(home);
-    expect(readConfig(h.userData).notesDir).toBe(h.vault.dir);
-
-    // Switch to, in the row's ··· menu, switches at once, Settings staying open.
     const uni = location(h, "University");
-    await (await locationMenu(h, "University")).getByTestId("location-switch").click();
     await expect(label).toHaveText("University");
     await expect(uni.getByTestId("location-current").locator("svg")).toBeVisible();
     // The open one offers no Switch to.
@@ -82,12 +67,12 @@ test("a location added in Settings is listed without switching; Switch to and th
     await expect(open.getByTestId("location-switch")).toHaveCount(0);
     await h.page.keyboard.press("Escape");
 
-    // A click on a row switches too, and back again.
-    await location(h, home).click();
+    // Switch to, in the row's ··· menu, switches at once; so does a click on a row.
+    await (await locationMenu(h, home)).getByTestId("location-switch").click();
     await expect(label).toHaveText(home);
-    await location(h, "University").click();
+    await uni.getByRole("button", { name: /^University,/ }).click();
     await expect(label).toHaveText("University");
-    await h.page.keyboard.press("Escape");
+    await closeSettings(h.page);
     await expect(h.page.getByRole("treeitem").filter({ hasText: "Timetable" })).toBeVisible();
     await expect(h.page.getByRole("treeitem").filter({ hasText: "Alpha" })).toHaveCount(0);
     expect(readConfig(h.userData).notesDir).toBe(other);
@@ -118,15 +103,20 @@ test("a location gone from disk stays listed, muted and unchosen, and is never r
   try {
     const gone = path.join(path.dirname(h.vault.dir), "Old Journal");
     fs.mkdirSync(gone);
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await openLocations(h.page);
     await addLocation(h, gone);
+    await expect(h.page.getByTestId("vault-label")).toHaveText("Old Journal");
+    await (await locationMenu(h, path.basename(h.vault.dir)))
+      .getByTestId("location-switch")
+      .click();
+    await expect(h.page.getByTestId("vault-label")).toHaveText(path.basename(h.vault.dir));
     fs.rmSync(gone, { recursive: true });
-    await h.page.keyboard.press("Escape");
+    await closeSettings(h.page);
 
     // Settings, opened again, reads the list as it is now.
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await openLocations(h.page);
     await expect(location(h, "Old Journal")).toContainText("Not found");
-    await h.page.keyboard.press("Escape");
+    await closeSettings(h.page);
 
     const label = h.page.getByTestId("vault-label");
     await label.click();
@@ -138,12 +128,16 @@ test("a location gone from disk stays listed, muted and unchosen, and is never r
     await h.page.keyboard.press("Escape");
 
     // Settings says so too, keeping where it was; its menu offers only what
-    // can work, and Remove from list… removes it after asking.
-    await h.page.getByTestId("wordmark-settings-button").click();
+    // can work, and Remove location… removes it after asking.
+    await openLocations(h.page);
     const old = location(h, "Old Journal");
     await expect(old).toContainText("Old Journal · Not found");
     const oldMenu = await locationMenu(h, "Old Journal");
-    await expect(oldMenu.getByRole("menuitem")).toHaveText(["Rename…", "Remove from list…"]);
+    await expect(oldMenu.getByRole("menuitem")).toHaveText([
+      "Rename…",
+      "Location details",
+      "Remove location…",
+    ]);
     await oldMenu.getByTestId("location-remove").click();
     const ask = h.page.getByRole("alertdialog", { name: 'Remove "Old Journal" from Boojy Notes?' });
     await expect(ask).toContainText("The folder and its notes stay in");
@@ -231,9 +225,12 @@ test("removing the open location asks, switches to another, then removes it", as
     const home = path.basename(h.vault.dir);
     const other = path.join(path.dirname(h.vault.dir), "University");
     fs.mkdirSync(other);
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await openLocations(h.page);
     await addLocation(h, other);
     const settings = h.page.getByRole("dialog", { name: "Settings" });
+    await expect(h.page.getByTestId("vault-label")).toHaveText("University");
+    await (await locationMenu(h, home)).getByTestId("location-switch").click();
+    await expect(h.page.getByTestId("vault-label")).toHaveText(home);
     await (await locationMenu(h, home)).getByTestId("location-remove").click();
     const ask = h.page.getByRole("alertdialog", { name: `Remove "${home}" from Boojy Notes?` });
     await expect(ask).toContainText('switch to "University"');
@@ -249,35 +246,13 @@ test("removing the open location asks, switches to another, then removes it", as
   }
 });
 
-test("pointing anywhere along a location's row, the empty stretch included, shows its ···", async () => {
-  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
-  try {
-    await h.page.getByTestId("wordmark-settings-button").click();
-    const home = path.basename(h.vault.dir);
-    const row = location(h, home);
-    const more = h.page.getByRole("button", { name: `${home} options` });
-    // Transparent, not hidden, so Tab still reaches it.
-    const opacity = () => more.evaluate((el) => getComputedStyle(el).opacity);
-    await h.page.mouse.move(0, 0);
-    await expect.poll(opacity).toBe("0");
-    // Just left of the tick: nothing but the row itself.
-    const tick = await row.getByTestId("location-current").boundingBox();
-    if (!tick) throw new Error("row not laid out");
-    await h.page.mouse.move(tick.x - 20, tick.y + tick.height / 2);
-    await expect.poll(opacity).toBe("1");
-    expect(h.pageErrors).toEqual([]);
-  } finally {
-    await h.close();
-  }
-});
-
 test("Rename… names a location in the app alone; Escape keeps the old name; a blank name clears it", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const home = path.basename(h.vault.dir);
     const other = path.join(path.dirname(h.vault.dir), "University");
     fs.mkdirSync(other);
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await openLocations(h.page);
     await addLocation(h, other);
 
     // Escape cancels, and the blur that follows saves nothing.
@@ -304,6 +279,8 @@ test("Rename… names a location in the app alone; Escape keeps the old name; a 
     expect(fs.existsSync(other)).toBe(true);
 
     // The open one is named too, in the sidebar and after a restart.
+    await (await locationMenu(h, home)).getByTestId("location-switch").click();
+    await expect(h.page.getByTestId("vault-label")).toHaveText(home);
     await (await locationMenu(h, home)).getByTestId("location-rename").click();
     await h.page.getByRole("textbox", { name: `Name for ${home} in Boojy Notes` }).fill("Mine");
     await h.page.keyboard.press("Enter");
@@ -312,7 +289,7 @@ test("Rename… names a location in the app alone; Escape keeps the old name; a 
     await expect(h.page.getByTestId("vault-label")).toHaveText("Mine");
 
     // A blank name gives the folder's own name back.
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await openLocations(h.page);
     await (await locationMenu(h, "Mine")).getByTestId("location-rename").click();
     await h.page.getByRole("textbox", { name: `Name for ${home} in Boojy Notes` }).fill("   ");
     await h.page.keyboard.press("Enter");

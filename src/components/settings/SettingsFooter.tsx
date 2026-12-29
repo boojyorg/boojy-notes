@@ -1,6 +1,11 @@
+import type { ReactNode } from "react";
 import { version as appVersion } from "../../../package.json";
 import { useTheme } from "../../hooks/useTheme";
+import { isPhone } from "../../utils/platform";
 import { fromTouch } from "../../utils/touch";
+import { Lockup } from "../Wordmark";
+import { SettingsRule } from "./SettingsPrimitives";
+import { ROW_FONT } from "./rows";
 
 /** A quiet footer link: muted like the line, underlined on hover. */
 function FooterLink({ href, children }: { href: string; children: string }) {
@@ -22,15 +27,42 @@ function FooterLink({ href, children }: { href: string; children: string }) {
   );
 }
 
-/** Settings' quiet version line: the full version, the product page and the privacy policy. */
-export default function SettingsFooter() {
-  const { theme } = useTheme();
-  const { TEXT } = theme;
+/**
+ * Settings' foot: the app's name, who makes it and its version, then the
+ * product page and the privacy policy. `children` stand at its right (the
+ * desktop's Updates). It keeps to the bottom while there is room, and scrolls
+ * with the rest when there is not.
+ */
+export default function SettingsFooter({ children }: { children?: ReactNode }) {
+  const { TEXT } = useTheme().theme;
   return (
-    <div style={{ textAlign: "center", padding: "28px 0 4px", fontSize: 12, color: TEXT.muted }}>
-      Boojy Notes v{appVersion} ·{" "}
-      <FooterLink href="https://boojy.org/notes/">boojy.org/notes</FooterLink> ·{" "}
-      <FooterLink href="https://boojy.org/privacy/">Privacy</FooterLink>
+    <div style={{ marginTop: "auto", flexShrink: 0 }}>
+      <SettingsRule />
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px 16px",
+          paddingTop: 4,
+          fontSize: isPhone ? 13 : 12,
+          lineHeight: 1.6,
+          color: TEXT.muted,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ marginBottom: 6 }}>
+            <Lockup width={132} />
+          </div>
+          <div>Made by Tyr · v{appVersion}</div>
+          <div>
+            <FooterLink href="https://boojy.org/notes/">boojy.org/notes</FooterLink> ·{" "}
+            <FooterLink href="https://boojy.org/privacy/">Privacy</FooterLink>
+          </div>
+        </div>
+        {children && <div style={{ fontSize: ROW_FONT }}>{children}</div>}
+      </div>
     </div>
   );
 }

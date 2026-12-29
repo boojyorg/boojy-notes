@@ -13,12 +13,21 @@
  * storage on the next launch.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { MOD, SETTLE_MS, launchApp, setWidth, settled, sleep, type AppHandle } from "./harness";
+import {
+  chooseTheme,
+  MOD,
+  SETTLE_MS,
+  launchApp,
+  setWidth,
+  settled,
+  sleep,
+  type AppHandle,
+} from "./harness";
 
 const scale = (page: Page) => page.evaluate(() => document.documentElement.style.zoom);
 
 async function openSettings(h: AppHandle) {
-  await h.page.getByRole("button", { name: "Notes — open Settings" }).click();
+  await h.page.getByTestId("sidebar-settings-row").click();
   await expect(h.page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 }
 
@@ -159,13 +168,9 @@ test("opened at 50%, 100% and 200%: the pane fits the window and its controls wo
       expect(await pane.evaluate((el) => (el as HTMLElement).style.zoom)).toBe("");
       await expect(h.page.getByTestId("ui-scale-value")).toHaveText(`${size}%`);
 
-      // Its controls still work at that size: the theme pills and the chip on
+      // Its controls still work at that size: the theme menu and the chip on
       // the Close button, which is portalled out of the pane.
-      await h.page.getByRole("radio", { name: "Dark" }).click();
-      await expect(h.page.getByRole("radio", { name: "Dark" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      await chooseTheme(h.page, "Dark");
       // Re-hovered until the chip shows: the Linux runner's stray mouseout
       // cancels the chip's rest timer (chrome-tooltips.spec.ts does the same).
       await expect(async () => {
@@ -185,7 +190,7 @@ test("opened at 50%, 100% and 200%: the pane fits the window and its controls wo
           document.querySelector("[data-settings-pane]")?.contains(document.activeElement),
         ),
       ).toBe(true);
-      await h.page.getByRole("radio", { name: "Light" }).click();
+      await chooseTheme(h.page, "Light");
       await h.page.keyboard.press("Escape");
       await expect(pane).toHaveCount(0);
     }

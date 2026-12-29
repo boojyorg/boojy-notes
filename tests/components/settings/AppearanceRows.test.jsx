@@ -26,11 +26,9 @@ vi.mock("../../../src/context/SettingsContext", () => ({
   useSettings: () => ({ uiScale: mocks.uiScale, setUiScale: mocks.setUiScale }),
 }));
 
-import AppearanceTab from "../../../src/components/settings/AppearanceTab";
+import AppearanceRows from "../../../src/components/settings/AppearanceRows";
 
-// Three pills with a glyph and a word; the chosen one on the row-hover
-// ground in primary ink, never the accent (accent is never a desktop surface).
-describe("AppearanceTab", () => {
+describe("AppearanceRows", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
@@ -43,25 +41,25 @@ describe("AppearanceTab", () => {
     mocks.uiScale = 100;
   });
 
-  it("is a radiogroup of Light, Dark and System with the saved mode checked", () => {
-    render(<AppearanceTab SectionHeader={({ title }) => <h2>{title}</h2>} />);
-    const group = screen.getByRole("radiogroup", { name: "Appearance" });
-    const radios = screen.getAllByRole("radio");
-    expect(radios.map((r) => r.textContent)).toEqual(["Light", "Dark", "System"]);
-    expect(group).toContainElement(radios[0]);
-    expect(radios[0]).toHaveAttribute("aria-checked", "true");
-    expect(radios[2]).toHaveAttribute("aria-checked", "false");
-    // Selected: the neutral row ground, not the accent.
-    expect(radios[0].style.background).toBe("rgb(236, 236, 236)");
-    expect(radios[2].style.background).toBe("transparent");
+  it("shows the saved theme, and its menu ticks it among Light, Dark and System", () => {
+    render(<AppearanceRows />);
+    fireEvent.click(screen.getByRole("button", { name: "Theme, Light" }));
+    const rows = screen.getAllByRole("menuitemradio");
+    expect(rows.map((r) => r.textContent)).toEqual(["Light", "Dark", "System"]);
+    expect(rows.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
   });
 
-  it("stores the product's keys: System is 'auto'", () => {
-    render(<AppearanceTab SectionHeader={() => null} />);
-    fireEvent.click(screen.getByRole("radio", { name: "System" }));
-    expect(mocks.setThemeMode).toHaveBeenCalledWith("auto");
-    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(mocks.setThemeMode).toHaveBeenCalledWith("night");
+  it("stores the product's keys, and closes on a choice: System is 'auto'", () => {
+    render(<AppearanceRows />);
+    for (const [name, key] of [
+      ["System", "auto"],
+      ["Dark", "night"],
+    ]) {
+      fireEvent.click(screen.getByTestId("theme-choice"));
+      fireEvent.click(screen.getByRole("menuitemradio", { name }));
+      expect(mocks.setThemeMode).toHaveBeenLastCalledWith(key);
+      expect(screen.queryByRole("menu")).toBeNull();
+    }
   });
 
   // Interface size: the Cmd+± scale, given a control. Every press applies at
@@ -75,7 +73,7 @@ describe("AppearanceTab", () => {
     const smaller = () => screen.getByRole("button", { name: "Smaller" });
 
     it("applies every press at once, with no timer behind it", () => {
-      render(<AppearanceTab SectionHeader={() => null} />);
+      render(<AppearanceRows />);
       expect(figure()).toHaveTextContent("100%");
 
       fireEvent.click(larger());
@@ -87,7 +85,7 @@ describe("AppearanceTab", () => {
 
     it("steps through the presets and says so at the ends of the range", () => {
       mocks.uiScale = 200;
-      const { rerender } = render(<AppearanceTab SectionHeader={() => null} />);
+      const { rerender } = render(<AppearanceRows />);
       expect(larger()).toHaveAttribute("aria-disabled", "true");
       fireEvent.click(larger());
       expect(mocks.setUiScale).not.toHaveBeenCalled();
@@ -95,24 +93,24 @@ describe("AppearanceTab", () => {
       expect(mocks.setUiScale).toHaveBeenCalledWith(170);
 
       mocks.uiScale = 50;
-      rerender(<AppearanceTab SectionHeader={() => null} />);
+      rerender(<AppearanceRows />);
       expect(smaller()).toHaveAttribute("aria-disabled", "true");
       expect(larger()).not.toHaveAttribute("aria-disabled");
     });
 
     it("Reset is offered only off the default, and goes back to it", () => {
-      const { rerender } = render(<AppearanceTab SectionHeader={() => null} />);
+      const { rerender } = render(<AppearanceRows />);
       expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
 
       mocks.uiScale = 133;
-      rerender(<AppearanceTab SectionHeader={() => null} />);
+      rerender(<AppearanceRows />);
       fireEvent.click(screen.getByRole("button", { name: "Reset" }));
       expect(mocks.setUiScale).toHaveBeenCalledExactlyOnceWith(100);
     });
 
     it("the figure takes a typed percentage, on Enter or on leaving the field", () => {
       mocks.uiScale = 120;
-      render(<AppearanceTab SectionHeader={() => null} />);
+      render(<AppearanceRows />);
       fireEvent.click(figure());
 
       const field = screen.getByTestId("ui-scale-input");
@@ -134,7 +132,7 @@ describe("AppearanceTab", () => {
     });
 
     it("Escape cancels the edit, and the blur it causes commits nothing", () => {
-      render(<AppearanceTab SectionHeader={() => null} />);
+      render(<AppearanceRows />);
       fireEvent.click(figure());
       const field = screen.getByTestId("ui-scale-input");
       fireEvent.change(field, { target: { value: "77" } });
@@ -149,12 +147,12 @@ describe("AppearanceTab", () => {
     // An unfinished edit must never land on top of something newer: a shortcut
     // (which works while Settings is open) or Reset takes it with it.
     it("a scale from anywhere else cancels an unfinished edit", () => {
-      const { rerender } = render(<AppearanceTab SectionHeader={() => null} />);
+      const { rerender } = render(<AppearanceRows />);
       fireEvent.click(figure());
       fireEvent.change(screen.getByTestId("ui-scale-input"), { target: { value: "77" } });
 
       mocks.uiScale = 150;
-      rerender(<AppearanceTab SectionHeader={() => null} />);
+      rerender(<AppearanceRows />);
       expect(screen.queryByTestId("ui-scale-input")).toBeNull();
       expect(figure()).toHaveTextContent("150%");
       expect(mocks.setUiScale).not.toHaveBeenCalled();
@@ -162,7 +160,7 @@ describe("AppearanceTab", () => {
 
     it("pressing Reset with the field open resets, and drops what was typed", () => {
       mocks.uiScale = 133;
-      render(<AppearanceTab SectionHeader={() => null} />);
+      render(<AppearanceRows />);
       fireEvent.click(figure());
       fireEvent.change(screen.getByTestId("ui-scale-input"), { target: { value: "77" } });
       const reset = screen.getByRole("button", { name: "Reset" });

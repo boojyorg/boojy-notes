@@ -33,7 +33,7 @@ import { clearCopied, copyNotes } from "./moveToFolder";
 import { watchOutside } from "./outsideWatch";
 import { routedFiles } from "./routedFiles";
 import { settingsPageToOpen } from "./reopenSettings";
-import { firstConnectPage, startWithConnect } from "./startConnect";
+import { connectWasAsked, firstConnectPage, startWithConnect } from "./startConnect";
 import { selectWordAt } from "./selectWord";
 import { anyUnsaved, type PutBack } from "./unsaved";
 import { hasBeenUsed, readStorage, startFor, writeChoice } from "./storageChoice";
@@ -252,8 +252,8 @@ async function startIn(
   });
 }
 
-/** What Add a location… came to: nothing is said of a picker that was left. */
-export type AddAnswer = "added" | "cancelled" | "refused" | "in-use";
+/** What Add location came to: the new location's id, or why none; nothing is said of a picker that was left. */
+export type AddAnswer = { added: string } | "cancelled" | "refused" | "in-use";
 
 /** What a press on "Move notes to a folder…" came to; `moving` is followed by a restart. */
 export type MoveAnswer = "moving" | "cancelled" | "refused" | "not-empty" | "in-use";
@@ -318,6 +318,11 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const kept = await keptOf(root, locations);
   const others = foldersElsewhere(kept, locations.open);
   const folder = await notesFolder(priv, others);
+  // A location just added for Dropbox: it is open now, so it can connect.
+  const connects = connectWasAsked(locations.open);
+  if (connects && !kept.find((k) => k.id === locations.open)?.binding) {
+    await startWithConnect("added");
+  }
   // With a folder, the vault is the folder's and the rest stays private.
   const files: FileOps = folder ? routedFiles(priv, folderFiles(folder, priv), VAULT) : priv;
   await files.recover("vault");
@@ -380,9 +385,9 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         return startIn(root, vault.atRest, { ...locations, open: id }, saved, before);
       },
       /**
-       * Adds a folder as a location, as the desktop's Add folder… does:
+       * Adds a folder as a location, as the desktop's Add location does:
        * Android's folder screen, and the folder taken joins the list under
-       * its own name. The open location stays open. Its choice is written
+       * its own name. Opening it is the caller's (`open`). Its choice is written
        * before the list, so a location listed always knows its folder.
        */
       add: async (): Promise<AddAnswer> => {
@@ -409,7 +414,7 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         await writeChoice(scopedFiles(root, prefixOf(id)), "folder", { folder: picked });
         await writeLocations(root, next);
         locations = next;
-        return "added";
+        return { added: id };
       },
       /** A name in the app alone: its folder, and its Dropbox folder, keep theirs. */
       rename: async (id: string, name: string) => {

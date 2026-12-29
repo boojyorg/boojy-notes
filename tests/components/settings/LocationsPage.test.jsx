@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/hooks/useTheme", () => ({
@@ -22,14 +22,12 @@ vi.mock("../../../src/hooks/useTheme", () => ({
   }),
 }));
 
-import StorageTab from "../../../src/components/settings/StorageTab";
+import LocationsPage, { vaultFacts } from "../../../src/components/settings/LocationsPage";
 
-const Header = ({ title }) => <h2>{title}</h2>;
-
-// Settings → Storage locations: every location, A–Z as the main process
+// Settings → Locations: every location, A–Z as the main process
 // sends them, the open one ticked. A row's ··· opens Switch to, Rename…,
-// Show in Finder and Remove from list…, leaving out what cannot work there.
-// Rename is the name in the app alone; Add folder… adds without switching.
+// Show in Finder, Location details and Remove location…, leaving out what cannot
+// work there. Rename is the name in the app alone.
 const VAULTS = [
   {
     path: "/Users/tyr/Documents/University/2026 Semester 1/Notes",
@@ -59,14 +57,14 @@ const VAULTS = [
 
 const renderTab = (props = {}) =>
   render(
-    <StorageTab
-      SectionHeader={Header}
+    <LocationsPage
       vaults={VAULTS}
       switchVault={vi.fn()}
       addVault={vi.fn()}
       forgetVault={vi.fn()}
       renameVault={vi.fn()}
       revealVault={vi.fn()}
+      onDetails={vi.fn()}
       {...props}
     />,
   );
@@ -95,7 +93,7 @@ const openMenu = (utils, name) => {
   return utils.getAllByRole("menuitem").map((el) => el.textContent);
 };
 
-describe("StorageTab (Storage locations)", () => {
+describe("LocationsPage", () => {
   afterEach(cleanup);
 
   it("is one row a location, in the order given, the open one ticked", () => {
@@ -107,7 +105,7 @@ describe("StorageTab (Storage locations)", () => {
     expect(rows[0]).toContainElement(getByTestId("location-current"));
   });
 
-  it("shows the whole path, cut in the middle, and a missing one's with Not found", () => {
+  it("shows the whole path, and a missing one's with Not found", () => {
     const { getAllByTestId } = renderTab();
     const [notes, old] = getAllByTestId("settings-location-row");
     expect(notes).toHaveTextContent("Notes~/Documents/University/2026 Semester 1/Notes");
@@ -120,16 +118,18 @@ describe("StorageTab (Storage locations)", () => {
       "Switch to",
       "Rename…",
       expect.stringMatching(/Show in (Finder|folder)/),
-      "Remove from list…",
+      "Location details",
+      "Remove location…",
     ]);
     fireEvent.keyDown(utils.getByRole("menu"), { key: "Escape" });
     expect(openMenu(utils, "Notes")).toEqual([
       "Rename…",
       expect.stringMatching(/Show in (Finder|folder)/),
-      "Remove from list…",
+      "Location details",
+      "Remove location…",
     ]);
     fireEvent.keyDown(utils.getByRole("menu"), { key: "Escape" });
-    expect(openMenu(utils, "Old")).toEqual(["Rename…", "Remove from list…"]);
+    expect(openMenu(utils, "Old")).toEqual(["Rename…", "Location details", "Remove location…"]);
   });
 
   it("switches, reveals and removes from the menu", () => {
@@ -157,16 +157,16 @@ describe("StorageTab (Storage locations)", () => {
     fireEvent.click(utils.getByRole("button", { name: "Uni options" }));
     expect(switchVault).not.toHaveBeenCalled();
     fireEvent.keyDown(utils.getByRole("menu"), { key: "Escape" });
-    fireEvent.click(uni);
+    fireEvent.click(within(uni).getByRole("button", { name: /^Uni, / }));
     expect(switchVault).toHaveBeenCalledWith("/Users/tyr/Uni");
   });
 
   it("offers no Remove on the last location that can be open", () => {
     const utils = renderTab({ vaults: [VAULTS[0], VAULTS[1]] });
-    expect(openMenu(utils, "Notes")).not.toContain("Remove from list…");
+    expect(openMenu(utils, "Notes")).not.toContain("Remove location…");
     cleanup();
     const alone = renderTab({ vaults: [VAULTS[0]] });
-    expect(openMenu(alone, "Notes")).not.toContain("Remove from list…");
+    expect(openMenu(alone, "Notes")).not.toContain("Remove location…");
   });
 
   it("renames once on Enter, the blur after it saving nothing more", () => {
@@ -201,36 +201,52 @@ describe("StorageTab (Storage locations)", () => {
     expect(renameVault).not.toHaveBeenCalled();
   });
 
-  it("adds with Add folder…", () => {
-    const addVault = vi.fn();
-    const { getByRole } = renderTab({ addVault });
-    fireEvent.click(getByRole("button", { name: "Add folder…" }));
-    expect(addVault).toHaveBeenCalled();
+  it("tells a location's details whole, and no sync it can't know of", () => {
+    const onDetails = vi.fn();
+    const utils = renderTab({ onDetails });
+    openMenu(utils, "Notes");
+    fireEvent.click(utils.getByTestId("location-details-open"));
+    expect(onDetails).toHaveBeenCalledWith(VAULTS[0]);
+    expect(vaultFacts(VAULTS[0])).toEqual([
+      ["Name", "Notes"],
+      [expect.stringMatching(/^On this (Mac|computer)$/), VAULTS[0].path],
+    ]);
+    expect(vaultFacts(VAULTS[1])[1][1]).toBe("/Volumes/X/Old (not found)");
   });
 
-  it("Add Dropbox folder… looks only when pressed, stays for a picker left, and Cancel goes back", async () => {
+  /** Add location's choice, by its test id. */
+  const add = (utils, choice) => {
+    fireEvent.click(utils.getByRole("button", { name: "Add location" }));
+    fireEvent.click(utils.getByTestId(choice));
+  };
+
+  it("adds a folder on this computer through the picker", () => {
+    const addVault = vi.fn();
+    add(renderTab({ addVault }), "location-add-here");
+    expect(addVault).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("Dropbox looks only when chosen, stays for a picker left, and Cancel goes back", async () => {
     const at = "/Users/tyr/Dropbox/Apps/Boojy Notes";
     const detectDropbox = vi.fn(async () => [{ root: "/Users/tyr/Dropbox", notesDir: at }]);
     window.electronAPI = { detectDropbox };
     const addVault = vi.fn(async () => false);
-    const switchVault = vi.fn();
-    const { getByRole, findByRole, queryByRole } = renderTab({ addVault, switchVault });
+    const utils = renderTab({ addVault });
+    const { getByRole, findByRole, queryByRole } = utils;
     expect(detectDropbox).not.toHaveBeenCalled();
-    fireEvent.click(getByRole("button", { name: "Add Dropbox folder…" }));
+    add(utils, "location-add-dropbox");
     fireEvent.click(await findByRole("button", { name: `Choose… ${at}` }));
     expect(addVault).toHaveBeenLastCalledWith(at);
     await Promise.resolve();
     expect(getByRole("group", { name: "Add Dropbox folder" })).toBeInTheDocument();
-
     fireEvent.click(getByRole("button", { name: "Cancel" }));
-    expect(getByRole("button", { name: "Add Dropbox folder…" })).toHaveFocus();
+    expect(getByRole("button", { name: "Add location" })).toBeInTheDocument();
 
-    fireEvent.click(getByRole("button", { name: "Add Dropbox folder…" }));
+    add(utils, "location-add-dropbox");
     addVault.mockResolvedValueOnce(true);
     fireEvent.click(getByRole("button", { name: "Choose folder…" }));
     await waitFor(() => expect(queryByRole("group")).toBeNull());
     expect(addVault).toHaveBeenLastCalledWith(undefined);
-    expect(switchVault).not.toHaveBeenCalled();
     delete window.electronAPI;
   });
 });

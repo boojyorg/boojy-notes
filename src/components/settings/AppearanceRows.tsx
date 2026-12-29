@@ -3,8 +3,11 @@ import { useTheme } from "../../hooks/useTheme";
 import { useSettings } from "../../context/SettingsContext";
 import { SCALE_DEFAULT, parseScale, stepScale } from "../../utils/uiScale";
 import { SCALE_MAX, SCALE_MIN } from "../../utils/uiScale";
+import { TOUCH } from "../../constants/layout";
+import { isPhone } from "../../utils/platform";
 import { MinusIcon, MonitorIcon, MoonIcon, PlusIcon, SunIcon } from "../Icons";
 import { Segment, SegmentGroup } from "../Segmented";
+import { Dropdown, SettingRow } from "./rows";
 
 /** Stored keys stay "day"/"night"/"auto" so every saved preference keeps
  *  working; the product words are Light / Dark / System. */
@@ -12,61 +15,31 @@ const MODES = [
   ["day", "Light", SunIcon],
   ["night", "Dark", MoonIcon],
   ["auto", "System", MonitorIcon],
-];
+] as const;
 
-/**
- * The appearance choice as three pills, shared by Settings and setup: a
- * Lucide glyph and the word, the chosen one on the row-hover ground in
- * primary ink and nothing in the accent (accent is never a desktop surface).
- * A radiogroup, so the arrows move between them as a picker's do.
- */
-export function ThemePills() {
-  const { theme, themeMode, setThemeMode } = useTheme();
-  const { BG, TEXT } = theme;
+function ThemeRow() {
+  const { themeMode, setThemeMode } = useTheme();
   return (
-    <div
-      role="radiogroup"
-      aria-label="Appearance"
-      style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: -12 }}
-    >
-      {MODES.map(([mode, label, Icon]) => {
-        const selected = themeMode === mode;
-        return (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            className="theme-pill"
-            onClick={() => setThemeMode(mode)}
-            style={{
-              height: 32,
-              padding: "0 14px 0 12px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              border: "none",
-              borderRadius: 12,
-              background: selected ? BG.hover : "transparent",
-              color: selected ? TEXT.primary : TEXT.secondary,
-              fontSize: 14,
-              fontWeight: 500,
-              fontFamily: "inherit",
-              cursor: "pointer",
-              transition: "background var(--motion-fast), color var(--motion-fast)",
-            }}
-          >
-            <Icon />
-            <span>{label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <SettingRow label="Theme">
+      <Dropdown
+        label="Theme"
+        testId="theme-choice"
+        items={MODES.map(([mode, label, Icon]) => ({
+          label,
+          icon: <Icon />,
+          role: "menuitemradio" as const,
+          checked: themeMode === mode,
+          action: () => setThemeMode(mode),
+        }))}
+      >
+        {MODES.find(([mode]) => mode === themeMode)?.[1] ?? "System"}
+      </Dropdown>
+    </SettingRow>
   );
 }
 
 /**
- * Settings → Appearance → Interface size: how big the app draws everything,
+ * Settings → Interface size: how big the app draws everything,
  * the `Cmd+±` scale given a control, so the app says the feature exists,
  * what scale you are on, and the way back.
  *
@@ -88,8 +61,11 @@ export function ThemePills() {
 function InterfaceSize() {
   const { theme } = useTheme();
   const { TEXT } = theme;
-  const { uiScale, setUiScale } = useSettings();
-  const [typing, setTyping] = useState(null);
+  const { uiScale, setUiScale } = useSettings() as {
+    uiScale: number;
+    setUiScale: (scale: number) => void;
+  };
+  const [typing, setTyping] = useState<string | null>(null);
   // The scale the row itself last asked for, so one that arrives from anywhere
   // else can be told apart — and take an unfinished edit with it.
   const askedRef = useRef(uiScale);
@@ -97,7 +73,7 @@ function InterfaceSize() {
   const cancelledRef = useRef(false);
 
   const apply = useCallback(
-    (next) => {
+    (next: number) => {
       askedRef.current = next;
       setUiScale(next);
     },
@@ -115,23 +91,18 @@ function InterfaceSize() {
       cancelledRef.current = false;
       return;
     }
-    const next = parseScale(typing);
+    const next = parseScale(typing ?? "");
     setTyping(null);
     if (next !== null && next !== uiScale) apply(next);
   };
 
-  const bump = (direction) => {
+  const bump = (direction: number) => {
     const next = stepScale(uiScale, direction);
     if (next !== uiScale) apply(next);
   };
 
   return (
-    <div
-      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 30 }}
-    >
-      <div id="interface-size-label" style={{ fontSize: 14, color: TEXT.primary }}>
-        Interface size
-      </div>
+    <SettingRow label={<span id="interface-size-label">Interface size</span>}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         {/* No surface, as the notes folder path: information until the pointer
             reaches it (`settingsStyles`). Only off the default. */}
@@ -154,6 +125,7 @@ function InterfaceSize() {
               background: "transparent",
               padding: "4px 2px",
               color: TEXT.secondary,
+              minHeight: isPhone ? TOUCH - 4 : undefined,
               fontSize: 13,
               fontWeight: 500,
               fontFamily: "inherit",
@@ -164,7 +136,10 @@ function InterfaceSize() {
             Reset
           </button>
         )}
-        <SegmentGroup aria-labelledby="interface-size-label">
+        <SegmentGroup
+          aria-labelledby="interface-size-label"
+          style={isPhone ? { height: TOUCH - 4 } : undefined}
+        >
           <Segment aria-label="Smaller" disabled={uiScale <= SCALE_MIN} onClick={() => bump(-1)}>
             <MinusIcon size={14} />
           </Segment>
@@ -242,16 +217,16 @@ function InterfaceSize() {
           </Segment>
         </SegmentGroup>
       </div>
-    </div>
+    </SettingRow>
   );
 }
 
-export default function AppearanceTab({ SectionHeader }) {
+/** Theme and Interface size: Settings' first rows, on the desktop and the phone. */
+export default function AppearanceRows() {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <SectionHeader title="Appearance" />
-      <ThemePills />
+    <>
+      <ThemeRow />
       <InterfaceSize />
-    </div>
+    </>
   );
 }

@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsProvider } from "../../src/context/SettingsContext";
 import { ThemeProvider } from "../../src/context/ThemeContext";
 import type { LocationRow } from "../../src/phone/locations";
-import PhoneSettings, { removeHeldPrompt, removePrompt } from "../../src/phone/PhoneSettings";
+import { removeHeldPrompt, removePrompt } from "../../src/phone/PhoneLocations";
+import PhoneSettings from "../../src/phone/PhoneSettings";
+import { connectWasAsked } from "../../src/phone/startConnect";
 import { settingsToReopen } from "../../src/phone/reopenSettings";
 import type { PhoneStorage } from "../../src/phone/usePhoneStorage";
 import type { PhoneSync } from "../../src/phone/useSyncStatus";
@@ -61,7 +63,7 @@ const storageOf = (over: Partial<PhoneStorage> = {}): PhoneStorage => ({
   moveToFolder: undefined,
   locations: [MAIN],
   openLocation: vi.fn(async () => true),
-  addLocation: vi.fn(async () => true),
+  addLocation: vi.fn(async () => "new" as string | null),
   renameLocation: vi.fn(async () => true),
   removeLocation: vi.fn(async () => true),
   ...over,
@@ -79,6 +81,9 @@ const show = (
     </ThemeProvider>
   );
   const { rerender } = render(page(s));
+  // The locations have a page of their own inside Settings.
+  const way = screen.queryByTestId("settings-locations");
+  if (way) fireEvent.click(way);
   /** Sync has moved on behind the page. */
   const now = (next: PhoneSync) => rerender(page(next));
   return { onClose, confirm, now };
@@ -87,18 +92,20 @@ const menuOf = (id: string) => {
   fireEvent.click(screen.getByTestId(`location-more-${id}`));
   return screen.getAllByRole("menuitem").map((el) => el.textContent);
 };
+const rowLabel = (id: string) =>
+  screen.getByTestId(`location-${id}`).closest("[role=listitem]")?.getAttribute("aria-label");
 const rowText = (id: string) => screen.getByTestId(`location-${id}`).textContent;
 
 describe("Settings on the phone", () => {
   // One list, as the desktop's: no section for the folder and another for Dropbox.
   it("lists the storage locations, each by its name, the open one ticked", () => {
     show(sync({ status: SYNCED }), storageOf({ locations: [MAIN, WORK] }));
-    expect(screen.getByText("Storage locations")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Locations" })).toBeTruthy();
     // The open one follows sync as it is now: its Dropbox folder names it.
     expect(rowText("main")).toBe("Personal");
     expect(rowText("w")).toBe("Work");
-    expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(/, open$/);
-    expect(screen.getByTestId("location-w").getAttribute("aria-label")).not.toMatch(/open/);
+    expect(rowLabel("main")).toMatch(/, open$/);
+    expect(rowLabel("w")).not.toMatch(/open/);
     expect(screen.queryByText("Notes folder")).toBeNull();
     expect(screen.queryByText(/On a computer/)).toBeNull();
   });
@@ -177,7 +184,7 @@ describe("Settings on the phone", () => {
     expect(rowText("main")).toBe(
       "Personalalex@example.comCan't reach Dropbox. Changes will sync when it can be reached.",
     );
-    expect(screen.getByTestId("location-main").getAttribute("aria-label")).toMatch(
+    expect(rowLabel("main")).toMatch(
       /^Personal, alex@example\.com, Can't reach Dropbox\. Changes will sync when it can be reached\., open$/,
     );
     now(sync({ status: OFF }));
@@ -226,7 +233,7 @@ describe("Settings on the phone", () => {
         "Documents/Work",
         expect.any(String),
       ]);
-      fireEvent.click(page().getByRole("button", { name: "Back" }));
+      fireEvent.click(page().getByRole("button", { name: "Close details" }));
       expect(screen.queryByRole("dialog", { name: "Location details" })).toBeNull();
       open("main");
       expect(facts()).toEqual([
@@ -350,7 +357,7 @@ describe("Settings on the phone", () => {
   describe("a closed location's menu", () => {
     it("tells of it, renames it or removes it, and nothing else", () => {
       show(sync(), storageOf({ locations: [MAIN, WORK] }));
-      expect(menuOf("w")).toEqual(["Location details", "Rename…", "Remove from list…"]);
+      expect(menuOf("w")).toEqual(["Location details", "Rename…", "Remove location…"]);
     });
 
     it("removes it only once asked, saying its folder and its Dropbox stay", async () => {
@@ -358,7 +365,7 @@ describe("Settings on the phone", () => {
       const confirm = vi.fn(async () => false);
       show(sync(), storage, { confirm });
       menuOf("w");
-      fireEvent.click(screen.getByText("Remove from list…"));
+      fireEvent.click(screen.getByText("Remove location…"));
       await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
       expect(confirm.mock.calls[0][0]).toMatchObject({
         message: "The folder and its notes stay in Documents/Work. Nothing in Dropbox changes.",
@@ -367,7 +374,7 @@ describe("Settings on the phone", () => {
       expect(storage.removeLocation).not.toHaveBeenCalled();
       confirm.mockResolvedValueOnce(true);
       menuOf("w");
-      fireEvent.click(screen.getByText("Remove from list…"));
+      fireEvent.click(screen.getByText("Remove location…"));
       await waitFor(() => expect(storage.removeLocation).toHaveBeenCalledWith("w"));
     });
 
@@ -557,21 +564,66 @@ describe("Settings on the phone", () => {
     });
   });
 
-  // The desktop's Add folder…: no page of the app's own, only Android's folder screen.
   describe("adding a storage location", () => {
-    it("asks for nothing itself: the press goes straight to the folder", () => {
+    const add = (choice: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Add location" }));
+      fireEvent.click(screen.getByTestId(choice));
+    };
+
+    it("goes straight to Android's folder screen, then opens the folder added, back in Settings", async () => {
       const storage = storageOf();
       show(sync(), storage);
-      fireEvent.click(screen.getByTestId("location-add"));
+      add("location-add-here");
       expect(storage.addLocation).toHaveBeenCalledOnce();
-      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      await waitFor(() =>
+        expect(storage.openLocation).toHaveBeenCalledWith("new", expect.any(Promise)),
+      );
+      expect(settingsToReopen()).toBe(true);
+      expect(connectWasAsked("new")).toBe(false);
     });
 
-    it("lists and offers nothing where the app has no locations (a browser)", () => {
+    it("for Dropbox opens it to connect there, not in Settings", async () => {
+      const storage = storageOf();
+      show(sync(), storage);
+      add("location-add-dropbox");
+      await waitFor(() => expect(storage.openLocation).toHaveBeenCalledOnce());
+      expect(settingsToReopen()).toBe(false);
+      expect(connectWasAsked("new")).toBe(true);
+    });
+
+    // Its edits could not be saved, or the folder screen was left: no later start acts on it.
+    it("asks nothing of a later start when it could not be opened, or none was added", async () => {
+      const openLocation = vi.fn(async () => false);
+      show(sync(), storageOf({ openLocation }));
+      add("location-add-dropbox");
+      await waitFor(() => expect(openLocation).toHaveBeenCalledOnce());
+      await waitFor(() => expect(connectWasAsked("new")).toBe(false));
+      cleanup();
+      const left = storageOf({ addLocation: vi.fn(async () => null) });
+      show(sync(), left);
+      add("location-add-here");
+      await waitFor(() => expect(left.addLocation).toHaveBeenCalledOnce());
+      expect(left.openLocation).not.toHaveBeenCalled();
+    });
+
+    it("offers no Dropbox without sync, and no locations where the app has none (a browser)", () => {
+      show(null);
+      fireEvent.click(screen.getByRole("button", { name: "Add location" }));
+      expect(screen.queryByTestId("location-add-dropbox")).toBeNull();
+      cleanup();
       show(sync(), storageOf({ locations: [] }));
       expect(screen.queryByTestId("location-add")).toBeNull();
-      expect(screen.queryByText("Storage locations")).toBeNull();
+      expect(screen.queryByText("Locations")).toBeNull();
     });
+  });
+
+  it("goes back from Locations to the rows, then out", () => {
+    const { onClose } = show(sync());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("settings-locations").textContent).toBe("LocationsPhone");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   // Try again would only ask once more: the two answers stand in its place.
@@ -702,19 +754,22 @@ describe("Settings on the phone", () => {
 
   it("goes back on its arrow and on Escape, but an open menu takes its own Escape", () => {
     const { onClose } = show(sync());
+    fireEvent.click(screen.getByTestId("location-more-main"));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.getByRole("list", { name: "Locations" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByTestId("location-more-main"));
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   // The phone has no keys for the interface size: Settings is the only way to it.
   it("keeps the interface size beside the theme", () => {
     show(sync());
-    expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("theme-choice")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Larger" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Smaller" })).toBeTruthy();
   });
@@ -754,6 +809,7 @@ describe("Settings on the phone", () => {
   // Back then was no one's, and Android's Back put the app in the background.
   it("goes back on Escape while a closed menu's leaving copy is still there", () => {
     const { onClose } = show(sync());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     const ghost = document.createElement("div");
     ghost.setAttribute("role", "menu");
     ghost.className = "motion-ghost";

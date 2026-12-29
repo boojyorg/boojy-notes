@@ -27,6 +27,10 @@ interface DialogShellProps {
   title: ReactNode;
   /** Every way out: ×, Escape, a click on the scrim. */
   onClose: () => void;
+  /** Escape's own way, where it is a step back rather than out. */
+  onEscape?: () => void;
+  /** False while a dialog standing over this one takes Escape. */
+  takesEscape?: boolean;
   closeAriaLabel?: string;
   width: number;
   padding: string;
@@ -57,6 +61,8 @@ export function DialogShell({
   label,
   title,
   onClose,
+  onEscape = onClose,
+  takesEscape = true,
   closeAriaLabel,
   width,
   padding,
@@ -74,7 +80,7 @@ export function DialogShell({
   useExitGhost(scrimRef, open);
   useExitGhost(centreRef, open);
 
-  useModalEscape(open, onClose);
+  useModalEscape(open && takesEscape, onEscape);
 
   if (!open) return null;
 

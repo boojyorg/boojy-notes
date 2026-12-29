@@ -46,7 +46,7 @@ export function removeLocationPrompt(vault: StorageLocation, next?: StorageLocat
   }
   return {
     title: `Remove "${vault.name}" from Boojy Notes?`,
-    message: `${stays} You can add it again with Add folder….`,
+    message: `${stays} You can add it again with Add location.`,
     confirmLabel: "Remove",
     danger: false,
   };

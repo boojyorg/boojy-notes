@@ -1,85 +1,142 @@
 /**
- * Settings on the desktop (2026-09-17): one pane on the palette's surface.
- * Storage locations: each row's name and place are its Show in Finder
- * control; Add folder… lists a folder without switching, and cancelling the
- * picker adds nothing. The appearance pills persist.
+ * Settings on the desktop: one pane, its rows, and Locations as a page inside
+ * it. Adding a location opens it once the open notes are saved; leaving the
+ * picker adds nothing. The theme persists.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+  addLocation,
   answerPicker,
   appGround,
+  chooseTheme,
+  closeSettings,
   dropboxSays,
+  END_OF_LINE,
   launchApp,
+  MOD,
+  openLocations,
   pickerStarts,
   type AppHandle,
 } from "./harness";
 
 const openSettings = async (h: AppHandle) => {
-  await h.page.getByTestId("wordmark-settings-button").click();
+  await h.page.getByTestId("sidebar-settings-row").click();
   const settings = h.page.getByRole("dialog", { name: "Settings" });
   await expect(settings).toBeVisible();
   return settings;
+};
+const atLocations = async (h: AppHandle) => {
+  await openLocations(h.page);
+  return h.page.getByRole("dialog", { name: "Settings" });
 };
 
 test("the open location is ticked; its ··· menu leaves out what cannot work", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
-    const settings = await openSettings(h);
+    const settings = await atLocations(h);
     const row = settings.getByTestId("settings-location-row");
     await expect(row.getByTestId("location-current").locator("svg")).toBeVisible();
     await expect(row).toContainText(path.basename(h.vault.dir));
     const more = settings.getByRole("button", { name: `${path.basename(h.vault.dir)} options` });
-    await row.hover();
     await more.click();
     const menu = h.page.getByTestId("location-menu");
     // The only location, and the open one: nothing to switch to, nothing to remove.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Rename…", /Show in (Finder|folder)/]);
-    // At once, before focus has reached the menu: the menu's Escape, not Settings'.
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "Rename…",
+      /Show in (Finder|folder)/,
+      "Location details",
+    ]);
+    // At once, before focus has reached the menu: the menu's Escape, not the page's.
     await h.page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-    await expect(settings).toBeVisible();
+    await expect(row).toBeVisible();
+
+    // Details, a small dialog over the page; Escape closes it, then goes back, then closes.
+    await more.click();
+    await menu.getByRole("menuitem", { name: "Location details" }).click();
+    const details = h.page.getByRole("dialog", { name: "Location details" });
+    await expect(details).toContainText(h.vault.dir);
+    await h.page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await expect(row).toBeVisible();
+    await h.page.keyboard.press("Escape");
+    await expect(settings.getByTestId("settings-locations")).toBeFocused();
+    await h.page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
   }
 });
 
-test("cancelling Add folder… adds nothing; choosing one lists it and switches nothing", async () => {
+test("leaving Add location's picker adds nothing; a folder chosen is listed and opened, the note saved first", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const other = path.join(path.dirname(h.vault.dir), "Other");
     fs.mkdirSync(other);
     fs.writeFileSync(path.join(other, "Elsewhere.md"), "Other vault.\n");
-    await h.app.evaluate(({ dialog }) => {
-      dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
-    });
-    const settings = await openSettings(h);
+    await h.openNote("Alpha");
+    await h.page.locator("[data-block-id]").first().click();
+    await h.page.keyboard.press(END_OF_LINE);
+    await h.page.keyboard.type(" More.");
+    const settings = await atLocations(h);
     const rows = settings.getByTestId("settings-location-row");
-    await settings.getByRole("button", { name: "Add folder…" }).click();
+    await answerPicker(h, null);
+    await settings.getByRole("button", { name: "Add location" }).click();
+    await h.page.getByTestId("location-add-here").click();
+    await expect.poll(() => pickerStarts(h)).toHaveLength(1);
     await expect(rows).toHaveCount(1);
 
-    await h.app.evaluate(({ dialog }, dir) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
-    }, other);
-    await settings.getByRole("button", { name: "Add folder…" }).click();
+    await addLocation(h, other);
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: "Other" }).getByTestId("location-current")).toHaveCount(0);
+    await expect(rows.filter({ hasText: "Other" }).getByTestId("location-current")).toBeVisible();
     const config = JSON.parse(fs.readFileSync(path.join(h.userData, "config.json"), "utf-8"));
-    expect(config.notesDir).toBe(h.vault.dir);
+    expect(config.notesDir).toBe(other);
     expect(config.vaults).toEqual([h.vault.dir, other]);
-    await h.page.keyboard.press("Escape");
-    await expect(h.page.getByRole("treeitem").filter({ hasText: "Alpha" })).toBeVisible();
+    expect(h.vault.read("Alpha.md")).toBe("Alpha. More.\n");
+    await closeSettings(h.page);
+    await expect(h.page.getByRole("treeitem").filter({ hasText: "Elsewhere" })).toBeVisible();
     // Nothing moved.
-    expect(fs.existsSync(path.join(other, "Alpha.md"))).toBe(false);
+    expect(fs.readdirSync(other).filter((f) => f.endsWith(".md"))).toEqual(["Elsewhere.md"]);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
   }
 });
 
-test("Add Dropbox folder… looks when pressed and adds through the picker, switching nothing", async () => {
+// The folder is listed, so nothing is lost, but the note that can't be saved is not left behind.
+test("a folder added while a note can't be saved is listed, not opened, and says why", async () => {
+  test.skip(process.platform === "win32", "Windows ignores a directory's mode bits");
+  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
+  try {
+    const other = path.join(path.dirname(h.vault.dir), "Other");
+    fs.mkdirSync(other);
+    await h.openNote("Alpha");
+    fs.chmodSync(h.vault.dir, 0o500);
+    await h.page.locator("[data-block-id]").first().click();
+    await h.page.keyboard.press(END_OF_LINE);
+    await h.page.keyboard.type(" More.");
+    const settings = await atLocations(h);
+    await addLocation(h, other);
+    const rows = settings.getByTestId("settings-location-row");
+    await expect(rows).toHaveCount(2);
+    await expect(
+      h.page.getByRole("alert").filter({ hasText: "Boojy Notes stayed here" }),
+    ).toBeVisible();
+    await expect(rows.filter({ hasText: "Other" }).getByTestId("location-current")).toHaveCount(0);
+    const config = JSON.parse(fs.readFileSync(path.join(h.userData, "config.json"), "utf-8"));
+    expect(config.notesDir).toBe(h.vault.dir);
+    await closeSettings(h.page);
+    await expect(h.page.locator("[data-block-id]").first()).toHaveText("Alpha. More.");
+  } finally {
+    fs.chmodSync(h.vault.dir, 0o700);
+    await h.close();
+  }
+});
+
+test("Add location → Dropbox looks when chosen, adds through the picker and opens the folder", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const root = path.join(h.root, "Dropbox");
@@ -89,66 +146,65 @@ test("Add Dropbox folder… looks when pressed and adds through the picker, swit
     const configFile = path.join(h.userData, "config.json");
     const before = fs.readFileSync(configFile, "utf-8");
 
-    const settings = await openSettings(h);
+    const settings = await atLocations(h);
     const rows = settings.getByTestId("settings-location-row");
-    const open = settings.getByRole("button", { name: "Add Dropbox folder…" });
+    const open = async () => {
+      await settings.getByRole("button", { name: "Add location" }).click();
+      await h.page.getByTestId("location-add-dropbox").click();
+    };
     await expect(settings).not.toContainText(synced);
-    await open.click();
+    await open();
     const part = settings.getByRole("group", { name: "Add Dropbox folder" });
     const choose = part.getByRole("button", { name: `Choose… ${synced}` });
     await expect(choose).toBeInViewport();
 
-    // Left picker: the part stays. Cancel: back on the button that opened it.
+    // Left picker: the part stays. Cancel: the button is back.
     await answerPicker(h, null);
     await choose.click();
     await expect.poll(() => pickerStarts(h)).toEqual([synced]);
     await expect(part).toBeVisible();
     await part.getByRole("button", { name: "Cancel" }).click();
     await expect(part).toHaveCount(0);
-    await expect(open).toBeFocused();
+    await expect(settings.getByRole("button", { name: "Add location" })).toBeVisible();
     await expect(rows).toHaveCount(1);
     expect(fs.readFileSync(configFile, "utf-8")).toBe(before);
 
-    await open.click();
+    await open();
     await answerPicker(h, synced);
     await choose.click();
     await expect(part).toHaveCount(0);
     await expect(rows).toHaveCount(2);
     await expect(
       rows.filter({ hasText: "Boojy Notes" }).getByTestId("location-current"),
-    ).toHaveCount(0);
+    ).toBeVisible();
     const config = JSON.parse(fs.readFileSync(configFile, "utf-8"));
-    expect(config.notesDir).toBe(h.vault.dir);
+    expect(config.notesDir).toBe(synced);
     expect(config.vaults).toEqual([h.vault.dir, synced]);
-    expect(fs.readdirSync(synced)).toEqual([]);
+    expect(fs.existsSync(path.join(synced, "Alpha.md"))).toBe(false);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
   }
 });
 
-test("the appearance pills switch the theme live and persist; the switch and update button are there", async () => {
+test("the theme switches live and persists; updates are the footer's menu", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const settings = await openSettings(h);
     const ground = () => appGround(h.page);
-    await expect(settings.getByRole("radio", { name: "Light" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await settings.getByRole("radio", { name: "Dark" }).click();
+    await expect(settings.getByTestId("theme-choice")).toHaveText("Light");
+    await chooseTheme(h.page, "Dark");
     await expect.poll(ground).toBe("rgb(28, 28, 28)");
-    await expect(settings.getByRole("switch", { name: "Automatic updates" })).toBeVisible();
-    await expect(settings.getByRole("button", { name: "Check for updates" })).toBeVisible();
-    await expect(settings).toContainText(/Boojy Notes v\d+\.\d+\.\d+/);
+    await expect(settings).toContainText(/Made by Tyr · v\d+\.\d+\.\d+/);
+    await settings.getByRole("button", { name: /^Updates/ }).click();
+    await expect(h.page.getByRole("menuitemcheckbox", { name: "Automatic updates" })).toBeVisible();
+    await expect(h.page.getByTestId("update-act")).toBeVisible();
+    await h.page.keyboard.press("Escape");
     await h.page.keyboard.press("Escape");
     await h.restart();
     await expect.poll(ground).toBe("rgb(28, 28, 28)");
     const again = await openSettings(h);
-    await expect(again.getByRole("radio", { name: "Dark" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await expect(again.getByTestId("theme-choice")).toHaveText("Dark");
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
@@ -162,13 +218,13 @@ test("the system's own surfaces take the app's theme", async () => {
   try {
     const source = () => h.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
     await expect.poll(source).toBe("light");
-    const settings = await openSettings(h);
-    for (const [pill, expected] of [
+    await openSettings(h);
+    for (const [name, expected] of [
       ["Dark", "dark"],
       ["System", "system"],
       ["Light", "light"],
-    ]) {
-      await settings.getByRole("radio", { name: pill }).click();
+    ] as const) {
+      await chooseTheme(h.page, name);
       await expect.poll(source).toBe(expected);
     }
     expect(h.pageErrors).toEqual([]);
@@ -178,28 +234,28 @@ test("the system's own surfaces take the app's theme", async () => {
 });
 
 // Escape is a key, so Chromium would ring whatever focus goes back to: a
-// clicked wordmark lit up as Settings closed. Focus goes back ringed only if
+// clicked row lit up as Settings closed. Focus goes back ringed only if
 // it was ringed when Settings opened.
 test("closing Settings hands focus back with a ring only if it had one", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
-    const wordmark = h.page.getByTestId("wordmark-settings-button");
-    const ringed = () => wordmark.evaluate((el) => el.matches(":focus-visible"));
+    const row = h.page.getByTestId("sidebar-settings-row");
+    const ringed = () => row.evaluate((el) => el.matches(":focus-visible"));
 
     // Settings takes focus a frame after it opens; an Escape before then
-    // would be pressed on the wordmark itself.
+    // would be pressed on the row itself.
     const settings = await openSettings(h);
     await expect(settings).toBeFocused();
     await h.page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
-    await expect(wordmark).toBeFocused();
+    await expect(row).toBeFocused();
     expect(await ringed()).toBe(false);
 
     // Reached by keyboard (a key, then focus moved in script, standing in for
     // Tab): the ring is the user's place, and it comes back with them. A
     // modifier alone is not keyboard use to Chromium.
     await h.page.keyboard.press("Escape");
-    await wordmark.evaluate((el: HTMLElement) => {
+    await row.evaluate((el: HTMLElement) => {
       el.blur();
       el.focus();
     });
@@ -207,8 +263,71 @@ test("closing Settings hands focus back with a ring only if it had one", async (
     await h.page.keyboard.press("Enter");
     await expect(settings).toBeFocused();
     await h.page.keyboard.press("Escape");
-    await expect(wordmark).toBeFocused();
+    await expect(row).toBeFocused();
     expect(await ringed()).toBe(true);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+// A larger interface, a long name and a deep path: the pane widens, then wraps.
+test("nothing is cut or scrolls sideways at 100, 150 and 200%, on either page", async () => {
+  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
+  try {
+    const long = path.join(
+      h.root,
+      "A folder inside a folder with a long name",
+      "Lecture notes and reading for the whole of the final year, both semesters",
+    );
+    fs.mkdirSync(long, { recursive: true });
+    await atLocations(h);
+    await addLocation(h, long);
+    await expect(h.page.getByTestId("settings-location-row")).toHaveCount(2);
+    await closeSettings(h.page);
+    const cut = () =>
+      h.page.evaluate(() => {
+        const pane = document.querySelector("[data-settings-pane]") as HTMLElement;
+        const side = pane.getBoundingClientRect();
+        return [pane, ...pane.querySelectorAll<HTMLElement>("*:not(wbr)")]
+          .filter((el) => {
+            const box = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return (
+              box.right > side.right + 1 ||
+              box.left < side.left - 1 ||
+              style.textOverflow === "ellipsis" ||
+              (style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1)
+            );
+          })
+          .map((el) => el.outerHTML.slice(0, 120));
+      });
+    for (const larger of [0, 4, 2]) {
+      for (let i = 0; i < larger; i++) await h.page.keyboard.press(`${MOD}+=`);
+      const settings = await openSettings(h);
+      expect(await cut()).toEqual([]);
+      // A word is never broken where there is room for it, and every label is one size.
+      const updates = await settings
+        .getByRole("button", { name: /^Updates/ })
+        .locator("span")
+        .evaluate((el) => el.getBoundingClientRect().height);
+      const sizes = await settings.evaluate((el) =>
+        ["Theme", "Interface size", "Locations", "Check spelling"].map((label) => {
+          const at = [...el.querySelectorAll("div, span")].find((e) => e.textContent === label);
+          return at && getComputedStyle(at).fontSize;
+        }),
+      );
+      expect(new Set(sizes).size).toBe(1);
+      const line = await settings
+        .getByTestId("theme-choice")
+        .locator("span")
+        .evaluate((el) => el.getBoundingClientRect().height);
+      expect(updates).toBeLessThan(line * 1.5);
+      await settings.getByTestId("settings-locations").click();
+      await expect(settings.getByRole("list", { name: "Locations" })).toBeVisible();
+      expect(await cut()).toEqual([]);
+      await closeSettings(h.page);
+    }
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();

@@ -56,8 +56,8 @@ declare global {
       forgetVault: (dir: string) => Promise<VaultEntry[]>;
       /** The vault's name in the app alone (empty clears it); the folder keeps its own. */
       renameVault: (dir: string, name: string) => Promise<VaultEntry[]>;
-      /** The picker (`near` as above), then the list gains the folder; the open vault stays open. Null when left. */
-      addVault: (near?: string) => Promise<VaultEntry[] | null>;
+      /** The picker (`near` as above), then the list gains the folder (`dir`), not yet open. Null when left. */
+      addVault: (near?: string) => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
       revealVault: (dir: string) => Promise<void>;
       /** First-run setup: `firstRun` only on a launch that has never had a folder. */
       getSetupState: () => Promise<{ firstRun: boolean }>;

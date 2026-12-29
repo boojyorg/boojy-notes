@@ -114,7 +114,7 @@ test("Settings leaves its scrim and its pane as copies, and is gone at once", as
           }
       }).observe(document.body, { childList: true });
     });
-    await h.page.getByTestId("wordmark-settings-button").click();
+    await h.page.getByTestId("sidebar-settings-row").click();
     const settings = h.page.getByRole("dialog", { name: "Settings" });
     await settings.waitFor();
     await h.page.keyboard.press("Escape");

@@ -10,7 +10,7 @@ interface UpdateReadyDeps {
 
 /**
  * An update that has downloaded says so once, quietly, with Restart beside
- * it: the only other way in was Settings → Updates. Left alone it installs
+ * it: the only other way in was Settings' Updates menu. Left alone it installs
  * when the app quits, as before. Restart writes every pending edit first,
  * and goes ahead only if they all reached disk.
  */

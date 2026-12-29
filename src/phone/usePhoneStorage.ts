@@ -159,22 +159,22 @@ export function usePhoneStorage({
       change(() => api.locations?.rename(id, name), "Couldn't rename it"),
     [api, change],
   );
-  // Android's folder screen, then the folder is in the list: the open location stays open.
-  const addLocation = useCallback(
-    () =>
-      change(async () => {
-        const answer = await api.locations?.add();
-        // A receipt, which also ends a notice about a folder that was not taken.
-        if (answer === "added") showToast("Location added", "done", { key: LOCATION_KEY });
-        if (answer === "in-use")
-          showToast("Another storage location keeps its notes in that folder.", "notice", {
-            key: LOCATION_KEY,
-          });
-        if (answer === "refused")
-          showToast("Choose a folder on this phone.", "notice", { key: LOCATION_KEY });
-      }, "Couldn't add it"),
-    [api, change, showToast],
-  );
+  // Android's folder screen, then the folder is in the list. Answers with its
+  // id, for Settings to open it, or null when none was added.
+  const addLocation = useCallback(async () => {
+    let added: string | null = null;
+    await change(async () => {
+      const answer = await api.locations?.add();
+      if (typeof answer === "object") added = answer.added;
+      if (answer === "in-use")
+        showToast("Another storage location keeps its notes in that folder.", "notice", {
+          key: LOCATION_KEY,
+        });
+      if (answer === "refused")
+        showToast("Choose a folder on this phone.", "notice", { key: LOCATION_KEY });
+    }, "Couldn't add it");
+    return added;
+  }, [api, change, showToast]);
   const removeLocation = useCallback(
     (id: string) => change(() => api.locations?.remove(id), "Couldn't remove it"),
     [api, change],

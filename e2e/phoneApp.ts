@@ -53,6 +53,11 @@ export async function openPhone(
      * text). The phone's disk then outlives a reload, as a real one does.
      */
     folder = null as Record<string, string> | null,
+    /**
+     * The notes are in the app's own storage, and Android's folder screen gives
+     * a folder holding these files. The disk outlives a reload here too.
+     */
+    toPick = null as Record<string, string> | null,
   } = {},
 ) {
   const choice = folder
@@ -64,7 +69,7 @@ export async function openPhone(
     ...Object.fromEntries(Object.entries(kept).map(([path, v]) => [path, JSON.stringify(v)])),
   };
   if (pinned.length) seed["vault/.boojy/pinned.json"] = JSON.stringify({ version: 1, pinned });
-  const start = { given: seed, folder, picked: PICKED };
+  const start = { given: seed, folder: folder ?? toPick, picked: PICKED };
   await page.addInitScript(({ given, folder, picked }) => {
     const b64 = (text: string) => {
       let binary = "";

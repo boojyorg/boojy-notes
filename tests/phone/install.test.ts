@@ -375,13 +375,32 @@ describe("where a start keeps the notes", () => {
     const { settingsPageToOpen } = await import("../../src/phone/reopenSettings");
     expect(firstConnectPage()).not.toBeNull();
     expect(settingsPageToOpen()).toBeNull();
-    expect(takeConnect()).toBe(true);
+    expect(takeConnect()).toBe("first-run");
     // The next start is an ordinary one, whatever became of the sign-in.
     Object.assign(disk, { choice: "app" });
     await startOf(true);
     const next = await import("../../src/phone/startConnect");
     expect(next.firstConnectPage()).toBeNull();
-    expect(next.takeConnect()).toBe(false);
+    expect(next.takeConnect()).toBeNull();
+  });
+
+  // Only the open location can connect, so one added for Dropbox is opened first.
+  it("connects a location just added for Dropbox, once, and never another or a connected one", async () => {
+    const { connectAfterRestart } = await import("../../src/phone/startConnect");
+    const begun = async () => {
+      await startOf(true);
+      return (await import("../../src/phone/startConnect")).takeConnect();
+    };
+    Object.assign(disk, { state: ["ids.json"], choice: "app", under: {}, files: {} });
+    connectAfterRestart("main");
+    expect(await begun()).toBe("added");
+    expect(await begun()).toBeNull();
+    connectAfterRestart("another");
+    expect(await begun()).toBeNull();
+    disk.files = { "state/binding.json": JSON.stringify({ folder: "Work" }) };
+    connectAfterRestart("main");
+    expect(await begun()).toBeNull();
+    disk.files = {};
   });
 
   // Their notes are in the app's storage: a welcome screen would be a question about notes they already have.
@@ -704,7 +723,7 @@ describe("where a start keeps the notes", () => {
         await two();
         const NEW = { tree: "new", root: "primary:Documents/Recipes" };
         Object.assign(picker, { answer: { picked: true, ...NEW }, holds: ["Soup.md"] });
-        expect(await api().add()).toBe("added");
+        const answer = await api().add();
         const [[choiceAt, choice], [listAt, list]] = disk.written;
         expect(choiceAt).toMatch(/^locations\/[a-z0-9]+\/state\/storage\.json$/);
         expect(JSON.parse(choice)).toEqual({ kind: "folder", folder: NEW });
@@ -714,6 +733,7 @@ describe("where a start keeps the notes", () => {
         expect(kept.open).toBe("main");
         expect(kept.list.slice(0, 2)).toEqual([{ id: "main" }, { id: "work", name: "Work" }]);
         expect(kept.list[2].name).toBe("Recipes");
+        expect(answer).toEqual({ added: kept.list[2].id });
         expect(choiceAt).toBe(`locations/${kept.list[2].id}/state/storage.json`);
         expect((await api().list()).map((l) => l.name)).toEqual(["Phone", "Work", "Recipes"]);
       });
@@ -1100,9 +1120,9 @@ describe("where a start keeps the notes", () => {
       const moveToFolder = await inApp();
       Object.assign(picker, { answer: { picked: true, ...TO }, holds: [] });
       const { locations } = (
-        window as unknown as { boojyPhoneAPI: { locations: { add(): Promise<string> } } }
+        window as unknown as { boojyPhoneAPI: { locations: { add(): Promise<unknown> } } }
       ).boojyPhoneAPI;
-      expect(await locations.add()).toBe("added");
+      expect(await locations.add()).toEqual({ added: expect.any(String) });
       // The disk as the add left it: the list, and the new location's choice.
       disk.files = Object.fromEntries(disk.written);
       disk.written.length = 0;

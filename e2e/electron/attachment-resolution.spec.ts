@@ -11,6 +11,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+  addLocation,
+  closeSettings,
+  openLocations,
   type AppHandle,
   SETTLE_MS,
   dropFiles,
@@ -253,18 +256,10 @@ test("after a switch of storage location, a picture is found in the new one", as
     await h.openNote("Trip");
     await expect.poll(() => drawnFrom(h)).toEqual(["Home/map.svg"]);
 
-    // Settings → Add folder…, then the row's Switch to.
-    await h.page.getByTestId("wordmark-settings-button").click();
-    await h.app.evaluate(({ dialog }, d) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
-    }, other);
-    await h.page.getByRole("button", { name: "Add folder…" }).click();
-    const row = h.page.getByRole("listitem", { name: /^Away,/ });
-    await row.hover();
-    await h.page.getByRole("button", { name: "Away options" }).click();
-    await h.page.getByTestId("location-switch").click();
+    await openLocations(h.page);
+    await addLocation(h, other);
     await expect(h.page.getByTestId("vault-label")).toHaveText("Away");
-    await h.page.keyboard.press("Escape");
+    await closeSettings(h.page);
 
     await h.openNote("Trip");
     await expect.poll(() => drawnFrom(h)).toEqual(["Abroad/map.svg"]);

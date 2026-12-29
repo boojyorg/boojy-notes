@@ -73,17 +73,16 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 ## Folders are directories
 
-- Every directory shows, even empty, but dot ones and `attachments`.
+- Every directory shows but dot ones and `attachments`.
 - **The main process alone names folders**: sanitises and de-duplicates
-  a new last segment, keeps a moved one's, answers the final
-  path.
-- Rename and move are one `renameSync` after a flush, not undoable; delete waits for it.
-- **A missing chosen vault is never recreated**; writes refuse.
+  a new last segment, keeps a moved one's, answers the path.
+- Rename, move: one `renameSync` after a flush, no undo; delete waits.
+- **A missing vault is never recreated**; writes refuse.
 - **Storage locations**: `open-vault` takes only a listed, present path.
-  Dropbox's only starts the picker (`pickerStart`).
+  Dropbox's only starts the picker (`pickerStart`). **One added opens once edits are saved.**
   Remove never touches the folder; **Rename is a label (`vaultLabels`)**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
-  switches there; in none it is edited in place (`outsideNotes.ts`), never indexed, kept in
+  switches there; in none, edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
 - **Files that are not notes** are re-read on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.

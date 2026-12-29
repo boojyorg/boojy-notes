@@ -198,8 +198,9 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
     return openVault(dir);
   });
 
-  // Settings' Add folder…: the picker, then the list gains the folder. It
-  // does not switch to it; the row's Open does. Null when the picker was left.
+  // Settings' Add location: the picker, then the list gains the folder. The
+  // window then asks to open it (`open-vault`), its edits written first. Null
+  // when the picker was left.
   ipcMain.handle("add-vault", async (_event, near) => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
@@ -210,8 +211,11 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
     const cfg = loadConfig();
     const current = getNotesDir();
     const known = keepIfPresent(cfg.vaults, current);
-    saveConfig({ ...cfg, vaults: rememberVault(known, result.filePaths[0]) });
-    return listVaults(current);
+    const vaults = rememberVault(known, result.filePaths[0]);
+    saveConfig({ ...cfg, vaults });
+    // As the list spells it: a folder chosen again keeps its entry.
+    const dir = vaults.find((v) => same(v, result.filePaths[0]));
+    return { dir, vaults: listVaults(current) };
   });
 
   // Show in Finder for any listed location, the open one included.
@@ -232,7 +236,7 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
     return listVaults(current);
   });
 
-  // Settings' Remove from list: the folder and its notes are not touched.
+  // Settings' Remove location…: the folder and its notes are not touched.
   ipcMain.handle("forget-vault", (_event, dir) => {
     const cfg = loadConfig();
     const current = getNotesDir();

@@ -639,6 +639,59 @@ describe("a first run that chose Dropbox", () => {
     expect(result.current?.joining).toBe(true);
   });
 
+  // The location stays, on this phone only: Tyr's call. Connected, Home stands as it is.
+  it("tells of a location added for Dropbox that was left or failed, once, never of one connected", async () => {
+    const cancel = Object.assign(new Error("left"), { name: "SignInCancelled" });
+    const cases: [string, (ask: ConnectQuestions) => Promise<void>, string | null, number][] = [
+      [
+        "left at the question",
+        async (ask) => {
+          if ((await ask.confirm(plan)) === null) throw cancel;
+        },
+        null,
+        1,
+      ],
+      ["connected", async (ask) => void (await ask.confirm(plan)), "connect", 0],
+      [
+        "failed after the yes",
+        async (ask) => {
+          await ask.confirm(plan);
+          throw new Error("no");
+        },
+        "connect",
+        1,
+      ],
+    ];
+    for (const [name, connect, answer, times] of cases) {
+      const { sync } = fakeSync(status("off"));
+      sync.connect.mockImplementation(connect as never);
+      api = { sync };
+      await startWithConnect("added");
+      const onConnectLeft = vi.fn();
+      const showToast = vi.fn();
+      const { result, unmount } = renderHook(() => useSyncStatus({ showToast, onConnectLeft }));
+      await act(async () => {});
+      expect(result.current?.joining, name).toBe(true);
+      await act(async () => result.current?.confirming?.answer(answer as never));
+      expect(result.current?.joining, name).toBe(false);
+      expect(onConnectLeft, name).toHaveBeenCalledTimes(times);
+      unmount();
+    }
+  });
+
+  it("goes back to the list when an added location's wait for Dropbox is left", async () => {
+    const { sync } = fakeSync(status("off"));
+    sync.connect.mockImplementation(() => new Promise(() => {}));
+    api = { sync };
+    await startWithConnect("added");
+    const onConnectLeft = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn(), onConnectLeft }));
+    await act(async () => {});
+    await act(async () => result.current?.leaveConnect());
+    expect(result.current?.joining).toBe(false);
+    expect(onConnectLeft).toHaveBeenCalledOnce();
+  });
+
   it("a connect from Settings never puts that page up", async () => {
     const { sync } = fakeSync(status("off"));
     sync.connect.mockImplementation(() => new Promise(() => {}));

@@ -53,7 +53,7 @@ describe("where the phone keeps its notes, for Settings", () => {
         open: vi.fn(async (_id: string, saved: () => Promise<unknown>) => {
           await saved();
         }),
-        add: vi.fn(async () => "added"),
+        add: vi.fn(async () => ({ added: "new" })),
         ...over,
       };
       return { locations, ...hook({ locations }) };
@@ -91,10 +91,10 @@ describe("where the phone keeps its notes, for Settings", () => {
       expect(locations.open).toHaveBeenCalledWith("work", expect.any(Function), faded);
     });
 
-    // The open location stays open: the list is read again, and nothing starts again.
-    it("adds a folder as one, reads the list again, and says why a folder was not taken", async () => {
+    // Opening it is Settings' next step, not this one's: nothing starts again here.
+    it("adds a folder as one and answers with its id, reads the list again, and says why a folder was not taken", async () => {
       for (const [answer, said] of [
-        ["added", /^Location added$/],
+        [{ added: "new" }, null],
         ["cancelled", null],
         ["in-use", /Another storage location/],
         ["refused", /on this phone/],
@@ -104,7 +104,8 @@ describe("where the phone keeps its notes, for Settings", () => {
         });
         await act(async () => {});
         await act(async () => {
-          await result.current.addLocation();
+          const id = await result.current.addLocation();
+          expect(id).toBe(typeof answer === "object" ? "new" : null);
         });
         expect(locations.list).toHaveBeenCalledTimes(2);
         expect(settleForRestart).not.toHaveBeenCalled();

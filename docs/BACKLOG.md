@@ -551,8 +551,8 @@ is a unit test (`themeContrast.test.js`); both fixed in the pass of 2026-09-25. 
   straight from `lucide-react` at 15 and 17px, stroke 1.8, off both tiers;
   four mono stacks, no `tabular-nums` where counts change width.
 - **Updater behaviour** — `autoDownload` is on and every launch checks. A failed check reaches
-  Settings → Updates ("Couldn’t check for updates. Try again later."; the updater's `error`
-  event in `settingsManager.js`, `UpdatesTab.tsx`) and nowhere else; the promise's own
+  Settings' Updates menu ("Couldn’t check for updates. Try again later."; the updater's `error`
+  event in `settingsManager.js`, `UpdatesMenu.tsx`) and nowhere else; the promise's own
   `catch(() => {})` is harmless.
 - **Editor hook copies, for a quiet window with the Electron suite green**: the "text before and
   after the caret" split helper exists six times and the block-update boilerplate about
