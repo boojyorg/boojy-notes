@@ -11,31 +11,32 @@
 - **The phone's bin**: one place through a crash; sync is told of a restore; a moment
   read once (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
-  fails; lost is `FolderLost`, never empty or app storage; chosen again, sync merges;
-  outside changes found. **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
+  fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
+  **reads bounded by bytes, a failed one no deletion** (`readEach`,
+  `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **App storage moves to an empty one at a start**, copied
   first. `moveToFolder.test.ts`.
-- Phone Recents uses synced edit times by content hash. `editTimes.test.ts`.
-- Phone locations open by restart, never share folders. `locations.test.ts`.
+- Phone Recents: synced edit times by content hash. `editTimes.test.ts`.
+- Phone locations open by restart, share no folder. `locations.test.ts`.
 - **Optional phone sync** requires a confirmed binding (`ConfirmConnect`, worded by a
   listing alone) and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
   progress: connected is not synced. `engine.test.ts`, `syncStatus.test.ts`.
 - Undo Move to new note trashes only the unchanged file once the source holds the text (`trashUntouchedNote`).
-- Desktop confirms several, folders' notes counted; one has Undo.
+- Desktop confirms several, counting folders' notes; one has Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
 **One watch for the vault** (`treeWatcher.ts`), no file open per note.
 `watcher-scale.spec.ts`.
 
-- **`write-note` echoes match bytes, however late**. Changed or missing files end the claim.
+- **`write-note` echoes match bytes, however late**. A changed or missing file ends it.
 - **An unlink the app causes** (Trash, a rename's old path) is claimed once. A
-  Trash move's end forgets the file and looks again (`unlinkDone`). An unclaimed one is real.
+  Trash move's end forgets the file and looks again (`unlinkDone`).
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
 - **A sync folder**: a version renamed over a note is an outside edit, a conflicted copy its
-  own note, `Icon\r` clutter, a hidden temp file `.~name.tmp`. `cloud-sync.spec.ts`.
+  own note, `Icon\r` clutter, a temp file `.~name.tmp`. `cloud-sync.spec.ts`.
 - **An offloaded note is never read unasked**: greyed by
   name, downloaded on open; a save fetches its text first. `offloaded-notes.spec.ts`.
 - **A file that can't be edited as text is listed, never hidden or written** (`unreadable`):
@@ -72,7 +73,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 
 - Every directory shows, even empty, but dot ones and `attachments`.
 - **The main process alone names folders**: sanitises and de-duplicates
-  a new last segment, keeps a moved one's, answers with the final
+  a new last segment, keeps a moved one's, answers the final
   path.
 - Rename and move are one `renameSync`, after flushing edits under it, not undoable; delete waits for the flush.
 - **A missing chosen vault is never recreated**; writes refuse.
@@ -85,7 +86,7 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - **Files that are not notes** (`read-other-files`) are listed, not watched: re-read on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
-  are kept by path**, each change applied to the file as it is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
+  are kept by path**, each change applied to the file as is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
   note to `heldForAnswer`.** `pinned.spec.ts`, `folder-styles.spec.ts`, `engine.test.ts`.
 - **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
   user; else the default waits for `complete-setup`. `vault-root.spec.ts`,

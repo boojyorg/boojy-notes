@@ -41,8 +41,16 @@ export interface FileOps {
   walk?(
     dir: string,
   ): Promise<{ path: string; name: string; kind: "file" | "dir"; mtime: number; size: number }[]>;
-  /** Many files in one call, in `paths`' order; null for one that is missing. */
-  readMany?(paths: string[]): Promise<(Uint8Array | null)[]>;
+  /**
+   * Every file of `paths`, read many at a time and handed to `take` with its
+   * place in `paths`: once each, in any order, null for one that is missing.
+   * `take` is waited for before more is read, so a caller that keeps no bytes
+   * never has the whole vault in memory. A read that fails throws.
+   */
+  readEach?(
+    paths: string[],
+    take: (bytes: Uint8Array | null, at: number) => void | Promise<void>,
+  ): Promise<void>;
   /**
    * A large file's text, read by the page itself where it can be: megabytes
    * through the bridge are encoded and decoded on the way. Null when missing.

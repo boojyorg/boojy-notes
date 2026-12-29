@@ -81,13 +81,14 @@ export function routedFiles(priv: FileOps, folder: FileOps, mount: string): File
       throw new Error(`no walk for ${dir}`);
     },
 
-    async readMany(paths) {
+    async readEach(paths, take) {
       const routed = paths.map(route);
       const one = routed[0]?.[0];
-      if (one?.readMany && routed.every(([store]) => store === one)) {
-        return one.readMany(routed.map(([, rel]) => rel));
+      if (one?.readEach && routed.every(([store]) => store === one)) {
+        const rels = routed.map(([, rel]) => rel);
+        return one.readEach(rels, take);
       }
-      return Promise.all(routed.map(([store, rel]) => store.read(rel)));
+      for (const [i, [store, rel]] of routed.entries()) await take(await store.read(rel), i);
     },
 
     async readText(path) {

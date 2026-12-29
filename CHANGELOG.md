@@ -21,6 +21,7 @@
 - **Setting up is clearer** — The welcome, the notes folder and the Dropbox page now share one layout, in light and dark, each with one button and a line saying what it does. Keeping notes inside the app, where uninstalling deletes them, is offered only if no folder was chosen, and asks first.
 - **Connecting Dropbox says what will happen to your notes** — The page before you connect now looks at both folders and says only what applies: notes going up to Dropbox, notes coming down to the phone, or the two merging with both versions of a differing note kept. After Connect, the app says that it is connected, and separately when the first sync has finished.
 - **Home shows the notes you really edited last** — After a first sync, or whenever notes arrived from Dropbox, the cards on Home and "Most recent" went by when each note reached the phone. They now go by when it was last edited, on whichever device, also after a restart. Moving, renaming or restoring a note no longer brings it to the front, and an edit made offline keeps its own time when it syncs. A phone that already syncs puts its order right at the next sync.
+- **A large notes folder no longer closes the app at its first sync** — With many pictures or other files in the notes folder (about 58 MB in the case we saw), the app closed by itself as the first sync began. It now reads the folder a little at a time, however large the folder or any one file in it is.
 
 ## v0.26.0 — 2026-12-26
 

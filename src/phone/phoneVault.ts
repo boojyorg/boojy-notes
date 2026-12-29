@@ -584,11 +584,15 @@ export function createPhoneVault(
 
   /** A file the editor lists as a note: `.md`, outside the attachment store. */
   const listedNote = (rel: string) => isNote(rel) && !inAttachments(parentOf(rel) ?? "");
-  /** Many files' bytes, in one call where the store has one. */
-  const readFiles = (rels: string[]) =>
-    files.readMany
-      ? files.readMany(rels.map(abs))
-      : mapLimited(rels, (rel) => files.read(abs(rel)));
+  /** Many files' bytes, read together where the store can. */
+  const readFiles = async (rels: string[]) => {
+    if (!files.readEach) return mapLimited(rels, (rel) => files.read(abs(rel)));
+    const read = new Array<Uint8Array | null>(rels.length);
+    await files.readEach(rels.map(abs), (bytes, i) => {
+      read[i] = bytes;
+    });
+    return read;
+  };
   /** The file at `rel` holds the text `seen` has, at the stamp the latest walk listed. */
   const sight = (rel: string) => {
     const stamp = stamps.get(abs(rel));
@@ -1159,26 +1163,25 @@ export function createPhoneVault(
   };
 
   /**
-   * The hashes of the files whose stamp moved since they were last read, in
-   * one read: where a call per file is slow (a picked folder), a pass that
-   * asked for each in turn held every save back for seconds.
+   * The hashes of the files whose stamp moved since they were last read, many
+   * to a read: where a call per file is slow (a picked folder), a pass that
+   * asked for each in turn held every save back for seconds. Only the hash of
+   * a file is kept, never its bytes: the first pass reads the whole vault.
    */
   const hashChanged = async (rels: string[]) => {
-    if (!files.readMany) return;
+    if (!files.readEach) return;
     const stale = rels.filter((rel) => {
       const stamp = stamps.get(abs(rel));
       return stamp && hashes.get(abs(rel))?.stamp !== stamp;
     });
     if (!stale.length) return;
-    const read = await files.readMany(stale.map(abs));
-    for (const [i, rel] of stale.entries()) {
-      const bytes = read[i];
-      const stamp = stamps.get(abs(rel));
-      if (bytes && stamp) {
-        hashes.set(abs(rel), { stamp, hash: await contentHash(bytes), at: walkedAt });
-        hashesUnsaved = true;
-      }
-    }
+    await files.readEach(stale.map(abs), async (bytes, i) => {
+      const path = abs(stale[i]);
+      const stamp = stamps.get(path);
+      if (!bytes || !stamp) return;
+      hashes.set(path, { stamp, hash: await contentHash(bytes), at: walkedAt });
+      hashesUnsaved = true;
+    });
   };
 
   // The hashes are kept between starts too (`state/hashes.json`), or the first

@@ -15,8 +15,8 @@ interface Node {
   mtime: number;
 }
 
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const unb64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+const unb64 = (data: string) => new Uint8Array(Buffer.from(data, "base64"));
 const missing = (what: string) =>
   Object.assign(new Error(`Missing file ${what}`), { code: "MISSING" });
 
@@ -31,15 +31,20 @@ const missing = (what: string) =>
 export function fakeFolderAccess({
   failOn,
   clock,
+  listedSize,
 }: {
   failOn?: (op: string, name: string) => boolean;
   /** What a change is stamped with, where a test needs real moments, not a count. */
   clock?: () => number;
+  /** The size a listing gives a file, where it is not the file's own. */
+  listedSize?: (name: string) => number | undefined;
 } = {}) {
   const nodes = new Map<string, Node>([
     ["root", { id: "root", name: "", parent: null, bytes: null, mtime: 0 }],
   ]);
   const calls: string[] = [];
+  /** The file bytes each `readMany` answered with. */
+  const answered: number[] = [];
   let serial = 0;
   let tick = 0;
   const stamp = () => clock?.() ?? ++tick;
@@ -54,7 +59,7 @@ export function fakeFolderAccess({
     name: n.name,
     dir: n.bytes === null,
     mtime: n.mtime,
-    size: n.bytes?.length ?? 0,
+    size: listedSize?.(n.name) ?? n.bytes?.length ?? 0,
   });
   const takenIn = (parent: string, name: string, own?: string) =>
     kids(parent).some((n) => n.id !== own && n.name.toLowerCase() === name.toLowerCase());
@@ -105,13 +110,22 @@ export function fakeFolderAccess({
       }
       return { entries };
     },
-    async readMany({ ids }) {
-      calls.push(`readMany ${ids.length}`);
-      return {
-        data: ids.map((id) =>
-          nodes.get(id)?.bytes ? b64(nodes.get(id)?.bytes as Uint8Array) : null,
-        ),
-      };
+    async readMany({ files, limit }) {
+      calls.push(`readMany ${files.length}`);
+      let room = limit;
+      const parts = files.map(({ id, from }) => {
+        const n = nodes.get(id);
+        if (!n?.bytes) return null;
+        crash("read", n.name);
+        if (room <= 0) return { data: "", end: false, stamp: "" };
+        const part = n.bytes.subarray(from, from + room);
+        room -= part.length;
+        // As Android finds an end: by reading on past the last byte.
+        const end = room > 0;
+        return { data: b64(part), end, stamp: `${n.id}:${n.bytes.length}:${n.mtime}` };
+      });
+      answered.push(limit - room);
+      return { parts };
     },
     async create({ parent, name, data, dir }) {
       calls.push("create");
@@ -219,7 +233,7 @@ export function fakeFolderAccess({
       drop("root");
     },
   };
-  return { plugin, calls, snapshot, outside };
+  return { plugin, calls, answered, snapshot, outside };
 }
 
 /**

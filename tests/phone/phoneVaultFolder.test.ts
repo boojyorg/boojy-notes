@@ -131,6 +131,9 @@ describe("the vault in a picked folder", () => {
       await vault.textsKept();
       return { vault, reads, text: (title: string) => textOf(notes, title), count: notes.length };
     };
+    /** How many files the reads were of, whatever number of answers they took. */
+    const filesRead = (reads: string[]) =>
+      reads.reduce((sum, call) => sum + Number(call.split(" ")[1]), 0);
     const textOf = (notes: Note[], title: string) =>
       notes
         .find((n) => n.title === title)
@@ -286,9 +289,9 @@ describe("the vault in a picked folder", () => {
       // Each small enough for the fake's bridge, together past the limit.
       const big = `\`\`\`\n${"a line of code\n".repeat(4_000)}\`\`\`\n`;
       for (let i = 0; i < 110; i++) fake.outside.put(`Big ${i}.md`, bytes(big));
-      expect((await start(files)).reads).toEqual(["readMany 110"]);
+      expect(filesRead((await start(files)).reads)).toBe(110);
       expect(await files.exists("state/notes.json")).toBe(false);
-      expect((await start(files)).reads).toEqual(["readMany 110"]);
+      expect(filesRead((await start(files)).reads)).toBe(110);
     });
   });
 
