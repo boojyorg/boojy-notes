@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { contentHash } from "../src/sync/contentHash";
 import { fakeDropbox, keptOnPhone, notesOnPhone, openPhone, PHONE } from "./phoneApp";
 
 // Connecting Dropbox and reading whose it is, in the real Android app over a
@@ -565,4 +566,82 @@ test("after a first sync, Home's cards are in the order the notes were edited", 
   const cards = page.getByTestId("recent-card");
   await expect(cards).toHaveCount(4);
   await expect(cards).toContainText(["Bread", "Apple", "Cheese", "Plan"]);
+});
+
+test("two versions of a note are kept with a word that says so, and both are found from it", async ({
+  page,
+}) => {
+  await fakeDropbox(page, ["Personal"], { "Personal/Plan.md": "From the computer.\n" });
+  await openPhone(page, { "Plan.md": "From the phone.\n", "Trip.md": "Oslo.\n" }, [], CONNECTED);
+  const said = page.getByRole("alert").filter({ hasText: "There were two versions of “Plan”" });
+  await expect(said).toContainText(/This phone's is now “Plan \(conflicted copy [\d-]+\)”/);
+  await said.getByRole("button", { name: "Show both" }).click();
+  const found = page.locator("[data-search-index]");
+  await expect(found.filter({ hasText: "Plan" }).first()).toBeVisible();
+  await expect(found.filter({ hasText: /^Plan \(conflicted copy/ })).toHaveCount(1);
+  await expect(found.filter({ hasText: "Trip" })).toHaveCount(0);
+  await found.filter({ hasText: /^Plan \(conflicted copy/ }).click();
+  const editor = page.getByRole("region", { name: "Note editor" });
+  await expect(editor.getByText("From the phone.")).toBeVisible();
+  expect(await notesOnPhone(page)).toHaveLength(3);
+});
+
+test("two versions of a photo are told by their folder, with no search that would find nothing", async ({
+  page,
+}) => {
+  await fakeDropbox(page, ["Personal"], { "Personal/attachments/Boat.png": "computer" });
+  await openPhone(page, { "attachments/Boat.png": "phone", "Trip.md": "Oslo.\n" }, [], CONNECTED);
+  const said = page.getByRole("alert").filter({ hasText: "two versions of “Boat.png”" });
+  await expect(said).toContainText("in “attachments”");
+  await expect(said).toContainText("The app doesn't list these");
+  await expect(said.getByRole("button")).toHaveCount(1); // its × alone
+});
+
+test("putting back what Dropbox lost answers the press at once, and counts to the end", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page, ["Personal"]);
+  const synced: Record<string, unknown> = {};
+  for (const [path, text] of Object.entries(FILES)) {
+    const hash = await contentHash(new TextEncoder().encode(text));
+    synced[path.toLowerCase()] = { path, id: `id:${path}`, rev: "1", hash };
+  }
+  await openPhone(page, FILES, [], {
+    ...CONNECTED,
+    "state/sync-record.json": {
+      version: 1,
+      cursor: "made-up",
+      remote: {},
+      remoteFolders: {},
+      timed: true,
+      synced,
+      syncedFolders: {},
+      plan: null,
+    },
+  });
+  // The warning on Home leads to the place its answers are.
+  const warning = page.getByRole("alert").filter({ hasText: "Dropbox no longer has 2 notes" });
+  await expect(warning).toContainText("this location's ··· menu in Settings");
+  await warning.getByRole("button", { name: "Open Settings" }).click();
+  await expect(main(page)).toContainText("Dropbox no longer has 2 notes");
+
+  // Offline, the answer moves nothing and the question stands, saying why.
+  const putBack = async () => {
+    await page.getByTestId("location-more-main").click();
+    await page.getByRole("menuitem", { name: "Put back in Dropbox" }).click();
+  };
+  dropbox.reach(false);
+  await putBack();
+  await expect(main(page)).toContainText("Can't reach Dropbox at the moment.");
+  await expect(main(page)).toContainText("Dropbox no longer has 2 notes");
+  dropbox.reach(true);
+
+  const release = dropbox.hold("files/upload");
+  await putBack();
+  await expect(main(page)).not.toContainText("Dropbox no longer has");
+  await expect(main(page)).toContainText("Syncing… 0 of 2");
+  release();
+  await expect(page.getByText("Synced again")).toBeVisible();
+  await expect(main(page)).toContainText("Last synced:");
+  expect(await notesOnPhone(page)).toEqual(["Ideas.md", "Plan.md"]);
 });

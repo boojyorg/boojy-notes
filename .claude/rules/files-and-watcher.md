@@ -8,8 +8,7 @@
   file; pending edits go back. `outside-delete.spec.ts`.
 - **And one deleted while closed** (`awayNotes.ts`): judged once the first read settles, by the
   text last seen; a move, an offloaded note, an absent or empty folder is not. `awayNotes.test.ts`.
-- **The phone's bin**: one place through a crash; sync is told of a restore; a moment
-  read once (`tidyBin`). `recentlyDeleted.test.ts`.
+- **The phone's bin**: one place through a crash; sync is told of a restore (`tidyBin`). `recentlyDeleted.test.ts`.
 - **Phone notes in a picked folder**: saves journalled, the newest per path; a taken name
   fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
   **reads bounded by bytes, a failed one no deletion** (`readEach`,
@@ -18,11 +17,12 @@
   first. `moveToFolder.test.ts`.
 - Phone Recents: synced edit times by content hash. `editTimes.test.ts`.
 - Phone locations open by restart, share no folder. `locations.test.ts`.
-- **Optional phone sync** requires a confirmed binding (`ConfirmConnect`, worded by a
-  listing alone) and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
-  (`heldForAnswer`). Skip only known file refusals (`heldBack`). Report only proven
-  progress: connected is not synced. `engine.test.ts`, `syncStatus.test.ts`.
-- Undo Move to new note trashes only the unchanged file once the source holds the text (`trashUntouchedNote`).
+- **Phone sync** needs a confirmed binding (`ConfirmConnect`)
+  and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
+  (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
+  stops uploads alone. Report proven progress; a press shows at once. `engine.test.ts`, `syncStatus.test.ts`.
+- Desktop claims a save, never a sync.
+- Undo Move to new note trashes only an unchanged file, its text back (`trashUntouchedNote`).
 - Desktop confirms several, counting folders' notes; one has Undo.
 
 ## The watcher drops only events traced to the app's own operation

@@ -127,17 +127,9 @@ None open.
 - Spend two weeks using both setups daily, with disposable notes on Mum's devices.
   Prioritise lost edits, confusing steps, recurring requests for help and sync delays
   that interrupt either person's writing. Defer unrelated features.
-- Say more while sync waits or works on the phone, from the v0.26.0 checks on a Pixel
-  (2026-12-26). No notes were lost in any of them:
-  - After "Put back in Dropbox" the warning stands unchanged until the last file is up,
-    so the press looks as if it did nothing.
-  - The large-delete warning points to Settings, even in Settings. It should name the
-    location's ··· menu, or offer the way there.
-  - A note that becomes a conflicted copy changes its name with nothing said.
-  - While a large delete waits for its answer, folders with nothing in them are removed
-    from the phone unasked.
-  - "Try again" names no place, and the app looks again only every five minutes, on
-    return or from its menu.
+- Check the sync feedback on a Pixel with a throwaway Dropbox: answering a large delete online
+  and offline, a full Dropbox, the app disconnected on dropbox.com, and one note edited on both
+  devices.
 - Move Mum to real notes only once the deletion safeguard has shipped, the Windows and
   recovery checks above pass, and the trial shows no unexplained loss or overwrites.
   The goal is for her to switch devices and keep writing without routine help.

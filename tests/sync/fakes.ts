@@ -8,6 +8,7 @@ import {
   RemoteConflictError,
   type RemoteEntry,
   type RemoteFile,
+  RemoteFullError,
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
@@ -63,6 +64,8 @@ export class FakeDropbox implements Remote {
   rootExists = true;
   /** The largest upload taken, in bytes (Dropbox's is 150 MB). */
   maxUpload = Number.POSITIVE_INFINITY;
+  /** Its storage is used up: it takes no upload, but still hands over, moves and deletes. */
+  full = false;
   calls: Op[] = [];
   /** Names Dropbox won't take (a disallowed name, a path too long), by key. */
   refused = new Set<string>();
@@ -258,6 +261,7 @@ export class FakeDropbox implements Remote {
   async upload(path: string, bytes: Uint8Array, mode: WriteMode, modified?: number) {
     await this.enter("upload");
     if (this.refused.has(keyOf(path))) throw new RemoteRefusedError(path);
+    if (this.full) throw new RemoteFullError("path/insufficient_space/");
     if (bytes.length > this.maxUpload) throw new RemoteTooLargeError(path);
     const existing = this.files.get(keyOf(path));
     if (mode.kind === "add" && existing) throw new RemoteConflictError(path);

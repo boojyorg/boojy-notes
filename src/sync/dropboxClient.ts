@@ -5,6 +5,7 @@ import {
   RemoteConflictError,
   type RemoteEntry,
   type RemoteFile,
+  RemoteFullError,
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
@@ -90,6 +91,7 @@ async function failure(res: Response): Promise<Error> {
   if (res.status === 409) {
     if (summary.startsWith("reset/")) return new CursorResetError(summary);
     if (/malformed_path|disallowed_name/.test(summary)) return new RemoteRefusedError(summary);
+    if (summary.includes("insufficient_space")) return new RemoteFullError(summary);
     if (summary.includes("not_found")) return new RemoteNotFoundError(summary);
     if (summary.includes("conflict")) return new RemoteConflictError(summary);
   }

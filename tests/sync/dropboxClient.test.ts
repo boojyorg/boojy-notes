@@ -12,6 +12,7 @@ import {
 import {
   CursorResetError,
   RemoteConflictError,
+  RemoteFullError,
   RemoteNotFoundError,
   RemoteRefusedError,
   RemoteTooLargeError,
@@ -109,6 +110,13 @@ describe("createDropboxRemote", () => {
   it("turns an expired cursor into CursorResetError", async () => {
     const { remote } = remoteWith(error(409, "reset/..."));
     await expect(remote.listContinue("old")).rejects.toBeInstanceOf(CursorResetError);
+  });
+
+  it("turns a full Dropbox into RemoteFullError", async () => {
+    const { remote } = remoteWith(error(409, "path/insufficient_space/.."));
+    await expect(remote.upload("A.md", new Uint8Array(), { kind: "add" })).rejects.toBeInstanceOf(
+      RemoteFullError,
+    );
   });
 
   it("turns a name or path Dropbox won't take into RemoteRefusedError", async () => {

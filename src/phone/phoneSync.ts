@@ -102,7 +102,7 @@ interface About {
   accountId: string;
   /** The account's email; null when Dropbox has none it has verified. */
   email: string | null;
-  /** When a pass last settled with nothing held back (ms). */
+  /** When a pass last settled with nothing held back or left unsent (ms). */
   lastSynced: number | null;
 }
 
@@ -409,6 +409,7 @@ export function createPhoneSync(
     const through = remote;
     if (!bound || !through) return nothingDone();
     const started = Date.now();
+    const before = status.status().lastSynced;
     status.started();
     const given = answers;
     try {
@@ -421,6 +422,8 @@ export function createPhoneSync(
         local,
         remote: through,
         onProgress: status.progress,
+        onQuestions: status.questions,
+        onKept: status.kept,
         ...given,
         allowed,
       });
@@ -428,13 +431,15 @@ export function createPhoneSync(
       if (result.attention.length) log("needs attention:", JSON.stringify(result.attention));
       log(`pass done in ${Date.now() - started} ms${result.again ? ", another to follow" : ""}`);
       status.finished(result);
-      if (!result.again && !result.attention.length) {
-        note(bound, { lastSynced: status.status().lastSynced });
-      }
+      const { lastSynced } = status.status();
+      if (lastSynced !== before) note(bound, { lastSynced });
       return result;
     } catch (error) {
       log("pass failed:", message(error));
       const meaning = status.failed(error);
+      // One given while this pass ran goes too: the runner drops the pass it
+      // asked for, and a later retry must not act on it.
+      answers = {};
       if ("offline" in meaning && meaning.retryAfterMs !== null) {
         notBefore = Date.now() + meaning.retryAfterMs;
       }
@@ -725,13 +730,22 @@ export function createPhoneSync(
       request(true);
     },
     /** Try again, from the sync menu. */
-    syncNow: () => request(true),
+    syncNow() {
+      if (!binding) return;
+      status.asked();
+      request(true);
+    },
     /**
      * The answer to `all-deleted` or `all-missing`, from Settings: the next
      * pass copies the files back or lets them go.
      */
     answerHeld(answer: HeldAnswers) {
+      if (!binding) return;
       answers = answer;
+      status.asked([
+        ...(answer.allDeleted ? (["all-deleted"] as const) : []),
+        ...(answer.allMissing ? (["all-missing"] as const) : []),
+      ]);
       request(true);
     },
     /** A save in the editor asks for a pass a moment later, while connected. */

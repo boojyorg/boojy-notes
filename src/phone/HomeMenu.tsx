@@ -73,11 +73,11 @@ export default function HomeMenu({
     const timer = setTimeout(() => setAsked(false), ASKED_TURNS_MS);
     return () => clearTimeout(timer);
   }, [asked]);
-  const turning = asked || state === "syncing";
+  const turning = asked || state === "syncing" || !!sync?.status.trying;
   const done = useSyncedTick(turning, state);
 
   const glyph =
-    state === "problem" ? (
+    state === "problem" && !turning ? (
       <span
         data-testid="home-sync-problem"
         style={{ display: "flex", color: theme.SEMANTIC.warning }}
