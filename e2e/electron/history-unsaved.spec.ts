@@ -58,14 +58,39 @@ const openHistory = async () => {
 const versions = () => h.page.getByRole("listbox", { name: "Versions" });
 const toast = (text: string) => h.page.locator("[data-toast-kind]").filter({ hasText: text });
 
-/** "Text." with a save point of "Text. one". */
+/** A save point's receipt, never its refusal. */
+const receipt = () =>
+  h.page.locator("[data-toast-kind='done']").filter({ hasText: /^Save point$/ });
+
+/**
+ * The open note's save points as its real history holds them: how many, with
+ * the newest version one of them and holding exactly `text`.
+ */
+async function expectPoints(count: number, text: string) {
+  await openHistory();
+  await expect(versions()).toBeFocused();
+  const rows = versions().getByRole("option");
+  await expect(rows.filter({ hasText: "Save point" })).toHaveCount(count);
+  await expect(rows.nth(1)).toContainText("Save point"); // the first row is Now
+  await h.page.keyboard.press("ArrowDown");
+  await expect(h.page.locator("[data-past-version]")).toHaveText(text);
+  await h.page.keyboard.press("Escape");
+  await expect(versions()).toHaveCount(0);
+}
+
+/**
+ * "Text." with a save point of "Text. one", its receipt come and gone: while
+ * one shows, the next ⌘S names that point and makes no other. The file is
+ * written before the receipt, so its absence alone can be too early.
+ */
 async function open() {
   h = await launchApp({ "Essay.md": "Text.\n", "Other.md": "Other.\n" });
   await h.openNote("Essay");
   await type(" one");
   await h.page.keyboard.press(`${MOD}+s`);
   await waitForFile(h.vault.file("Essay.md"), (t) => t === "Text. one\n");
-  await expect(toast("Save point")).toHaveCount(0, { timeout: 8_000 });
+  await expect(receipt()).toBeVisible();
+  await expect(receipt()).toHaveCount(0, { timeout: 8_000 });
 }
 
 test("a save point is refused while the note can't be saved, and works once it can", async () => {
@@ -79,9 +104,10 @@ test("a save point is refused while the note can't be saved, and works once it c
 
   await fixed();
   await h.page.keyboard.press(`${MOD}+s`);
+  await expect(receipt()).toBeVisible();
   await expect(toast("Save point not made")).toHaveCount(0);
-  await expect(h.page.locator("[data-toast-kind='done']").first()).toBeVisible();
   expect(h.vault.read("Essay.md")).toBe("Text. one two\n");
+  await expectPoints(2, "Text. one two");
 });
 
 test("another note that can't be saved doesn't hold up this one's save point", async () => {
@@ -93,8 +119,12 @@ test("another note that can't be saved doesn't hold up this one's save point", a
   await h.openNote("Essay");
   await type(" two");
   await h.page.keyboard.press(`${MOD}+s`);
-  await expect(h.page.locator("[data-toast-kind='done']")).toContainText("Save point");
+  await expect(receipt()).toBeVisible();
   expect(h.vault.read("Essay.md")).toBe("Text. one two\n");
+  await expectPoints(2, "Text. one two");
+  // The other note was failing all the while.
+  expect(h.vault.read("Other.md")).toBe("Other.\n");
+  await expect(toast("Failed to save")).toBeVisible();
 });
 
 test("Version History doesn't open over typing that isn't saved, which survives to the file and a restart", async () => {
