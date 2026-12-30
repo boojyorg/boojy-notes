@@ -274,3 +274,49 @@ test("the words still take the caret after a tick closed the note's focus", asyn
     .poll(() => vaultFileOnPhone(page, "Stack.md"))
     .toBe(STACK.replace("- [ ] Bread", "- [x] Bread").replace("Coffee", "Hot Coffee"));
 });
+
+// The note's name is a field of its own, outside the editor. #609 draws two.
+const LONG =
+  "A shopping list whose name runs on over a good many lines of the phone's top row ".repeat(2);
+for (const [name, what] of [
+  ["Stack", "a short name"],
+  [LONG.trim(), "a name that folds up as it loses focus"],
+] as const) {
+  test(`ticking after the keyboard was put away from ${what} lets go of it, one toggle a tap`, async ({
+    page,
+  }) => {
+    await openPhone(page, { [`${name}.md`]: STACK });
+    await page.locator('.sidebar-scroll [role="treeitem"]').first().tap();
+    await expect(rows(page)).toHaveCount(5);
+    const names = page.getByRole("textbox", { name: "Note title" });
+    await expect(names.first()).toBeVisible();
+    for (let n = 0; n < (await names.count()); n++) {
+      for (const i of [0, 2]) {
+        await names.nth(n).tap();
+        await keyboard(page, true);
+        await keyboard(page, false);
+        await expect(names.nth(n)).toBeFocused();
+        const was = await ticked(page);
+        const b = await drawn(page, i);
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await page.waitForTimeout(400);
+        expect(await ticked(page)).toEqual(
+          was.includes(i) ? was.filter((t) => t !== i) : [...was, i].sort(),
+        );
+        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+      }
+    }
+  });
+}
+
+test("ticking while naming the note keeps the caret in the name", async ({ page }) => {
+  await openStack(page);
+  const name = page.getByRole("textbox", { name: "Note title" }).first();
+  await name.tap();
+  await keyboard(page, true);
+  const b = await drawn(page, 1);
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await expect.poll(() => ticked(page)).toEqual([1]);
+  await page.waitForTimeout(100);
+  await expect(name).toBeFocused();
+});

@@ -455,13 +455,20 @@ export function useHoldToGrab({
 
     // A tap on a to-do's box is the box's. Left to the browser its press
     // focused the note, and Android brings the keyboard up after any tap that
-    // ends with an editable focused: also the note still focused from before
-    // the keyboard was put away. So the press focuses nothing, and with the
-    // keyboard down the note lets go; with it up, the caret and the keyboard stay.
+    // ends with an editable focused: also one still focused from before the
+    // keyboard was put away, the note's text or its name (in `area`, not
+    // `root`). So the press focuses nothing, and with the keyboard down the
+    // note lets go; with it up, the caret and the keyboard stay.
+    const onBox = (e: Event) => e.target instanceof Element && !!e.target.closest(".checkbox-hit");
     const onMouseDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest(".checkbox-hit")) return;
-      e.preventDefault();
-      if (!keyboardUp(tallest, window.innerWidth, window.innerHeight)) blurEditor();
+      if (onBox(e)) e.preventDefault();
+    };
+    // At the click, not the press: a long name folds up as it loses focus, and
+    // the list moving under the finger lost the tick.
+    const onClick = (e: MouseEvent) => {
+      if (!onBox(e) || keyboardUp(tallest, window.innerWidth, window.innerHeight)) return;
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && area.contains(el)) el.blur();
     };
 
     // The browser's own drag of selected words: a phone draws no copy of
@@ -481,6 +488,8 @@ export function useHoldToGrab({
     document.addEventListener("selectionchange", onSelectionChange);
     root.addEventListener("focusin", onFocusIn);
     root.addEventListener("mousedown", onMouseDown);
+    // Capture: the box keeps its click to itself.
+    root.addEventListener("click", onClick, true);
     window.addEventListener("resize", onResize);
     // The app leaving the screen, or the editor rebuilt mid-touch (the
     // Markdown view): the touch's lift would never be heard.
@@ -494,6 +503,7 @@ export function useHoldToGrab({
       window.removeEventListener("resize", onResize);
       root.removeEventListener("focusin", onFocusIn);
       root.removeEventListener("mousedown", onMouseDown);
+      root.removeEventListener("click", onClick, true);
       area.style.removeProperty("-webkit-touch-callout");
       document.removeEventListener("touchstart", onTouchStart);
       document.removeEventListener("touchmove", onTouchMove);

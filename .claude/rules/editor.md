@@ -161,8 +161,8 @@ one is the app's, made through state**, or the next commit breaks.
 - A key hides the grip (not a lone modifier). **Blur always cancels
   a press**. `grip-reveal.spec.ts`.
 - **On the phone a still finger holds the block** (`useHoldToGrab`): moved, it drags; let go,
-  `BlockMenu` (on a tag, the tag's menu). A scroll, double-tap or text selection is the browser's. A new lone finger ends a lost hold. `hold-to-grab.spec.ts`. **A tap on a to-do's box never focuses the note**, and
-  blurs it if the keyboard's down (Android opens it on taps ending in focus).
+  `BlockMenu` (on a tag, the tag's menu). A scroll, double-tap or text selection is the browser's. A new lone finger ends a lost hold. `hold-to-grab.spec.ts`. **A tap on a to-do's box never focuses the note**; with
+  the keyboard down it blurs text and name (else Android opens it).
   `phone-tick.spec.ts`.
 - **Commits on drop**, one entry, only if order changed; Escape, blur or the sidebar
   cancel. A selection drags as one run. `motion.spec.ts`.
