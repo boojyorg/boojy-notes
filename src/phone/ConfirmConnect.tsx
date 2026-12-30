@@ -91,7 +91,7 @@ export default function ConfirmConnect({
       role="dialog"
       aria-modal="true"
       aria-label="Connect to Dropbox"
-      aria-describedby="connect-means step-hint"
+      aria-describedby="connect-email connect-means step-hint"
       tabIndex={-1}
       data-testid="confirm-connect"
       style={{
@@ -110,10 +110,24 @@ export default function ConfirmConnect({
     >
       <Step mark={<DropboxGlyph size={48} />} title="Connect to Dropbox" onBack={cancel}>
         <Chosen
-          value={plan.account ?? "Dropbox has no verified email address for this account"}
+          value={plan.account ?? "Email not verified yet."}
           change="Change Dropbox account"
           onChange={() => onAnswer("other-account")}
         />
+        {!plan.account && (
+          <p
+            id="connect-email"
+            style={{
+              margin: 0,
+              fontSize: 14,
+              lineHeight: 20 / 14,
+              textWrap: "balance",
+              color: TEXT.secondary,
+            }}
+          >
+            Check your inbox for Dropbox's message.
+          </p>
+        )}
         <div style={{ marginTop: 14, maxWidth: "100%", textAlign: "left" }}>
           <Place
             icon={<PhoneIcon size={24} />}

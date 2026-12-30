@@ -507,7 +507,8 @@ describe("Settings on the phone", () => {
       expect(page.getByText(BOTH_WAYS)).toBeTruthy();
       cleanup();
       const { page: bare } = asking({ account: null, folder: "" }, { notesFolder: null });
-      expect(bare.getByText("Dropbox has no verified email address for this account")).toBeTruthy();
+      expect(bare.getByText("Email not verified yet.")).toBeTruthy();
+      expect(bare.getByText("Check your inbox for Dropbox's message.")).toBeTruthy();
       expect(bare.getByText("Apps/Boojy Notes")).toBeTruthy();
       expect(bare.getByText("Inside the app")).toBeTruthy();
     });

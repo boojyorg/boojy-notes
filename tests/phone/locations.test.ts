@@ -154,6 +154,10 @@ describe("the rows as Home shows them", () => {
       ["Dropbox folder", "Dropbox/Apps/Boojy Notes/Team"],
       ["On this phone", "Documents/Work"],
     ]);
+    expect(detailsOf({ ...ROWS[1], account: false }, now)[1]).toEqual([
+      "Dropbox account",
+      "Email not verified yet",
+    ]);
     const lastSynced = new Date(2025, 9, 3, 9, 5).getTime();
     const known = detailsOf({ ...ROWS[1], account: "alex@example.com", lastSynced }, now);
     expect(known[1]).toEqual(["Dropbox account", "alex@example.com"]);

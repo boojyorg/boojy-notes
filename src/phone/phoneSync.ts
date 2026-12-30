@@ -100,8 +100,8 @@ interface Binding {
 interface About {
   folder: string;
   accountId: string;
-  /** The account's email; null when Dropbox has none it has verified. */
-  email: string | null;
+  /** The account's email; false when Dropbox has none it has verified, null when it hasn't said. */
+  email: string | false | null;
   /** When a pass last settled with nothing held back or left unsent (ms). */
   lastSynced: number | null;
 }
@@ -180,7 +180,7 @@ async function readAbout(files: FileOps, bound: Binding | null) {
     if (about?.accountId !== bound.accountId || about.folder !== bound.folder) return none;
     const { email, lastSynced } = about;
     return {
-      email: typeof email === "string" && email ? email : null,
+      email: email === false || (typeof email === "string" && email) ? email : null,
       // A time still to come is the phone's clock changed: no time to show anyone.
       lastSynced:
         typeof lastSynced === "number" && lastSynced > 0 && lastSynced <= Date.now()
@@ -388,7 +388,10 @@ export function createPhoneSync(
   async function verify(bound: Binding, through: ReturnType<typeof createDropboxRemote>) {
     if (!secrets) throw new SyncProblemError({ kind: "signed-out" });
     const signedIn = secrets.refreshToken;
-    if (verified === signedIn) return;
+    if (verified === signedIn) {
+      if (!status.status().account) askEmail(bound, through);
+      return;
+    }
     const account = await through.account();
     if (bound.accountId) {
       if (account.id !== bound.accountId) throw new SyncProblemError({ kind: "other-account" });
@@ -399,8 +402,24 @@ export function createPhoneSync(
       log("bound to", bound.accountId);
     }
     verified = signedIn;
-    status.identified(account.email);
-    note(bound, { email: account.email });
+    status.identified(account.email ?? false);
+    note(bound, { email: account.email ?? false });
+  }
+
+  /**
+   * A new account's email may be verified only after the connect, so while
+   * there is none each pass asks again. Only a label: the pass neither waits
+   * for it nor fails by it.
+   */
+  function askEmail(bound: Binding, through: ReturnType<typeof createDropboxRemote>) {
+    through.account().then(
+      ({ id, email }) => {
+        if (!email || binding !== bound || id !== bound.accountId) return;
+        status.identified(email);
+        note(bound, { email });
+      },
+      (error) => log("email not asked:", message(error)),
+    );
   }
 
   async function pass(): Promise<PassResult> {
@@ -660,7 +679,7 @@ export function createPhoneSync(
         const about: About = {
           folder,
           accountId: account.id,
-          email: account.email,
+          email: account.email ?? false,
           lastSynced: null,
         };
         await local.forgetSync();
