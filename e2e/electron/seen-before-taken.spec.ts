@@ -25,10 +25,10 @@ import { expect, test } from "@playwright/test";
 const THEIRS = "Start.\n\nTheirs, from Dropbox.\n";
 const copyOf = (name: string) => `${copyTitle(name)}.md`;
 
-/** The next whole-vault read finds `text` in `file`, then answers after `delay`. */
-async function editJustBeforeReread(h: AppHandle, file: string, text: string, delay = 0) {
+/** The next whole-vault read finds `text` in `file`. */
+async function editJustBeforeReread(h: AppHandle, file: string, text: string) {
   await h.app.evaluate(
-    ({ ipcMain }, { file, text, delay }) => {
+    ({ ipcMain }, { file, text }) => {
       type Handler = (...args: unknown[]) => unknown;
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
         ._invokeHandlers;
@@ -40,14 +40,57 @@ async function editJustBeforeReread(h: AppHandle, file: string, text: string, de
           process.getBuiltinModule("node:fs").writeFileSync(file, text);
           const notes = await read(...args);
           done();
-          if (delay) await new Promise((r) => setTimeout(r, delay));
           return notes;
         });
       });
     },
-    { file, text, delay },
+    { file, text },
   );
   return () => h.app.evaluate(() => (globalThis as unknown as { reread: Promise<void> }).reread);
+}
+
+/**
+ * The next whole-vault read waits for the app's next save to arrive, finds `text`
+ * in `file`, and answers once that save is done: the save falls inside the
+ * re-read whatever the machine's speed. `begun` is the read being asked for.
+ */
+async function editAsTheSaveArrives(h: AppHandle, file: string, text: string) {
+  await h.app.evaluate(
+    ({ ipcMain }, { file, text }) => {
+      type Handler = (...args: unknown[]) => unknown;
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+        ._invokeHandlers;
+      const read = handlers.get("read-all-notes")!;
+      const write = handlers.get("write-note")!;
+      const arrived = Promise.withResolvers<void>();
+      const edited = Promise.withResolvers<void>();
+      const saved = Promise.withResolvers<void>();
+      const begun = Promise.withResolvers<void>();
+      (globalThis as unknown as { begun: Promise<void> }).begun = begun.promise;
+      handlers.set("read-all-notes", async (...args) => {
+        handlers.set("read-all-notes", read);
+        begun.resolve();
+        await arrived.promise;
+        process.getBuiltinModule("node:fs").writeFileSync(file, text);
+        const notes = await read(...args);
+        edited.resolve();
+        await saved.promise;
+        return notes;
+      });
+      handlers.set("write-note", async (...args) => {
+        handlers.set("write-note", write);
+        arrived.resolve();
+        await edited.promise;
+        try {
+          return await write(...args);
+        } finally {
+          saved.resolve();
+        }
+      });
+    },
+    { file, text },
+  );
+  return () => h.app.evaluate(() => (globalThis as unknown as { begun: Promise<void> }).begun);
 }
 
 /** Both versions are on disk, and both still open with their text after a restart. */
@@ -88,11 +131,10 @@ test("A2: the same, only typing, the save falling due while the vault is re-read
   const h = await launchApp({ "Essay.md": "Start.\n", "Other.md": "Other.\n" });
   try {
     await h.openNote("Essay");
-    const reread = await editJustBeforeReread(h, h.vault.file("Essay.md"), THEIRS, 1200);
-    await typeAtEnd(h.page, " mine");
-    await sleep(250);
+    const rereadBegun = await editAsTheSaveArrives(h, h.vault.file("Essay.md"), THEIRS);
     fs.unlinkSync(h.vault.file("Other.md"));
-    await reread();
+    await rereadBegun();
+    await typeAtEnd(h.page, " mine");
     await sleep(SETTLE_MS * 3);
     await expectBoth(h, "Start. mine\n");
   } finally {
