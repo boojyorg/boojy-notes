@@ -1,11 +1,11 @@
 import { type RefObject, useCallback, useRef } from "react";
 import type { Note, NoteData } from "../types/notes";
+import { isAutoNamed } from "../utils/autoName";
+import { nameHasCaret } from "../utils/domHelpers";
 
 type NoteDataUpdater = (prev: NoteData) => NoteData;
 
 interface ResolvedTitleDeps {
-  /** The editor's contentEditable title field. */
-  titleRef: RefObject<HTMLElement | null>;
   activeNoteRef: RefObject<string | null>;
   /** Latest note data, pending text included (useHistory's ref). */
   noteDataRef: RefObject<NoteData>;
@@ -24,8 +24,8 @@ interface HeldAnswer {
  *
  * Persistence answers every write with the basename the file actually got.
  * When that differs from the title written, this adopts it: in state, so the
- * sidebar, the window title and the next write all use the real name; and in
- * the title field, so the user sees it now and not after a restart. The
+ * sidebar, the window title, the next write and the name fields (NoteName,
+ * painted from state) all use the real name. The
  * renderer never guesses at filename rules; it takes the answer.
  *
  * Nothing is adopted when the user has renamed the note since the write went
@@ -37,17 +37,13 @@ interface HeldAnswer {
  * comes back as `Ty-2`. So while the field is focused every differing answer is held, not
  * adopted, and `settleTitle`, called when the field loses focus, adopts the
  * last one if the name is still what was written: the name settles on Enter
- * or a click away, on the beat the pill does. A blank name becomes `Untitled`
- * the same way, and a sanitised character (`/` to `_`) or trimmed whitespace
+ * or a click away, on the beat the pill does. A name of the app's own
+ * (`utils/autoName`) is no one's typing, so its number is adopted at once; a
+ * phone's blank name becomes `Untitled` on the blur, and a sanitised character (`/` to `_`) or trimmed whitespace
  * shows once the caret has left rather than being painted in place. A write landing after the caret has left is
  * adopted at once.
  */
-export function useResolvedTitle({
-  titleRef,
-  activeNoteRef,
-  noteDataRef,
-  adoptNoteData,
-}: ResolvedTitleDeps) {
+export function useResolvedTitle({ activeNoteRef, noteDataRef, adoptNoteData }: ResolvedTitleDeps) {
   /** The answer a focused field refused, for `settleTitle`. */
   const held = useRef<HeldAnswer | null>(null);
   const onTitleResolved = useCallback(
@@ -55,8 +51,8 @@ export function useResolvedTitle({
       const latest = noteDataRef.current?.[noteId];
       if (!latest || latest._draft || latest.title !== written.title) return;
 
-      const el = noteId === activeNoteRef.current ? titleRef.current : null;
-      if (el && document.activeElement === el) {
+      const auto = isAutoNamed(latest);
+      if (!auto && noteId === activeNoteRef.current && nameHasCaret()) {
         held.current = { noteId, written, finalTitle };
         return;
       }
@@ -66,12 +62,16 @@ export function useResolvedTitle({
         if (!note || note._draft || note.title !== written.title) return prev;
         return {
           ...prev,
-          [noteId]: { ...note, title: finalTitle, content: { ...note.content, title: finalTitle } },
+          [noteId]: {
+            ...note,
+            title: finalTitle,
+            ...(auto && { autoName: finalTitle }),
+            content: { ...note.content, title: finalTitle },
+          },
         };
       });
-      if (el) el.textContent = finalTitle;
     },
-    [titleRef, activeNoteRef, noteDataRef, adoptNoteData],
+    [activeNoteRef, noteDataRef, adoptNoteData],
   );
   // The guards inside re-check the note: a name typed since the answer was
   // held wins (its own write answers again), and a note that is no longer

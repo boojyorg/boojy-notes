@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { positionMenu } from "../../src/utils/menuPosition.js";
+import { positionMenu, roomBeside } from "../../src/utils/menuPosition.js";
 
 const viewport = { width: 1000, height: 600 };
 const size = { width: 200, height: 300 };
@@ -72,5 +72,25 @@ describe("positionMenu", () => {
       const pos = positionMenu(label, wide, { viewport, align: "end" });
       expect(pos.left).toBe(8);
     });
+  });
+});
+
+describe("roomBeside", () => {
+  const tall = { width: 200, height: 590 };
+  const held = (line) => {
+    const opts = { gapY: 4 };
+    const height = Math.min(tall.height, roomBeside(line, { ...opts, viewportHeight: 600 }));
+    return { height, ...positionMenu(line, { ...tall, height }, { ...opts, viewport }) };
+  };
+
+  it("holds a menu taller than both sides to the roomier one, clear of its line", () => {
+    const high = { top: 250, bottom: 270, left: 100, right: 300 };
+    expect(held(high)).toMatchObject({ top: 274, height: 600 - 8 - 274 });
+    const low = { top: 350, bottom: 370, left: 100, right: 300 };
+    expect(held(low)).toMatchObject({ top: 8, height: 350 - 4 - 8 });
+  });
+
+  it("is never negative", () => {
+    expect(roomBeside({ top: 0, bottom: 600 }, { viewportHeight: 600 })).toBe(0);
   });
 });

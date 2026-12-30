@@ -1,12 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { NoteData } from "../types/notes";
-import { placeCaret } from "../utils/domHelpers";
-
-/** How setup ended: a choice made ("start") or × / Escape / a click outside. */
-type SetupEnd = "start" | "dismiss";
 
 interface Request {
-  how: SetupEnd;
   /** Setup is saved and a frame has passed: place it as soon as the note is there. */
   due: boolean;
   /** A key has been pressed since, so a focus change may be the user's. */
@@ -18,13 +13,11 @@ interface SetupFocusDeps {
   activeNote: string | null;
   noteDataRef: RefObject<NoteData>;
   activeNoteRef: RefObject<string | null>;
-  blockRefs: RefObject<Record<string, HTMLElement | null>>;
   titleRef: RefObject<HTMLElement | null>;
 }
 
 /**
- * The caret as first-run setup ends: a choice puts it in the open note's body,
- * a dismissal in its name.
+ * The caret as first-run setup ends, however it ends: in the open note's name.
  *
  * Called as the dialog closes; the answer is called once setup is saved, and
  * places the caret a frame later. Choosing a folder replaces the empty app's
@@ -40,33 +33,22 @@ export function useSetupFocus({
   activeNote,
   noteDataRef,
   activeNoteRef,
-  blockRefs,
   titleRef,
 }: SetupFocusDeps) {
   const waiting = useRef<Request | null>(null);
 
-  const place = useCallback(
-    (how: SetupEnd) => {
-      const id = activeNoteRef.current;
-      const note = id ? noteDataRef.current[id] : null;
-      // Between two drafts: what is on screen, if anything, is on its way out.
-      if (!note) return false;
-      const first = note.content?.blocks?.[0];
-      const el = first ? blockRefs.current[first.id] : null;
-      if (how === "start" && el) {
-        el.closest<HTMLElement>('[contenteditable="true"]')?.focus();
-        placeCaret(el, 0);
-        return true;
-      }
-      titleRef.current?.focus();
-      return !!titleRef.current;
-    },
-    [activeNoteRef, noteDataRef, blockRefs, titleRef],
-  );
+  const place = useCallback(() => {
+    const id = activeNoteRef.current;
+    const note = id ? noteDataRef.current[id] : null;
+    // Between two drafts: what is on screen, if anything, is on its way out.
+    if (!note) return false;
+    titleRef.current?.focus();
+    return !!titleRef.current;
+  }, [activeNoteRef, noteDataRef, titleRef]);
 
   const placeIfDue = useCallback(() => {
     const request = waiting.current;
-    if (request?.due && place(request.how)) waiting.current = null;
+    if (request?.due && place()) waiting.current = null;
   }, [place]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: each render of the notes is the signal to look again
@@ -97,17 +79,14 @@ export function useSetupFocus({
     };
   }, []);
 
-  return useCallback(
-    (how: SetupEnd) => {
-      const request: Request = { how, due: false, keyed: false };
-      waiting.current = request;
-      return () => {
-        requestAnimationFrame(() => {
-          request.due = true;
-          placeIfDue();
-        });
-      };
-    },
-    [placeIfDue],
-  );
+  return useCallback(() => {
+    const request: Request = { due: false, keyed: false };
+    waiting.current = request;
+    return () => {
+      requestAnimationFrame(() => {
+        request.due = true;
+        placeIfDue();
+      });
+    };
+  }, [placeIfDue]);
 }

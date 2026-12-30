@@ -23,13 +23,13 @@ function setup(data: NoteData, over: Record<string, unknown> = {}) {
   });
   const showToast = vi.fn();
   const field = document.body.appendChild(document.createElement("div"));
+  field.dataset.noteName = "page";
   field.tabIndex = 0;
   const deps = {
     noteDataRef,
     adoptNoteData,
     unflushedNotes: { current: new Set<string>() },
     activeNoteRef: { current: null as string | null },
-    titleRef: { current: field },
     syncGeneration: { current: 0 },
     showToast,
     ...over,

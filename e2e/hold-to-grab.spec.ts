@@ -696,11 +696,13 @@ test("a hold on a footnote number opens its menu; Edit reference changes the lab
   await page.locator("[data-title]").first().click();
   await page.keyboard.type("Refs");
   await paragraphs(page).first().click();
-  await page.keyboard.type("Claim.[^a] More.[^b]");
-  await page.keyboard.press("Enter");
+  // The footnotes first: a reference to one not written yet opens its panel,
+  // which could take the Enter typed after it.
   await page.keyboard.type("[^b]: Bee.");
   await page.keyboard.press("Enter");
   await page.keyboard.type("[^a]: Ay.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Claim.[^a] More.[^b]");
   const refs = page.locator("[data-editor] .md-fn-ref");
   await expect(refs.nth(1)).toHaveAttribute("data-n", "2");
 

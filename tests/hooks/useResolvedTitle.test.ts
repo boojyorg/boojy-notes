@@ -14,6 +14,7 @@ function setup(
   { active = "n1", other = "n2" }: { active?: string; other?: string } = {},
 ) {
   const el = document.createElement("div");
+  el.dataset.noteName = "page";
   el.contentEditable = "true";
   el.tabIndex = 0; // jsdom does not treat contentEditable alone as focusable
   el.textContent = current.title;
@@ -25,7 +26,6 @@ function setup(
   });
   const { result } = renderHook(() =>
     useResolvedTitle({
-      titleRef: { current: el },
       activeNoteRef: { current: active },
       noteDataRef,
       adoptNoteData,
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe("useResolvedTitle", () => {
-  it("adopts the filename into state and the title field of the open note", () => {
+  it("adopts the filename into state", () => {
     const written = note("Notes: a/b?");
     const { resolve, el, noteDataRef } = setup(written);
 
@@ -56,7 +56,6 @@ describe("useResolvedTitle", () => {
 
     expect(noteDataRef.current.n1.title).toBe("Notes_ a_b_");
     expect(noteDataRef.current.n1.content.title).toBe("Notes_ a_b_");
-    expect(el.textContent).toBe("Notes_ a_b_");
     // The other note is untouched.
     expect(noteDataRef.current.n2.title).toBe("Other");
   });
@@ -64,12 +63,10 @@ describe("useResolvedTitle", () => {
   it("adopts into state only when the resolved note is not the open one", () => {
     const written = note("Meeting notes");
     const { resolve, el, noteDataRef } = setup(written, { active: "n2" });
-    el.textContent = "Other";
 
     resolve("n1", written, "Meeting notes-2");
 
     expect(noteDataRef.current.n1.title).toBe("Meeting notes-2");
-    expect(el.textContent).toBe("Other");
   });
 
   it("leaves a note the user has renamed since the write alone", () => {
@@ -100,13 +97,11 @@ describe("useResolvedTitle", () => {
 
     resolve("n1", written, "Tyr-2");
     expect(adoptNoteData).not.toHaveBeenCalled();
-    expect(el.textContent).toBe("Tyr");
 
     el.blur();
     settle();
     expect(noteDataRef.current.n1.title).toBe("Tyr-2");
     expect(noteDataRef.current.n1.content.title).toBe("Tyr-2");
-    expect(el.textContent).toBe("Tyr-2");
 
     // Settled once; a second blur has nothing to adopt.
     settle();
@@ -128,7 +123,6 @@ describe("useResolvedTitle", () => {
 
     expect(adoptNoteData).not.toHaveBeenCalled();
     expect(noteDataRef.current.n1.title).toBe("Tyres");
-    expect(el.textContent).toBe("Tyres");
   });
 
   it("holds the newest answer only", () => {
@@ -141,7 +135,6 @@ describe("useResolvedTitle", () => {
     el.blur();
     settle();
     expect(noteDataRef.current.n1.title).toBe("a_b");
-    expect(el.textContent).toBe("a_b");
   });
 
   it("holds the answer to a blank name and adopts Untitled once the caret leaves", () => {
@@ -152,21 +145,36 @@ describe("useResolvedTitle", () => {
 
     resolve("n1", written, "Untitled-2");
     expect(adoptNoteData).not.toHaveBeenCalled();
-    expect(el.textContent).toBe("");
 
     el.blur();
     settle();
     expect(noteDataRef.current.n1.title).toBe("Untitled-2");
-    expect(el.textContent).toBe("Untitled-2");
   });
 
-  it("paints the whole name, whitespace trimmed, once the field is left", () => {
+  it("adopts a trimmed name at once when the caret is elsewhere", () => {
     const written = note("  Meeting ");
     const { resolve, el, noteDataRef } = setup(written);
 
     resolve("n1", written, "Meeting");
 
     expect(noteDataRef.current.n1.title).toBe("Meeting");
-    expect(el.textContent).toBe("Meeting");
+  });
+
+  it("takes the number a note the app named was saved under at once, caret in the field or not", () => {
+    const written = note("New note", { autoName: "New note" });
+    const { resolve, el, noteDataRef } = setup(written);
+    el.focus();
+    resolve("n1", written, "New note 2");
+    expect(noteDataRef.current.n1).toMatchObject({ title: "New note 2", autoName: "New note 2" });
+  });
+
+  it("the same words typed since are the user's: the answer waits, and stays theirs", () => {
+    const { resolve, settle, el, noteDataRef } = setup(note("New note"));
+    el.focus();
+    resolve("n1", note("New note", { autoName: "New note" }), "New note 2");
+    expect(noteDataRef.current.n1.title).toBe("New note");
+    el.blur();
+    settle();
+    expect(noteDataRef.current.n1.autoName).toBeUndefined();
   });
 });

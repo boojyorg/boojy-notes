@@ -38,6 +38,13 @@ export interface Rhythm {
    * a line gets to it; the column is centred and the margins take the rest.
    */
   measure: number;
+  /** The note's name at the top of the page (desktop), at a 15px body. */
+  titleSize: number;
+  /** Air between the chrome row and the name's line. */
+  titleAbove: number;
+  /** Between the name and the note's first block: a heading, or anything else. */
+  titleToHeading: number;
+  titleToText: number;
 }
 
 /** Judged against Obsidian and Notion: more above a heading floats it away,
@@ -54,6 +61,12 @@ export const DEFAULT_RHYTHM: Rhythm = {
   codePadBottom: 14,
   diagramPad: 26,
   measure: 43,
+  // The step H1 takes over H2, taken again. The name's first line is centred on
+  // the sidebar's location row as it stands with nothing pinned.
+  titleSize: 36,
+  titleAbove: 41.5,
+  titleToHeading: 32,
+  titleToText: 24,
 };
 
 /** Heading type at a 15px body: size, weight, line height, tracking. */
@@ -96,6 +109,20 @@ export function headingStyle(type: HeadingType, r: Rhythm) {
     fontSize: Math.round(((base.fontSize * r.bodySize) / 15) * 2) / 2,
     margin: `${above}px 0 ${below}px`,
   };
+}
+
+/** The name at the top of the page, over a note whose first block is `first`. */
+export function noteNameStyle(r: Rhythm, first = "p") {
+  const fontSize = Math.round(((r.titleSize * r.bodySize) / 15) * 2) / 2;
+  return {
+    fontSize,
+    fontWeight: 700,
+    lineHeight: `${Math.round(fontSize * 1.22)}px`,
+    letterSpacing: "-0.013em",
+    overflowWrap: "anywhere",
+    whiteSpace: "pre-wrap",
+    margin: `0 0 ${isHeadingType(first) ? r.titleToHeading : r.titleToText}px`,
+  } as const;
 }
 
 let current: Rhythm = DEFAULT_RHYTHM;

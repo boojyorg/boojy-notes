@@ -61,6 +61,7 @@ import RenameField from "./RenameField";
 import FolderGlyph from "./FolderGlyph";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
 import { isElectronMac, isPhone } from "../utils/platform";
+import { isAutoNamed } from "../utils/autoName";
 import { treeIndent } from "../utils/treeStep";
 import { NAV_BAR_H } from "../utils/uiScale";
 import Wordmark from "./Wordmark";
@@ -809,7 +810,9 @@ const Sidebar = memo(function Sidebar({
       >
         {renamingNote === nId ? (
           <RenameField
-            name={n.title}
+            // The app's own name is the field's placeholder, typed over (utils/autoName).
+            name={isAutoNamed(n) ? "" : n.title}
+            placeholder={n.title}
             label="Rename note"
             style={renameFieldStyle(theme, ROW_NAME_SIZE)}
             onRename={(value) => renameNote(nId, value)}
@@ -823,9 +826,9 @@ const Sidebar = memo(function Sidebar({
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
               flex: 1,
-              // An unnamed note (a new one under the caret, a cleared name)
-              // reads `Untitled` a step quieter, so the row is never blank
-              // and a note really called Untitled still looks named.
+              // A phone's cleared name reads `Untitled` a step quieter, so
+              // the row is never blank and a note really called that still
+              // looks named.
               // So does a note whose text a sync service keeps online, or
               // one whose file cannot be opened as text.
               color: n.title && !n.offloaded && !n.unreadable ? undefined : TEXT.muted,

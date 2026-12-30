@@ -136,7 +136,7 @@ test("a very long name yields to the controls rather than covering them", async 
       .toBeLessThanOrEqual(more!.x - PATH_AIR + SUBPIXEL);
     // Truncated, not wrapped: the name's own box is one line (the path's box
     // is the chrome button's 32px for a root note, since 2026-09-16).
-    const name = await h.page.getByRole("textbox", { name: "Note title" }).boundingBox();
+    const name = await h.page.getByRole("textbox", { name: "Name in toolbar" }).boundingBox();
     expect(name!.height).toBeLessThan(30);
     expect(h.pageErrors).toEqual([]);
   } finally {
@@ -393,12 +393,18 @@ test("no window-drag rectangle lies under a chrome button, in either sidebar sta
 
 test("the selection toolbar over the top row opts out of the window drag", async () => {
   test.skip(process.platform !== "darwin", "drag regions are macOS's");
-  const h = await launchApp({ "Top.md": "# A heading on the first line\n\nBody.\n" });
+  const h = await launchApp({
+    "Top.md": `# A heading on the first line\n\nBody.\n${"\n\nMore.".repeat(40)}\n`,
+  });
   try {
     await h.openNote("Top");
-    // Select part of the first line: the toolbar stands above it, in the
-    // chrome row, where only its bottom edge took a click (2026-09-29).
+    // Select part of a line just under the chrome row (the name scrolled
+    // away): the toolbar stands above it, in the row, where only its bottom edge took a click (2026-09-29).
     const heading = h.page.locator("h1").first();
+    await h.page.evaluate(() => {
+      const scroller = document.querySelector(".editor-scroll") as HTMLElement;
+      scroller.scrollTop = 70;
+    });
     const b = (await heading.boundingBox())!;
     await h.page.mouse.move(b.x + 4, b.y + b.height / 2);
     await h.page.mouse.down();

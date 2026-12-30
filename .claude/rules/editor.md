@@ -17,7 +17,7 @@ Note state has two copies: React state and `useHistory`'s keystroke ref, which r
 - **Undo and redo act on the open note only** (`takeNewestFor`); stacks shared. A typing group
   belongs to one note and a structural commit closes it. Undo never conjures a deleted note.
   `undo-scope.spec.ts`.
-- **One keystroke is one entry**: Enter's split and Backspace's join set text and blocks in one
+- **One keystroke is one entry**: Enter's split and Backspace's join are one
   commit. `undo-steps.spec.ts`.
 - The rebuild after an outside delete keeps drafts and dirty notes from the ref. A vault switch
   flushes, empties, then switches. A version already written is not written again. `note-ownership.spec.ts`,
@@ -49,7 +49,7 @@ through state.**
 - **A block with its own field owns its edits and its keys** (table cell, callout, code
   textarea): `handleEditorKeyDown` returns in a field, whose document selection is stale there;
   only inline-format shortcuts in a `data-inline-field` go to `applyFormat`.
-- A collapsed Delete/Backspace into a neighbour merges only with text; it selects a divider,
+- Delete/Backspace into a neighbour merges only with text; it selects a divider,
   image or table (`reachAcross`). **Backspace in the only empty block is prevented**. `cross-block-ownership.spec.ts`.
 
 ## Keys and focus: the closest active surface owns them
@@ -168,14 +168,14 @@ through state.**
   cancel. A selection drags as one run. `motion.spec.ts`.
 - **`⌘⇧↑/↓` steps a block and its nested items past the neighbour's group** (`moveStep`).
   `list-move.spec.ts`.
-- **Measured geometry is divided by `cssZoom(el)` before it becomes a style**.
+- **Measured geometry is divided by `cssZoom(el)` for a style**.
 - **Every root the grip shows beside is in `blockRefs`**; media, code and callout register via
   `wholeRef`.
 
 ## Menus
 
 - **The slash menu is tiered**: `advanced: true` rows stay off the opening screen (`filterSlashCommands()`).
-- **Route every popover through `positionMenu()` / `useMenuPosition`.**
+- **Route every popover through `useMenuPosition`**; the slash menu never covers its line (`roomBeside`).
 - **Every menu's keys are one rule** (`useMenuKeys`); a caret suggestion (`suggestion: true`)
   is a `listbox`. `menuKeys.test.ts`, `callout-picker.spec.ts`.
 - **The editor column never carries a transform** (it would contain the `fixed` menus).

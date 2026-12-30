@@ -78,9 +78,9 @@ const ROW_PAD_TOP = { bullet: 2, numbered: 2, checkbox: CHECKBOX_ROW_PAD };
  * How far a block that opens a note is moved so its first line keeps the
  * note's first middle.
  *
- * The note's first line is set on the middle of the sidebar's New note row
- * and the column's padding is one number for every note (`columnTop` in
- * EditorArea), so a block that opens a note does not push that line down to
+ * What stands above it is one number for a kind of note (the gap under the
+ * name, `noteNameStyle`; on the phone `columnTop` in EditorArea), so a block
+ * that opens a note does not push that line down to
  * make room for itself: it takes half the difference between the body's line
  * and its own. Negative for a heading taller than the body's line (it grows
  * up as much as down), positive for one tighter, and zero for a paragraph.

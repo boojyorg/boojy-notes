@@ -197,9 +197,7 @@ export const MENU_ROW_RADIUS = MENU_RADIUS - MENU_PAD;
 export const ACTION_ROW_H = 32;
 /**
  * Air under the chrome row before the first row of a column — the sidebar's
- * New note row, and with it the note's first line, whose middle is set level
- * with that row's (`columnTop` in `EditorArea`). Check a heading-first and a
- * paragraph-first note before moving it: a first heading reaches up from here.
+ * New note row. The note's name beside it has its own (`titleAbove`, tokens/rhythm).
  */
 export const COLUMN_HEAD_GAP = 13;
 /** The phone's note has no New note row beside it and keeps its own air. */

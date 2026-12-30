@@ -47,7 +47,7 @@ const ellipses = (page: Page) => page.getByTestId("note-path-ellipsis").count();
 /** Whether the name's own text is cut (text-overflow), rather than shown whole. */
 const nameCut = (page: Page) =>
   page
-    .getByRole("textbox", { name: "Note title" })
+    .getByRole("textbox", { name: "Name in toolbar" })
     .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
 
 const NOTE = "University/Archive/Todd's Note.md";
@@ -200,7 +200,7 @@ test("a click on the name still renames the file in place, folders untouched", a
   try {
     await expandAllFolders(h.page);
     await h.openNote("Todd's Note");
-    const title = h.page.getByRole("textbox", { name: "Note title" });
+    const title = h.page.getByRole("textbox", { name: "Name in toolbar" });
     await title.click();
     await expect(title).toBeFocused();
     await h.page.keyboard.press(`${MOD}+a`);
@@ -224,7 +224,7 @@ test("a click on the name still renames the file in place, folders untouched", a
 });
 
 /**
- * A fresh note asks for its name: while the caret is in the unnamed field it
+ * A fresh note asks for its name: while the caret is in the row's field it
  * stands on a neutral ground that hugs the word, the same distance either
  * side of it, clear of a root note's glyph, and there in full the moment the
  * caret lands (faded in, the box filled behind a ground already drawn around
@@ -236,11 +236,12 @@ test("an unnamed name under the caret stands on a ground that hugs it evenly, cl
     await h.openNote("Alpha");
     await h.page.emulateMedia({ reducedMotion: "no-preference" });
     await h.page.getByRole("button", { name: "New note", exact: true }).click();
-    const title = h.page.getByRole("textbox", { name: "Note title" });
-    await expect(title).toBeFocused();
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
+    const title = h.page.getByRole("textbox", { name: "Name in toolbar" });
+    await title.click();
     const ground = () =>
       h.page.evaluate(() => {
-        const el = document.querySelector("[data-title]") as HTMLElement;
+        const el = document.querySelector('[data-note-name="path"]') as HTMLElement;
         const s = getComputedStyle(el);
         const box = el.getBoundingClientRect();
         // Each shadow reads `rgb(r, g, b) <x>px 0px 0px <spread>px`.
@@ -282,55 +283,6 @@ test("an unnamed name under the caret stands on a ground that hugs it evenly, cl
       })
       .toEqual(["rgba(0, 0, 0, 0)", 0]);
     expect(h.pageErrors).toEqual([]);
-  } finally {
-    await h.close();
-  }
-});
-
-/**
- * The note's first line shares a middle with the sidebar's New note row,
- * whatever block opens the note: a heading grows about that line instead of
- * reaching up from a shared baseline, so the grip centred on the first line
- * stands in one place for every note.
- */
-test("the first line's middle is level with New note's, for a paragraph, a heading and a to-do", async () => {
-  const h = await launchApp({
-    "Para.md": "Plain first line.\n",
-    "Head.md": "# Heading first\n",
-    "Sub.md": "### Smaller heading first\n",
-    "Todo.md": "- [ ] To-do first\n",
-  });
-  try {
-    const middles = () =>
-      h.page.evaluate(() => {
-        const row = [...document.querySelectorAll("button")]
-          .find((b) => b.textContent?.trim() === "New note")!
-          .getBoundingClientRect();
-        const block = document.querySelector("[data-block-id]")!;
-        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-        let text = walker.nextNode();
-        while (text && !text.textContent?.trim()) text = walker.nextNode();
-        const range = document.createRange();
-        range.selectNodeContents(text!);
-        // The glyphs' box is centred in its line, so its middle is the line's.
-        const line = range.getClientRects()[0];
-        return { row: row.top + row.height / 2, line: line.top + line.height / 2 };
-      });
-    const firsts = {
-      Para: "Plain first line.",
-      Head: "Heading first",
-      Sub: "Smaller heading first",
-      Todo: "To-do first",
-    };
-    for (const [name, text] of Object.entries(firsts)) {
-      await h.openNote(name);
-      // The note measured is the one just opened, not the one before it.
-      await expect(h.page.locator("[data-block-id]").first()).toContainText(text);
-      const { row, line } = await middles();
-      // Within a pixel: the column's padding and a face's glyph box each
-      // round to the device, by up to half a pixel. Baselines sat 1.6 to 3.2 off.
-      expect(Math.abs(line - row), name).toBeLessThanOrEqual(1);
-    }
   } finally {
     await h.close();
   }

@@ -87,7 +87,7 @@ function setup(initialNoteData = {}, opts = {}) {
 
 describe("useNoteCrud", () => {
   describe("createNote", () => {
-    it("creates an unnamed note with ID, first block, and sets it active", () => {
+    it("creates a note the app names, with ID, first block, and sets it active", () => {
       const { result, getNoteData, setActiveNote } = setup();
 
       act(() => {
@@ -97,10 +97,9 @@ describe("useNoteCrud", () => {
       const data = getNoteData();
       const noteId = "note-1";
       expect(data[noteId]).toBeDefined();
-      // Unnamed: the field shows its placeholder under the caret and the
-      // write makes the file `Untitled.md`; nothing is selected to type over.
-      expect(data[noteId].title).toBe("");
-      expect(data[noteId].content.title).toBe("");
+      expect(data[noteId].title).toBe("New note");
+      expect(data[noteId].autoName).toBe("New note");
+      expect(data[noteId].content.title).toBe("New note");
       expect(data[noteId].content.blocks).toHaveLength(1);
       expect(data[noteId].content.blocks[0].id).toBe("blk-1");
       expect(data[noteId].content.blocks[0].type).toBe("p");
@@ -113,6 +112,49 @@ describe("useNoteCrud", () => {
         result.current.createNote();
       });
       expect(getNoteData()["note-1"]._draft).toBeUndefined();
+    });
+
+    it("numbers new notes in each folder on their own, past names already there", () => {
+      const { result, getNoteData } = setup({
+        old: { id: "old", title: "new note", folder: null, content: { blocks: [] } },
+      });
+      act(() => {
+        result.current.createNote();
+        result.current.createNote();
+        result.current.createNote("Work");
+      });
+      expect(Object.values(getNoteData()).map((n) => [n.folder, n.title])).toEqual([
+        [null, "new note"],
+        [null, "New note 2"],
+        [null, "New note 3"],
+        ["Work", "New note"],
+      ]);
+    });
+
+    it("the launch draft is named the same way, and a copy of a note is the user's", () => {
+      const { result, getNoteData } = setup();
+      act(() => {
+        result.current.createDraftNote();
+      });
+      expect(getNoteData()["note-1"]).toMatchObject({ _draft: true, autoName: "New note" });
+      act(() => {
+        result.current.createNote();
+        result.current.duplicateNote("note-2");
+      });
+      // A draft has no file, so it holds no name.
+      expect(getNoteData()["note-2"].title).toBe("New note");
+      expect(getNoteData()["note-3"].title).toBe("New note");
+      expect(getNoteData()["note-3"].autoName).toBeUndefined();
+    });
+
+    it("the sidebar's rename makes the name the user's, even the same words", () => {
+      const { result, getNoteData } = setup();
+      act(() => {
+        result.current.createNote();
+        result.current.renameNote("note-1", "New note");
+      });
+      expect(getNoteData()["note-1"].title).toBe("New note");
+      expect(getNoteData()["note-1"].autoName).toBeUndefined();
     });
 
     describe("on the phone", () => {
@@ -130,6 +172,7 @@ describe("useNoteCrud", () => {
         });
         const note = getNoteData()["note-1"];
         expect(note._draft).toBe(true);
+        expect(note.title).toBe("");
         expect(note.folder).toBe("Projects");
         expect(setActiveNote).toHaveBeenCalledWith("note-1");
       });
@@ -591,7 +634,7 @@ describe("useNoteCrud", () => {
       const data = getNoteData();
       expect(data[draftId]).toBeDefined();
       expect(data[draftId]._draft).toBe(true);
-      expect(data[draftId].title).toBe("");
+      expect(data[draftId].title).toBe("New note");
       // Opened quietly: nobody asked for it, so the phone stays on its screen.
       expect(setActiveNote).toHaveBeenCalledWith(draftId, { show: false });
     });

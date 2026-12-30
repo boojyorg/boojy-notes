@@ -25,6 +25,7 @@ import {
   hasOwnField,
   focusBeyondNote,
   focusNote,
+  nameInView,
   focusSidebar,
 } from "../../src/utils/domHelpers.js";
 
@@ -872,6 +873,25 @@ describe("focusSidebar and focusNote — into the tree and back", () => {
     window.getSelection().removeAllRanges();
     focusNote();
     expect(document.activeElement.hasAttribute("data-title")).toBe(true);
+  });
+});
+
+describe("nameInView — the name to go to without moving the page", () => {
+  const at = (el, bottom) => {
+    el.getBoundingClientRect = () => ({ bottom });
+  };
+  it("is the page's, or the row's once that has scrolled under it; the phone's one field", () => {
+    document.body.innerHTML = `<div data-note-name="path" id="row"></div>
+      <div data-note-name="page" data-title id="page"></div>`;
+    const [row, page] = [document.getElementById("row"), document.getElementById("page")];
+    at(row, 40);
+    at(page, 130);
+    expect(nameInView()).toBe(page);
+    at(page, 39);
+    expect(nameInView()).toBe(row);
+    page.remove();
+    row.setAttribute("data-title", "");
+    expect(nameInView()).toBe(row);
   });
 });
 

@@ -830,13 +830,30 @@ export function isSelectableBlock(b) {
 }
 
 /**
- * The note's name field (`data-title`), focused with the caret at its end:
- * where ArrowUp goes from the note's first line, in either view.
+ * The note's name is drawn in one field on the phone, in the chrome row, and in
+ * two on the desktop: there and, `data-title`, at the top of the page.
  */
-export function focusTitleEnd() {
-  const title = document.querySelector("[data-title]");
+export const nameFields = () => document.querySelectorAll("[data-note-name]");
+/** Whether the caret is in the note's name, whichever field it is in. */
+export const nameHasCaret = () => !!document.activeElement?.matches("[data-note-name]");
+
+/** The name to go to without moving the page: its own, or the row's once that has scrolled away. */
+export function nameInView() {
+  const page = document.querySelector("[data-title]");
+  const row = document.querySelector('[data-note-name="path"]');
+  if (!page || !row || page === row) return page;
+  const under = page.getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom;
+  return under ? row : page;
+}
+
+/**
+ * The note's name field, focused with the caret at its end: where ArrowUp goes
+ * from the note's first line, in either view, the page following it there.
+ */
+export function focusTitleEnd(title = document.querySelector("[data-title]")) {
   if (!(title instanceof HTMLElement)) return;
   title.focus({ preventScroll: true });
+  title.scrollIntoView?.({ block: "nearest" });
   const sel = window.getSelection();
   if (!sel) return;
   const range = document.createRange();
@@ -909,7 +926,7 @@ export function focusBeyondNote(dir) {
     (el) => editor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
   );
   const target = dir === 1 ? (after[0] ?? stops[0]) : (before.at(-1) ?? stops.at(-1));
-  if (target.matches("[data-title]")) focusTitleEnd();
+  if (target.matches("[data-title]")) focusTitleEnd(nameInView());
   else target.focus({ preventScroll: true });
 }
 
@@ -931,7 +948,7 @@ export function focusNote() {
     editor.focus({ preventScroll: true });
     return;
   }
-  focusTitleEnd();
+  focusTitleEnd(nameInView());
 }
 
 /**

@@ -84,12 +84,12 @@ test("body text typed into the launch draft survives switching to another note a
     await h.page.keyboard.type("K");
     await switchTo(h, "Alpha");
 
-    await waitForFile(h.vault.file("Untitled.md"), (t) => t === "K", {
-      label: "the draft's text under the Untitled fallback",
+    await waitForFile(h.vault.file("New note.md"), (t) => t === "K", {
+      label: "the draft's text under the name the app gave it",
     });
     await sleep(SETTLE_MS);
-    expect(mdFiles(h.vault)).toEqual(["Alpha.md", "Untitled.md"]);
-    await expect(h.page.locator('[role="treeitem"]').filter({ hasText: "Untitled" })).toHaveCount(
+    expect(mdFiles(h.vault)).toEqual(["Alpha.md", "New note.md"]);
+    await expect(h.page.locator('[role="treeitem"]').filter({ hasText: "New note" })).toHaveCount(
       1,
     );
     expectNoTempFiles(h.vault);

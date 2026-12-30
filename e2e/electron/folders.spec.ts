@@ -79,14 +79,14 @@ test("a folder row's New note makes the note inside that folder and opens the fo
     await folderRow(h.page, "Work").locator("[title='New note in Work']").click();
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
     await expect(folderRow(h.page, "Work")).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => h.vault.exists("Work/Untitled.md")).toBe(true);
-    expect(h.vault.exists("Untitled.md")).toBe(false);
+    await expect.poll(() => h.vault.exists("Work/New note.md")).toBe(true);
+    expect(h.vault.exists("New note.md")).toBe(false);
 
     // The same pair on a nested folder, into that folder.
     await folderRow(h.page, "Work/Sub").hover();
     await folderRow(h.page, "Work/Sub").locator("[title='New note in Sub']").click();
     await expect(folderRow(h.page, "Work/Sub")).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => h.vault.exists("Work/Sub/Untitled.md")).toBe(true);
+    await expect.poll(() => h.vault.exists("Work/Sub/New note.md")).toBe(true);
 
     // ··· opens the folder's own menu, nothing else.
     await folderRow(h.page, "Work").hover();
