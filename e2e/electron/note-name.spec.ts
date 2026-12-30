@@ -53,9 +53,9 @@ test("new notes are numbered in each folder, past files already there, and stay 
   });
   try {
     // A file that has the name already is the user's.
-    await h.openNote("New note");
+    await treeRow(h, "New note").click();
     await expectNamed(h, "New note");
-    await h.openNote("New note 20");
+    await treeRow(h, "New note 20").click();
     await expectNamed(h, "New note 20");
 
     await newNote(h);
@@ -90,7 +90,7 @@ test("new notes are numbered in each folder, past files already there, and stay 
     expect(h.vault.read("New note.md")).toBe("Mine.\n");
 
     await h.restart();
-    await h.openNote("New note 3");
+    await treeRow(h, "New note 3").click();
     await expectAuto(h, "New note 3");
     // Typing in the page replaces it.
     await page(h).click();
@@ -130,7 +130,7 @@ test("a name of the user's own, from the page, the row or the sidebar, replaces 
     await waitForFile(h.vault.file("New note.md"), () => true);
     await sleep(SETTLE_MS);
     await h.restart();
-    await h.openNote("New note");
+    await treeRow(h, "New note").click();
     await expectNamed(h, "New note");
 
     // The sidebar.
@@ -243,6 +243,78 @@ test("the slash hint waits for the caret to reach the empty body", async () => {
     await h.page.keyboard.press("ArrowUp");
     await expect(page(h)).toBeFocused();
     expect(await hint()).toBe("none");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+/** Frames and timers asked for from here on wait for `releaseLater`, as they do on a slow machine. */
+const holdLater = (h: AppHandle) =>
+  h.page.evaluate(() => {
+    const { requestAnimationFrame: frame, setTimeout: timer, clearTimeout: clear } = window;
+    const held = new Map<number, () => void>();
+    let id = 1e9;
+    window.requestAnimationFrame = (run) => {
+      held.set(++id, () => run(performance.now()));
+      return id;
+    };
+    window.setTimeout = ((run: () => void) => {
+      held.set(++id, run);
+      return id;
+    }) as unknown as typeof window.setTimeout;
+    window.clearTimeout = (which) => {
+      if (!held.delete(which as number)) clear(which);
+    };
+    (window as unknown as { releaseLater: () => number }).releaseLater = () => {
+      Object.assign(window, { requestAnimationFrame: frame, setTimeout: timer });
+      const count = held.size;
+      for (const [key, run] of held) if (held.delete(key)) run();
+      return count;
+    };
+  });
+const releaseLater = (h: AppHandle) =>
+  h.page.evaluate(() => (window as unknown as { releaseLater: () => number }).releaseLater());
+
+test("nothing left over from Enter takes the caret back from ArrowUp", async () => {
+  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
+  try {
+    await h.openNote("Alpha");
+    await newNote(h);
+    await holdLater(h);
+    await h.page.keyboard.press("Enter");
+    await expect(h.page.locator("[data-editor]")).toBeFocused();
+    await h.page.keyboard.press("ArrowUp");
+    await expect(page(h)).toBeFocused();
+    await releaseLater(h);
+    await expect(page(h)).toBeFocused();
+    expect(await before(h, "[data-editor] [data-block-id]")).toBe("none");
+    await h.page.keyboard.type("Plan");
+    await expectNamed(h, "Plan");
+    await waitForFile(h.vault.file("Plan.md"), (t) => t === "");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("nothing left over from a new note takes the caret back from Enter", async () => {
+  const h = await launchApp({ "Alpha.md": "Alpha.\n" });
+  try {
+    await h.openNote("Alpha");
+    await page(h).click();
+    await holdLater(h);
+    // From a name, the new note's has the caret at once.
+    await h.page.keyboard.press(`${MOD}+n`);
+    await expect(page(h)).toHaveText("");
+    await expect(page(h)).toBeFocused();
+    await h.page.keyboard.press("Enter");
+    await expect(h.page.locator("[data-editor]")).toBeFocused();
+    expect(await releaseLater(h)).toBeGreaterThan(0);
+    await expect(h.page.locator("[data-editor]")).toBeFocused();
+    await h.page.keyboard.type("Words");
+    await waitForFile(h.vault.file("New note.md"), (t) => t === "Words");
+    await expectAuto(h, "New note");
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();

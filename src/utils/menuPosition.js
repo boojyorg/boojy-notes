@@ -56,6 +56,21 @@ export function positionMenu(anchor, size, opts = {}) {
 }
 
 /**
+ * The tallest a menu may be and still stand clear of its anchor: the room on
+ * the roomier side. A menu held to it always fits one side, so `positionMenu`
+ * never falls back to the clamp, which would put it over the line being typed.
+ * @param {{ top: number, bottom: number }} anchor
+ * @param {{ margin?: number, gapY?: number, viewportHeight?: number }} [opts]
+ * @returns {number}
+ */
+export function roomBeside(anchor, opts = {}) {
+  const { margin = 8, gapY = 0, viewportHeight = window.innerHeight } = opts;
+  const below = viewportHeight - margin - (anchor.bottom + gapY);
+  const above = anchor.top - gapY - margin;
+  return Math.max(0, below, above);
+}
+
+/**
  * A menu's size as it rests. A menu arrives growing (`.motion-pop`'s
  * `scale`), and a rect measured a frame into that is 4% short: a flip or
  * clamp would judge it smaller than it rests at and leave its foot off the

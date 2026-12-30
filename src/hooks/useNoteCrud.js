@@ -60,14 +60,21 @@ export function useNoteCrud({
     if (folder) setExpanded((prev) => (prev[folder] ? prev : { ...prev, [folder]: true }));
     if (!openIt) return id;
     open(id);
-    // A press meanwhile has chosen its own place: focused after it, the name
-    // took the words typed into the body.
+    // Once: a name that has had the caret (⌘N hands it on), or a press
+    // meanwhile, ends it. Focused after that, the name took the words typed
+    // into the body.
+    const end = (e) => {
+      if (e.type === "focusin" && e.target !== titleRef.current) return;
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", end, true);
+      window.removeEventListener("focusin", end, true);
+    };
     const timer = setTimeout(() => {
-      window.removeEventListener("pointerdown", pressed, true);
+      end({ type: "due" });
       titleRef.current?.focus();
     }, 50);
-    const pressed = () => clearTimeout(timer);
-    window.addEventListener("pointerdown", pressed, { capture: true, once: true });
+    window.addEventListener("pointerdown", end, true);
+    window.addEventListener("focusin", end, true);
     return id;
   };
 

@@ -1655,24 +1655,12 @@ const EditorArea = memo(
       const blocks = noteDataRef.current[activeNote].content.blocks;
       const first = blocks.find((b) => isEditableBlock(b));
       if (!first) return;
-      const el = blockRefs.current[first.id];
-      if (el) {
-        placeCaret(el, 0);
-        requestAnimationFrame(() => {
-          const sel = window.getSelection();
-          if (
-            sel.rangeCount &&
-            getBlockFromNode(sel.anchorNode, editorRef.current, blocks, blockRefs.current)
-          )
-            return;
-          const freshEl = blockRefs.current[first.id];
-          if (freshEl) placeCaret(freshEl, 0);
-        });
-      } else {
-        focusBlockId.current = first.id;
-        focusCursorPos.current = 0;
-        forceRender((c) => c + 1);
-      }
+      // At once and once: a second look a frame later took the caret back from
+      // an ArrowUp pressed meanwhile.
+      if (placeCaret(blockRefs.current[first.id], 0)) return;
+      focusBlockId.current = first.id;
+      focusCursorPos.current = 0;
+      forceRender((c) => c + 1);
     };
     const nameField = (place, style) => (
       <NoteName

@@ -140,3 +140,81 @@ test("at a UI scale above 100% the slash menu opens just under its line", async 
     await h.close();
   }
 });
+
+// The whole menu is taller than either side of a line halfway down a small
+// window (Windows' has a strip more above it, and 768px screens are common):
+// clamped to the window, it stood over the line being typed.
+test("in a short window the slash menu keeps clear of its line, and the arrows reach every row", async () => {
+  const h = await launchApp({ "Note.md": "Intro.\n", "Long.md": "Line.\n\n".repeat(3) });
+  const resize = async (height: number) => {
+    await h.app.evaluate(
+      ({ BrowserWindow }, to) => BrowserWindow.getAllWindows()[0].setContentSize(1024, to),
+      height,
+    );
+    await expect.poll(() => h.page.evaluate(() => window.innerHeight)).toBe(height);
+  };
+  const menu = h.page.getByRole("listbox", { name: "Slash commands" });
+  try {
+    await h.openNote("Note");
+    await h.page.keyboard.press(`${MOD}+=`);
+    await h.page.keyboard.press(`${MOD}+=`);
+    for (const [height, note, side] of [
+      [660, "Note", "below"],
+      [560, "Note", "below"],
+      [560, "Long", "above"],
+    ] as const) {
+      const at = `${note} at ${height}px`;
+      await resize(height);
+      await h.openNote(note);
+      await h.page.locator("[data-editor] [data-block-type='p']").last().click();
+      await h.page.keyboard.press(END_OF_LINE);
+      await h.page.keyboard.press("Enter");
+      await h.page.keyboard.type("/");
+      await expect(menu).toBeVisible();
+      const line = (await h.page
+        .locator("[data-block-type='p']")
+        .filter({ hasText: /^\/$/ })
+        .boundingBox())!;
+      const box = (await menu.boundingBox())!;
+      const gap = side === "below" ? box.y - (line.y + line.height) : line.y - (box.y + box.height);
+      expect(gap, at).toBeGreaterThanOrEqual(-1);
+      expect(gap, at).toBeLessThan(16);
+      expect(box.y, at).toBeGreaterThanOrEqual(7);
+      expect(box.y + box.height, at).toBeLessThanOrEqual(height - 7);
+      // Neither side holds it whole: that is what is being tested.
+      const cut = await menu.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+      expect(cut, at).toBe(true);
+
+      // The highlight is never out of sight, down to the last row and back round.
+      const rows = await menu.getByRole("option").count();
+      for (let i = 1; i <= rows; i++) {
+        await h.page.keyboard.press("ArrowDown");
+        const option = menu.locator('[aria-selected="true"]');
+        await expect(option).toHaveId(`slash-option-${i % rows}`);
+        const row = (await option.boundingBox())!;
+        expect(row.y, `${at}, row ${i}`).toBeGreaterThanOrEqual(box.y - 1);
+        expect(row.y + row.height, `${at}, row ${i}`).toBeLessThanOrEqual(box.y + box.height + 1);
+      }
+
+      // Filtered to a few rows, it stands beside the line again, whole.
+      await h.page.keyboard.type("quote");
+      await expect(menu.getByRole("option")).toHaveCount(1);
+      const small = (await menu.boundingBox())!;
+      const after = (await h.page
+        .locator("[data-block-type='p']")
+        .filter({ hasText: /^\/quote$/ })
+        .boundingBox())!;
+      const clear = small.y >= after.y + after.height - 1 || small.y + small.height <= after.y + 1;
+      expect(clear, `${at}, filtered`).toBe(true);
+      await h.page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      // The line goes, so the next size finds the note as it was.
+      for (let i = 0; i < "/quote".length + 1; i++) await h.page.keyboard.press("Backspace");
+      await expect(h.page.locator("[data-editor]")).not.toContainText("/");
+    }
+    await h.page.keyboard.press(`${MOD}+Shift+0`);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});

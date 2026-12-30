@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useMenuPosition } from "../hooks/useMenuPosition";
@@ -8,6 +8,7 @@ import { MENU_PAD, MENU_ROW_RADIUS, TOUCH } from "../constants/layout";
 import { isPhone } from "../utils/platform";
 import { filterSlashCommands } from "../constants/data";
 import { cssZoom } from "../utils/domHelpers";
+import { roomBeside } from "../utils/menuPosition";
 import { fromTouch } from "../utils/touch";
 import { menuRoom } from "../phone/menuRoom";
 import { SlashCommandIcon } from "./Icons";
@@ -21,6 +22,8 @@ const MENU_WIDTH = 260;
 const PHONE_MENU_W = 270;
 /** Air the phone keeps between the menu and the screen's right edge. */
 const PHONE_EDGE = 12;
+/** Between the line and the menu, on the screen. */
+const GAP_Y = 4;
 /**
  * The typed-shortcut hint at the right of a row. Mono so `#`, `##`, `###` read
  * as syntax rather than a smudge; muted, and it stays muted on the selected row,
@@ -40,8 +43,9 @@ export default function SlashMenu({ slashMenu, setSlashMenu, executeSlashCommand
   // in useKeyboardHandlers can never drift apart.
   const filtered = slashMenu ? filterSlashCommands(slashMenu.filter) : [];
 
-  // rect is the slash block's rect; the menu opens 4px below it and flips
+  // rect is the slash block's rect; the menu opens just below it and flips
   // above it near the bottom of the viewport instead of running off-screen.
+  // Taller than both sides, it takes the roomier one and scrolls.
   const anchor = slashMenu
     ? {
         top: slashMenu.rect.top,
@@ -51,9 +55,21 @@ export default function SlashMenu({ slashMenu, setSlashMenu, executeSlashCommand
       }
     : null;
   const pos = useMenuPosition(menuRef, !!slashMenu, anchor, {
-    gapY: 4,
+    gapY: GAP_Y,
     reflowKey: filtered.length,
   });
+
+  // The keys' highlight stays in sight in a menu that scrolls. Not the
+  // pointer's: a row scrolled under it would be the next one highlighted.
+  const pointed = useRef(false);
+  const selectedIndex = slashMenu?.selectedIndex;
+  useEffect(() => {
+    if (selectedIndex !== undefined && !pointed.current)
+      document.getElementById(`slash-option-${selectedIndex}`)?.scrollIntoView?.({
+        block: "nearest",
+      });
+    pointed.current = false;
+  }, [selectedIndex]);
 
   if (!slashMenu) return null;
 
@@ -90,6 +106,11 @@ export default function SlashMenu({ slashMenu, setSlashMenu, executeSlashCommand
             : {
                 top: pos?.top,
                 left: pos?.left,
+                boxSizing: "border-box",
+                maxHeight: Math.floor(
+                  roomBeside(anchor, { gapY: GAP_Y }) / (cssZoom(document.documentElement) || 1),
+                ),
+                overflowY: "auto",
               }),
           zIndex: Z.DROPDOWN,
           minWidth: phone ? undefined : MENU_WIDTH,
@@ -113,7 +134,8 @@ export default function SlashMenu({ slashMenu, setSlashMenu, executeSlashCommand
                   setSlashMenu(null);
                 }}
                 onMouseMove={(e) => {
-                  if (fromTouch(e)) return;
+                  if (fromTouch(e) || selected) return;
+                  pointed.current = true;
                   setSlashMenu((prev) =>
                     prev && prev.selectedIndex !== i ? { ...prev, selectedIndex: i } : prev,
                   );
