@@ -271,3 +271,52 @@ for (const [width, scale] of [
     });
   });
 }
+
+// The bar comes with the caret into the text, after the caret's line was brought into view.
+test.describe("a long name over the keyboard, at 200%", () => {
+  test.use({ viewport: { width: 411, height: 868 } });
+  const NAME = "Holiday ideas for our trip to the coast and countryside in June";
+  const ROWS = Array.from({ length: 50 }, (_, i) => `${i + 1}. Row ${i + 1}`).join("\n");
+  const bar = (page: Page) => page.getByTestId("phone-key-bar");
+  const scrolled = (page: Page) => page.locator(".editor-scroll").evaluate((el) => el.scrollTop);
+
+  test.beforeEach(async ({ page }) => {
+    await atSize(page, 200);
+    await openPhone(page, { [`${NAME}.md`]: `Pack towels\n\n${ROWS}\n` });
+    await open(page, NAME);
+    await title(page).tap({ position: { x: 60, y: 20 } });
+    // Gboard, as Android gives it: a shorter window.
+    await page.setViewportSize({ width: 411, height: 508 });
+  });
+
+  test("Next shows the first line above the bar, at once, the caret in it", async ({ page }) => {
+    await expect(title(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await bar(page).waitFor();
+    const at = await page.evaluate(() => {
+      const rect = (s: string) => (document.querySelector(s) as Element).getBoundingClientRect();
+      const line = rect("[data-editor] [data-block-id]");
+      return {
+        above: line.top - rect('[data-testid="note-path-row"]').bottom,
+        below: rect('[data-testid="phone-key-bar"]').top - line.bottom,
+      };
+    });
+    expect(at.above).toBeGreaterThanOrEqual(0);
+    expect(at.below).toBeGreaterThanOrEqual(0);
+    await expect(page.locator("[data-editor]")).toBeFocused();
+    await page.keyboard.type("Cow");
+    await expect(body(page)).toHaveText("CowPack towels");
+  });
+
+  test("the bar moves nothing when it does not cover the caret", async ({ page }) => {
+    await page.keyboard.press("Enter");
+    await bar(page).waitFor();
+    // Keyboard away and the note read on: its return leaves the reader there.
+    await page.setViewportSize({ width: 411, height: 868 });
+    await expect(bar(page)).toHaveCount(0);
+    await scrollTo(page, 900);
+    await page.setViewportSize({ width: 411, height: 508 });
+    await bar(page).waitFor();
+    expect(await scrolled(page)).toBe(900);
+  });
+});

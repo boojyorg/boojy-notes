@@ -52,7 +52,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - The window is shown on `ready-to-show`. `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
-  undocumented AppKit: check after updates).
+  undocumented AppKit).
 - **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`). Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
@@ -186,11 +186,11 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Narrow desktop and the phone
 
-- **No touch layout, no overlay sidebar**.
+- No touch layout or overlay sidebar.
 - **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
-  (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
-  a held slide following (`keyBar.ts`). A hold is felt once. **The top clears `STATUS_BAR_H`**.
+  (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains**; it never covers the caret's line (`phone-note-name.spec.ts`),
+  a held slide following (`keyBar.ts`). **The top clears `STATUS_BAR_H`**.
 - **Nothing is cut at any interface size**: Search is its word, at the last its glass; Reset
   never moves the stepper. `phone-interface-size.spec.ts`.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row

@@ -1018,12 +1018,19 @@ export function revealInNote(rect) {
   }
 }
 
-/** The caret's line on screen (⌥↑/↓): placed by code, it is never scrolled to on its own. */
-export function revealCaret() {
+/**
+ * The caret's line on screen (⌥↑/↓): placed by code, it is never scrolled to on its own.
+ * With `cover`, what has just taken the foot of the note, only a line now under it.
+ * @param {{ top: number, bottom: number }} [cover]
+ */
+export function revealCaret(cover) {
   const sel = window.getSelection();
   if (!sel?.rangeCount) return;
   const range = sel.getRangeAt(0);
   const node = range.startContainer;
   const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-  if (el) revealInNote(caretRect(range, el));
+  if (!el) return;
+  const line = caretRect(range, el);
+  if (cover && (line.bottom <= cover.top || line.top >= cover.bottom)) return;
+  revealInNote(line);
 }
