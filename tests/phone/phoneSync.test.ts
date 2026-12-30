@@ -609,6 +609,20 @@ describe("signing in again", () => {
     expect(listeners.get("appUrlOpen")?.size ?? 0).toBe(0);
   });
 
+  it("treats Dropbox's own Cancel button as cancelled too", async () => {
+    const { files, sync } = await signedOut();
+    browserOpen.mockImplementation(async () => {
+      const { state } = decode(await files.read("state/sign-in.json"));
+      const refused = "error=access_denied&error_description=The+user+chose+not+to";
+      setTimeout(() => fire("appUrlOpen", { url: `boojynotes://oauth?${refused}&state=${state}` }));
+    });
+    const failed = expect(sync.signInAgain()).rejects.toMatchObject({ name: "SignInCancelled" });
+    await vi.advanceTimersByTimeAsync(0);
+    await failed;
+    expect(await files.read("state/sign-in.json")).toBeNull();
+    expect(decode(await files.read("state/dropbox.json")).refreshToken).toBe("old");
+  });
+
   it("waits a moment after coming back, for Dropbox's answer to arrive", async () => {
     const { files, sync } = await signedOut();
     passes.mockResolvedValue(done());

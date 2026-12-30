@@ -439,6 +439,23 @@ describe("connecting and disconnecting from Home", () => {
     );
   });
 
+  it("takes a failed connect's warning away as the next one begins", async () => {
+    const { sync } = fakeSync(status("off"));
+    api = { sync };
+    const showToast = vi.fn(() => 7);
+    const dismissToast = vi.fn();
+    const { result } = renderHook(() => useSyncStatus({ showToast, dismissToast }));
+    sync.connect.mockRejectedValueOnce(new DropboxHttpError(400, '{"error":"x"}', null));
+    await act(() => result.current?.connect());
+    expect(dismissToast).not.toHaveBeenCalled();
+    sync.connect.mockRejectedValueOnce(
+      Object.assign(new Error("the page was closed"), { name: "SignInCancelled" }),
+    );
+    await act(() => result.current?.connect());
+    expect(dismissToast.mock.calls).toEqual([[7]]);
+    expect(showToast).toHaveBeenCalledOnce();
+  });
+
   // The button that asks for a new sign-in takes its warning away: without a word, it looks mended.
   it.each([
     ["no network", new TypeError("Failed to fetch"), /can't be reached.*internet connection/],

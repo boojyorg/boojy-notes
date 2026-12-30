@@ -453,6 +453,14 @@ describe("Settings on the phone", () => {
       expect(answer).not.toHaveBeenCalled();
     });
 
+    it("offers no new folder while another location syncs with everything", () => {
+      asking(vi.fn(), [MAIN, { ...WORK, dropbox: "" }]);
+      const make = screen.getByTestId("sync-folder-new");
+      expect(make.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(make);
+      expect(screen.queryByLabelText("New folder's name")).toBeNull();
+    });
+
     it("takes a new folder's name, but none that is no single folder", () => {
       const { answer } = asking();
       fireEvent.click(screen.getByTestId("sync-folder-new"));

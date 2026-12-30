@@ -40,6 +40,8 @@ export default function ChooseSyncFolder({
     usable = false;
   }
   const allUsed = folderClash("", taken);
+  /** Another location has all of it: not even a new folder would be free. */
+  const noneFree = taken.includes("");
   const choice = (label: string, folder: string) => {
     // Two locations over one Dropbox folder would each take the other's notes for its own.
     const used = folderClash(folder, taken);
@@ -81,7 +83,7 @@ export default function ChooseSyncFolder({
       }}
     >
       <PageHead title="Dropbox folder" onBack={() => onAnswer(null)} />
-      {taken.includes("") && (
+      {noneFree && (
         <p style={{ margin: "0 2px 10px", fontSize: 14, lineHeight: "20px", color: TEXT.muted }}>
           {`Another location on this phone syncs with all of ${APP_FOLDER}, so no folder in it is free. Disconnect that one first.`}
         </p>
@@ -155,10 +157,11 @@ export default function ChooseSyncFolder({
             type="button"
             className="press"
             data-testid="sync-folder-new"
-            onClick={() => setNaming(true)}
-            style={row}
+            aria-disabled={noneFree}
+            onClick={() => !noneFree && setNaming(true)}
+            style={{ ...row, color: noneFree ? TEXT.muted : TEXT.primary }}
           >
-            <span style={{ display: "flex", color: TEXT.secondary }}>
+            <span style={{ display: "flex", color: noneFree ? TEXT.muted : TEXT.secondary }}>
               <NewFolderIcon size={20} />
             </span>
             <span style={{ flexGrow: 1 }}>New folder…</span>
