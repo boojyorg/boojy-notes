@@ -5,6 +5,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -12,6 +13,7 @@ import { useTheme } from "../hooks/useTheme";
 import { TOUCH } from "../constants/layout";
 import { headingStyle, useRhythm } from "../tokens/rhythm";
 import { sendCommand } from "../phone/commands";
+import { revealCaret } from "../utils/domHelpers";
 import { drifted, HOLD_MS } from "../utils/holdGesture";
 import { INLINE_FIELD_SELECTOR, TYPING_STYLE_MOVED } from "../utils/inlineFormatCommands";
 import {
@@ -158,7 +160,9 @@ export default function PhoneKeyBar({
   }, [editorRef]);
 
   const explain = useHoldToExplain();
+  const barRef = useRef<HTMLDivElement | null>(null);
   const refuseTouches = useCallback((bar: HTMLDivElement | null) => {
+    barRef.current = bar;
     if (!bar) return;
     // The bar takes its touches whole: left to Android, a long press focused
     // the button, which closed the keyboard and the bar with it, and opened
@@ -180,6 +184,16 @@ export default function PhoneKeyBar({
     setDismissed(false);
     hideChip();
   }, [shown, hideChip]);
+
+  // The bar comes after the caret, whose line was brought into view without it
+  // (Next in the note's name): the line it lands on moves clear, before it is
+  // painted. Any other place is the reader's. A code field scrolls to its own
+  // caret, which the selection does not know.
+  useLayoutEffect(() => {
+    if (!shown || !barRef.current || !window.getSelection()?.isCollapsed) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) return;
+    revealCaret(barRef.current.getBoundingClientRect());
+  }, [shown]);
 
   if (!shown) return null;
 

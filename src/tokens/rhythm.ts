@@ -38,7 +38,7 @@ export interface Rhythm {
    * a line gets to it; the column is centred and the margins take the rest.
    */
   measure: number;
-  /** The note's name at the top of the page (desktop), at a 15px body. */
+  /** The note's name at the top of the page, at a 15px body. */
   titleSize: number;
   /** Air between the chrome row and the name's line. */
   titleAbove: number;
@@ -63,10 +63,11 @@ export const DEFAULT_RHYTHM: Rhythm = {
   measure: 43,
   // The step H1 takes over H2, taken again. The name's first line is centred on
   // the sidebar's location row as it stands with nothing pinned.
-  titleSize: 36,
-  titleAbove: 41.5,
-  titleToHeading: 32,
-  titleToText: 24,
+  // The phone's is smaller and closer, for a narrow column and a keyboard under it.
+  titleSize: isPhone ? 28 : 36,
+  titleAbove: isPhone ? 14 : 41.5,
+  titleToHeading: isPhone ? 24 : 32,
+  titleToText: isPhone ? 18 : 24,
 };
 
 /** Heading type at a 15px body: size, weight, line height, tracking. */
@@ -111,9 +112,14 @@ export function headingStyle(type: HeadingType, r: Rhythm) {
   };
 }
 
-/** The name at the top of the page, over a note whose first block is `first`. */
-export function noteNameStyle(r: Rhythm, first = "p") {
-  const fontSize = Math.round(((r.titleSize * r.bodySize) / 15) * 2) / 2;
+/**
+ * The name at the top of the page, over a note whose first block is `first`.
+ * `largeType` is the phone's interface size as a factor of its 100%: above that the
+ * name grows at half the text's rate, or a long one would fill the screen.
+ */
+export function noteNameStyle(r: Rhythm, first = "p", largeType = 1) {
+  const ease = largeType > 1 ? (1 + largeType) / (2 * largeType) : 1;
+  const fontSize = Math.round(((r.titleSize * r.bodySize) / 15) * ease * 2) / 2;
   return {
     fontSize,
     fontWeight: 700,

@@ -53,6 +53,16 @@ describe("pickCrumbForm", () => {
     expect(pickCrumbForm(widths, 79)).toEqual({ keep: 0, ellipsis: false, truncated: true });
   });
 
+  it("keeps the way to the folders before a cut name while the name has its floor", () => {
+    // `… / ` is 27, so 91 leaves the name 64.
+    const long = { ...widths, name: 400 };
+    expect(pickCrumbForm(long, 91, 64)).toEqual({ keep: 0, ellipsis: true, truncated: true });
+    expect(pickCrumbForm(long, 90, 64)).toEqual({ keep: 0, ellipsis: false, truncated: true });
+    expect(pickCrumbForm({ ...long, parents: [] }, 300, 64).ellipsis).toBe(false);
+    // Without a floor (the desktop) a cut name has the row to itself.
+    expect(pickCrumbForm(long, 300).ellipsis).toBe(false);
+  });
+
   it("never shows an ellipsis for a root note", () => {
     const root = { parents: [], sep: 16, ellipsis: 11, name: 80 };
     expect(pickCrumbForm(root, 1000)).toEqual({ keep: 0, ellipsis: false, truncated: false });

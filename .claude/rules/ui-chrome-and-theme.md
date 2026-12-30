@@ -42,7 +42,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
 
 ## Icons: Lucide only
 
-`Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
+`Icons.jsx` wraps `lucide-react`, `currentColor`; no hand-rolled SVG
 (but `FindBar`, the tick; Dropbox's glyph is an image). Two sizes (list, navigation) and two
 strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
@@ -52,7 +52,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - The window is shown on `ready-to-show`. `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
-  undocumented AppKit: check after updates).
+  undocumented AppKit).
 - **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`). Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
@@ -102,14 +102,14 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## The note's name: large on the page, small in the chrome row
 
-- **`NoteName` is both; the one typed in paints the other.** The page's (desktop) scrolls and
+- **`NoteName` is both; the one typed in paints the other.** The page's scrolls and
   is "the name" (`[data-title]`, a new note's caret); scrolled off, `nameInView` is the row's. ⌘N hands the caret on at once. `note-name.spec.ts`.
 - **The app's own name (`isAutoNamed`) is a placeholder, typed over**: a faint `New note` on
-  the page, never its number; elsewhere in full. CSS on the DOM, never debounced.
-- `NotePath`: folders (secondary, clickable) / name; a root note, its name alone.
-- Sticky band with `chromePathInset()`
-  and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it, never
+  the page, never its number; elsewhere in full. CSS on the DOM.
+- `NotePath`: folders (clickable) / name, sticky, centred, never
   over a control, by an invisible twin (`pathCrumbs.ts`).
+- **The phone's row never changes on scroll: one line**, a cut name keeping the `…`,
+  wrapped if edited. Large type grows the page's by half. `phone-note-name.spec.ts`.
 - **The page's name never moves, whatever the note or sidebar** (`titleAbove`). A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen). `editor-scroll.spec.ts`, `note-history.spec.ts`.
 
 ## A folder crumb opens the sidebar's tree under itself
@@ -157,7 +157,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
-- **The divider is 1px; hovered or held, 2px centred**. `chrome-row.spec.ts`.
+- **The divider is 1px, hovered 2px**. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
   popup too): a folder, or the location row (empty space under the rows lights it), only if the drop would move something. A rest opens a closed folder. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
 
@@ -186,11 +186,11 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Narrow desktop and the phone
 
-- **No touch layout, no overlay sidebar**.
+- No touch layout or overlay sidebar.
 - **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
-  (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
-  a held slide following (`keyBar.ts`). A hold is felt once. **The top clears `STATUS_BAR_H`**.
+  (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains**; it never covers the caret's line (`phone-note-name.spec.ts`),
+  a held slide following (`keyBar.ts`). **The top clears `STATUS_BAR_H`**.
 - **Nothing is cut at any interface size**: Search is its word, at the last its glass; Reset
   never moves the stepper. `phone-interface-size.spec.ts`.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row

@@ -21,6 +21,10 @@ import PhoneKeyBar from "../../src/components/PhoneKeyBar";
 import { HOLD_MS } from "../../src/utils/holdGesture";
 import { TYPING_STYLE_MOVED } from "../../src/utils/inlineFormatCommands";
 
+// jsdom lays nothing out: a caret's line has no size, so the bar never covers it.
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+
 let editor: HTMLDivElement;
 const size = (width: number, height: number) => {
   Object.defineProperty(window, "innerWidth", { value: width, configurable: true });

@@ -9,7 +9,7 @@
  *     … / B / C / name
  *     … / C / name
  *     … / name
- *     name                (and then the name itself truncates)
+ *     name                (and then the name itself truncates; the phone's keeps the `…`)
  *
  * Outer folders give way first and the nearest folder is the last to go, so
  * the name is never cut while a folder could go instead. Fit is judged
@@ -58,12 +58,22 @@ export function formWidth(w: CrumbWidths, keep: number, ellipsis: boolean): numb
  * The richest form whose width fits `available`. Every form from the full
  * path down to the bare name is tried in order; the bare name is the answer
  * of last resort whether or not it fits.
+ *
+ * `nameFloor` is the phone's, whose page shows the whole name: there the `…`, the
+ * way to the note's folders, stays in front of a cut name as long as the name keeps
+ * that width beside it.
  */
-export function pickCrumbForm(w: CrumbWidths, available: number): CrumbForm {
+export function pickCrumbForm(
+  w: CrumbWidths,
+  available: number,
+  nameFloor = Number.POSITIVE_INFINITY,
+): CrumbForm {
   const n = w.parents.length;
   for (let keep = n; keep >= 0; keep--) {
     const ellipsis = keep < n;
     if (formWidth(w, keep, ellipsis) <= available) return { keep, ellipsis, truncated: false };
   }
+  if (n > 0 && available - w.ellipsis - w.sep >= nameFloor)
+    return { keep: 0, ellipsis: true, truncated: true };
   return { keep: 0, ellipsis: false, truncated: w.name > available };
 }

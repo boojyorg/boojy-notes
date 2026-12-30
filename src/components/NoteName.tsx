@@ -31,8 +31,8 @@ import { NAME_WEIGHT, PATH_FONT } from "./NotePath";
 
 /**
  * The note's name, which is its filename: a field in the chrome row (`path`)
- * and, on the desktop, a large one that scrolls with the note (`page`). Never a
- * block, so nothing of it reaches the Markdown.
+ * and a large one that scrolls with the note (`page`). Never a block, so nothing
+ * of it reaches the Markdown.
  *
  * Both commit the same title through the same `commitTextChange`, so there is one
  * rename and one write. The field being typed in is ahead of state; it paints the
@@ -43,7 +43,8 @@ import { NAME_WEIGHT, PATH_FONT } from "./NotePath";
  * A name the app gave (`utils/autoName`) is the field's placeholder, never its
  * text, so what is typed replaces it: always on the page, and in the chrome row
  * while the caret is there (at rest that row shows it as any name). A name
- * cleared is the app's again.
+ * cleared is the app's again. The phone gives none: its unnamed note is blank, and
+ * both fields ask with the same faint words.
  */
 
 interface EditorNameContext {
@@ -87,10 +88,13 @@ function paint(el: HTMLElement, note: Note) {
  */
 function setPlaceholder(el: HTMLElement, note: Note) {
   const numbered = el.dataset.noteName === "path" && isAutoNamed(note);
-  const name = isPhone ? "Untitled" : numbered ? note.title : AUTO_NAME;
+  const name = numbered ? note.title : AUTO_NAME;
   el.dataset.placeholder = name;
   el.setAttribute("aria-placeholder", name);
 }
+
+/** The name is one line: of what is pasted, the first line with text on it. */
+const firstLine = (text: string) => (text.split(/\r?\n/).find((l) => l.trim() !== "") ?? "").trim();
 
 /** Whether the caret is on the field's last line: a page name wraps. */
 function onLastLine(el: HTMLElement): boolean {
@@ -113,9 +117,8 @@ export default function NoteName({
   const { noteData } = useNoteData() as { noteData: NoteData };
   const { theme } = useTheme();
   const { BG, TEXT } = theme;
+  // The page's is the one the app means by "the note's name": where a new note's caret goes.
   const onPage = place === "page";
-  // The field the app means by "the note's name": where a new note's caret goes.
-  const main = onPage || isPhone;
   const ref = useRef<HTMLDivElement>(null);
   const { title, autoName } = noteData[noteId] ?? {};
 
@@ -138,11 +141,12 @@ export default function NoteName({
 
   // The page's field is a new one for each note. Another note opened by key with
   // the caret in this one (⌘N, Back) has the caret in its name at once: left to
-  // a timer, the first letters typed went nowhere.
+  // a timer, the first letters typed went nowhere. Not the phone's: it would
+  // bring the keyboard up over a note only opened.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it takes the last one's place
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!onPage || !el) return;
+    if (!onPage || !el || isPhone) return;
     if (caretHandedOn) {
       el.focus({ preventScroll: true });
       placeCaret(el, el.textContent?.length ?? 0, { reveal: false });
@@ -168,6 +172,26 @@ export default function NoteName({
     },
     [],
   );
+
+  // What an Android keyboard sends that no key or paste event says: its clipboard
+  // is one insertText holding every line, and an Enter it is still composing with
+  // is a new paragraph.
+  const enter = useRef(onEnterNote);
+  enter.current = onEnterNote;
+  useEffect(() => {
+    const el = ref.current;
+    if (!isPhone || !el) return;
+    const onBeforeInput = (e: InputEvent) => {
+      const newLine = e.inputType === "insertParagraph" || e.inputType === "insertLineBreak";
+      const lines = e.inputType === "insertText" && !!e.data?.includes("\n");
+      if (!newLine && !lines) return;
+      e.preventDefault();
+      if (newLine) enter.current();
+      else document.execCommand("insertText", false, firstLine(e.data ?? ""));
+    };
+    el.addEventListener("beforeinput", onBeforeInput);
+    return () => el.removeEventListener("beforeinput", onBeforeInput);
+  }, []);
 
   const onInput = (e: FormEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -206,6 +230,8 @@ export default function NoteName({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // An Enter the keyboard is composing with is its own.
+    if (isPhone && e.nativeEvent.isComposing) return;
     const down = e.key === "ArrowDown" && !e.shiftKey && (!onPage || onLastLine(e.currentTarget));
     if (e.key !== "Enter" && !down) return;
     e.preventDefault();
@@ -214,11 +240,8 @@ export default function NoteName({
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
-    // The name is one line: a paste gives it the clipboard's first line
-    // with text on it, never the rest.
-    const text = e.clipboardData.getData("text/plain");
-    const line = text.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
-    if (line) document.execCommand("insertText", false, line.trim());
+    const line = firstLine(e.clipboardData.getData("text/plain"));
+    if (line) document.execCommand("insertText", false, line);
   };
 
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
@@ -267,7 +290,8 @@ export default function NoteName({
     ...PATH_FONT,
     fontWeight: NAME_WEIGHT,
     margin: `0 ${-LABEL_PAD_X}px`,
-    padding: `0 ${LABEL_PAD_X}px`,
+    // A finger tall on the phone.
+    padding: `${isPhone ? (CHROME_BOX - 20) / 2 : 0}px ${LABEL_PAD_X}px`,
     borderRadius: 4,
     whiteSpace: "nowrap",
     overflow: "hidden",
@@ -285,14 +309,16 @@ export default function NoteName({
     <div
       ref={(el) => {
         ref.current = el;
-        if (main) titleRef.current = el;
+        if (onPage) titleRef.current = el;
       }}
       contentEditable
       suppressContentEditableWarning
       data-note-name={place}
-      data-title={main ? true : undefined}
+      data-title={onPage ? true : undefined}
       role="textbox"
-      aria-label={main ? "Note title" : "Name in toolbar"}
+      aria-label={onPage ? "Note title" : "Name in toolbar"}
+      // Android's Enter reads Next: it goes on to the text.
+      enterKeyHint={isPhone ? "next" : undefined}
       onInput={onInput}
       onKeyDown={onKeyDown}
       onPaste={onPaste}

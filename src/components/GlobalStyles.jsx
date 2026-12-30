@@ -517,19 +517,15 @@ export default function GlobalStyles() {
         html.is-phone .sidebar-section-action { opacity: 1; }
         html.is-phone .sidebar-note-more, html.is-phone .sidebar-folder-actions { display: none !important; }
         html.is-phone .sidebar-row:hover:not(.is-held) { background-color: transparent; }
-        /* The phone's header has room for some 22 letters: once the folders
-           have given way, a name too long for one line takes a second rather
-           than losing its end, so two notes that differ late still read
-           apart. Two lines at most; the row grows with them (NotePath). */
-        html.is-phone [data-title] {
-          white-space: normal !important;
+        /* The phone's row is one line, its end cut as the desktop's is: the
+           page shows the name whole. Edited in the row, a name cut there wraps,
+           so a finger can reach all of it, and scrolls past four lines. */
+        html.is-phone [data-name-cut] [data-note-name="path"]:focus {
+          white-space: pre-wrap !important;
           overflow-wrap: anywhere;
-          text-align: center;
-          display: -webkit-box;
-          -webkit-box-orient: vertical;
-          -webkit-line-clamp: 2;
+          overflow: hidden auto !important;
+          max-height: 100px;
         }
-        html.is-phone [data-title]:focus { -webkit-line-clamp: unset; }
         /* The vault's name: muted at rest, and the controls' own grey and
            ink on hover, keyboard focus, or while its menu is open. */
         .sidebar-vault-label {
@@ -1770,8 +1766,7 @@ ${tagPillCss(theme)}
            stronger than a rename's, hugging the word with the same 10px
            either side of it and 3px above and below, and the placeholder less
            faint. Drawn as shadows, so nothing in the row moves; a root
-           note's glyph steps clear of it. Desktop only: the phone's name
-           wraps in its header. */
+           note's glyph steps clear of it. Desktop only. */
         html:not(.is-phone) [data-note-name][data-placeholder-floor] {
           background: ${theme.BG.hover} !important;
           /* It arrives whole: faded in, the box filled behind a shadow
