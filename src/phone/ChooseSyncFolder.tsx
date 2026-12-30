@@ -1,13 +1,19 @@
 import { useState } from "react";
+import { CHOICE_GLYPH, Choice, DropboxGlyph } from "../components/settings/setupParts";
 import { FolderIcon, NewFolderIcon } from "../components/Icons";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
 import { APP_FOLDER, folderChosen, folderClash } from "./syncFolder";
 
+/** Said of what another location on this phone syncs with. */
+const USED = "Used by another location";
+
 /**
  * A connect's first question, over Settings or a first run's page: which folder in the Dropbox's
- * Boojy Notes these notes sync with. A row is the answer; Back (and Escape)
+ * Boojy Notes these notes sync with. All of it is an action of its own, apart
+ * from the folders: in a row like theirs it read as one more folder's name.
+ * A press is the answer; Back (and Escape)
  * connects nothing. Asked only when Dropbox holds folders there;
  * `ConfirmConnect` always follows.
  */
@@ -33,6 +39,7 @@ export default function ChooseSyncFolder({
   } catch {
     usable = false;
   }
+  const allUsed = folderClash("", taken);
   const choice = (label: string, folder: string) => {
     // Two locations over one Dropbox folder would each take the other's notes for its own.
     const used = folderClash(folder, taken);
@@ -50,7 +57,7 @@ export default function ChooseSyncFolder({
           <FolderIcon size={20} />
         </span>
         <span style={{ flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
-        {used && <span style={{ fontSize: 14 }}>Used by another location</span>}
+        {used && <span style={{ fontSize: 14 }}>{USED}</span>}
       </button>
     );
   };
@@ -74,71 +81,90 @@ export default function ChooseSyncFolder({
       }}
     >
       <PageHead title="Dropbox folder" onBack={() => onAnswer(null)} />
-      <p style={{ margin: "0 2px 10px", fontSize: 14, lineHeight: "20px", color: TEXT.muted }}>
-        {taken.includes("")
-          ? `Another location on this phone syncs with all of ${APP_FOLDER}, so no folder in it is free. Disconnect that one first.`
-          : `Choose the folder in your Dropbox's ${APP_FOLDER} that these notes sync with.`}
-      </p>
-      {choice(`Everything in ${APP_FOLDER}`, "")}
-      {folders.map((folder) => choice(folder, folder))}
-      {naming ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (usable) onAnswer(name);
-          }}
-          style={{ ...row, padding: "6px 8px 6px 16px" }}
-        >
-          <span style={{ display: "flex", color: TEXT.secondary }}>
-            <NewFolderIcon size={20} />
-          </span>
-          <input
-            autoFocus
-            aria-label="New folder's name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Folder name"
-            style={{
-              flexGrow: 1,
-              minWidth: 0,
-              border: "none",
-              outline: "none",
-              background: "transparent",
-              color: TEXT.primary,
-              font: "inherit",
-            }}
-          />
-          <button
-            type="submit"
-            aria-disabled={!usable}
-            style={{
-              minHeight: 44,
-              padding: "0 14px",
-              border: `1px solid ${BG.divider}`,
-              borderRadius: 10,
-              background: "transparent",
-              color: usable ? TEXT.primary : TEXT.muted,
-              font: "inherit",
-              fontWeight: 600,
-            }}
-          >
-            Create
-          </button>
-        </form>
-      ) : (
-        <button
-          type="button"
-          className="press"
-          data-testid="sync-folder-new"
-          onClick={() => setNaming(true)}
-          style={row}
-        >
-          <span style={{ display: "flex", color: TEXT.secondary }}>
-            <NewFolderIcon size={20} />
-          </span>
-          <span style={{ flexGrow: 1 }}>New folder…</span>
-        </button>
+      {taken.includes("") && (
+        <p style={{ margin: "0 2px 10px", fontSize: 14, lineHeight: "20px", color: TEXT.muted }}>
+          {`Another location on this phone syncs with all of ${APP_FOLDER}, so no folder in it is free. Disconnect that one first.`}
+        </p>
       )}
+      <Choice
+        icon={<DropboxGlyph size={CHOICE_GLYPH} />}
+        label="Sync everything"
+        detail={allUsed ? USED : "All your notes and folders"}
+        disabled={allUsed}
+        testId="sync-folder-choice"
+        onClick={() => onAnswer("")}
+      />
+      <div
+        role="group"
+        aria-labelledby="one-folder"
+        style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}
+      >
+        <p
+          id="one-folder"
+          style={{ margin: "0 2px", fontSize: 14, lineHeight: 20 / 14, color: TEXT.secondary }}
+        >
+          Or sync just one folder
+        </p>
+        {folders.map((folder) => choice(folder, folder))}
+        {naming ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (usable) onAnswer(name);
+            }}
+            style={{ ...row, padding: "6px 8px 6px 16px" }}
+          >
+            <span style={{ display: "flex", color: TEXT.secondary }}>
+              <NewFolderIcon size={20} />
+            </span>
+            <input
+              autoFocus
+              aria-label="New folder's name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Folder name"
+              style={{
+                flexGrow: 1,
+                minWidth: 0,
+                border: "none",
+                outline: "none",
+                background: "transparent",
+                color: TEXT.primary,
+                font: "inherit",
+              }}
+            />
+            <button
+              type="submit"
+              aria-disabled={!usable}
+              style={{
+                minHeight: 44,
+                padding: "0 14px",
+                border: `1px solid ${BG.divider}`,
+                borderRadius: 10,
+                background: "transparent",
+                color: usable ? TEXT.primary : TEXT.muted,
+                font: "inherit",
+                fontWeight: 600,
+              }}
+            >
+              Create
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            className="press"
+            data-testid="sync-folder-new"
+            onClick={() => setNaming(true)}
+            style={row}
+          >
+            <span style={{ display: "flex", color: TEXT.secondary }}>
+              <NewFolderIcon size={20} />
+            </span>
+            <span style={{ flexGrow: 1 }}>New folder…</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

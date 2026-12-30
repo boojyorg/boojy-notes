@@ -424,10 +424,15 @@ describe("Settings on the phone", () => {
 
     it("offers the app folder first, then each folder, and answers with the one tapped", () => {
       const { answer } = asking();
-      expect(rows()).toEqual(["Everything in Boojy Notes", "Personal", "Work"]);
+      expect(rows()).toEqual(["Sync everything All your notes and folders", "Personal", "Work"]);
+      // An action, apart from the folders: only they stand under this.
+      const folders = screen.getByRole("group", { name: "Or sync just one folder" });
+      expect(within(folders).queryByText("Sync everything")).toBeNull();
+      expect(within(folders).getByText("Personal")).toBeTruthy();
+      expect(within(folders).getByText("New folder…")).toBeTruthy();
       fireEvent.click(screen.getByText("Work"));
       expect(answer).toHaveBeenCalledWith("Work");
-      fireEvent.click(screen.getByText("Everything in Boojy Notes"));
+      fireEvent.click(screen.getByText("Sync everything"));
       expect(answer).toHaveBeenLastCalledWith("");
     });
 
@@ -435,7 +440,7 @@ describe("Settings on the phone", () => {
     it("shows, but never offers, a folder another location on this phone syncs with", () => {
       const { answer } = asking(vi.fn(), [MAIN, { ...WORK, dropbox: "work" }]);
       expect(rows()).toEqual([
-        "Everything in Boojy NotesUsed by another location",
+        "Sync everything Used by another location",
         "Personal",
         "WorkUsed by another location",
       ]);

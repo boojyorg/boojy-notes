@@ -469,6 +469,39 @@ test("Settings and Locations fit a small phone at 100% and 150%, long names wrap
   }
 });
 
+test("the choice of a Dropbox folder holds its words on a small phone at 200%", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => {
+    localStorage.setItem("boojy-ui-scale-phone-rebased", "1");
+    localStorage.setItem("boojy-ui-scale", "200");
+  });
+  const dropbox = await fakeDropbox(page, ["Trips", "Lecture notes for the whole of the year"]);
+  await openPhone(page, FILES);
+  await openLocations(page);
+  await startConnect(page);
+  await dropbox.signIn(ALEX);
+  const everything = page.getByRole("button", { name: "Sync everything" });
+  await expect(everything).toBeVisible();
+  const spilt = await page.getByTestId("choose-sync-folder").evaluate((el) =>
+    [...el.querySelectorAll("button")]
+      .filter((b) => {
+        const box = b.getBoundingClientRect();
+        const words = document.createRange();
+        words.selectNodeContents(b);
+        // Clear of the border too, not just inside it.
+        return [...words.getClientRects()].some(
+          (r) => r.right > box.right - 8 || r.top < box.top || r.bottom > box.bottom,
+        );
+      })
+      .map((b) => b.textContent),
+  );
+  expect(spilt).toEqual([]);
+  await everything.click();
+  await expect(confirm(page)).toContainText("Apps/Boojy Notes");
+});
+
 test("a first run on this phone never opens Dropbox", async ({ page }) => {
   await openPhone(page, {}, [], {}, { firstRun: true });
   await page.getByRole("button", { name: "Use on this phone" }).click();

@@ -32,6 +32,7 @@
 ### Android (in testing)
 
 - **Home and Settings fit at the largest interface sizes** — Home's search field now just says "Search", and the word is never cut short; on a narrow phone at 200% it shows the magnifier alone. In Settings, Interface size takes a line of its own when there isn't room beside its name, so −, + and Reset are always whole and on the screen, and − and + stay put as Reset comes and goes.
+- **Choosing a Dropbox folder is clearer** — When your Dropbox already has folders for Boojy Notes, connecting now offers "Sync everything" first, with "Or sync just one folder" and the folders under it. "Everything in Boojy Notes" used to stand among the folders and looked like one of them.
 - **To-dos are easier to tick** — A tap beside the box now ticks it, not only one exactly on it. The box and the text look the same, and a tap on the words still places the cursor.
 - **Settings matches the computer's** — The same rows, with your storage locations on a page of their own. "Add location" offers On this phone or Dropbox, and opens what you add. With Dropbox you go straight on to signing in, then to Home; if you leave it or it fails, the new location stays open on the phone alone.
 - **Setting up is clearer** — The welcome, the notes folder and the Dropbox page now share one layout, in light and dark, each with one button and a line saying what it does. Keeping notes inside the app, where uninstalling deletes them, is offered only if no folder was chosen, and asks first.
