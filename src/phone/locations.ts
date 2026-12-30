@@ -75,8 +75,8 @@ export interface LocationRow {
   dropbox: string | null;
   /** The folder its notes are in on the phone, as a person reads it; null inside the app. */
   phone: string | null;
-  /** The email of the Dropbox account it syncs with; null with none, or none known yet. */
-  account: string | null;
+  /** The email of the Dropbox account it syncs with; null with none, or none known yet; false with none verified. */
+  account: string | false | null;
   /** When everything in it last synced (ms); null when it never has, or that isn't known. */
   lastSynced: number | null;
 }
@@ -94,7 +94,10 @@ export function detailsOf(
     ...(dropbox === null
       ? []
       : ([
-          ["Dropbox account", account ?? "Not known yet"],
+          [
+            "Dropbox account",
+            account === false ? "Email not verified yet" : (account ?? "Not known yet"),
+          ],
           ["Dropbox folder", syncFolderPath(dropbox)],
         ] as [string, string][])),
     ["On this phone", phone ?? "Inside the app"],

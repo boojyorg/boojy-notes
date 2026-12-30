@@ -27,6 +27,8 @@ const remotes: { root: string; token: () => Promise<string> }[] = [];
 /** The folders in Apps/Boojy Notes, as Dropbox lists them. */
 let appFolders: string[] = [];
 let dropboxReachable = true;
+/** How often Dropbox was asked whose account it is. */
+let accountAsks = 0;
 /** Whether a folder in Dropbox holds files, asked by its root. */
 let inDropbox: (root: string) => Promise<boolean> = async () => false;
 /** The email account A gives; null while Dropbox hasn't verified it. */
@@ -42,6 +44,7 @@ vi.mock("../../src/sync/dropboxClient", async (actual) => ({
     return {
       longpoll: () => longpoll(),
       account: async () => {
+        accountAsks++;
         if (!dropboxReachable) throw new TypeError("Failed to fetch");
         return (await opts.token()) === "access-for-theirs"
           ? { id: "dbid:B", email: "sam@example.com" }
@@ -1185,9 +1188,49 @@ describe("what is kept to show about the account", () => {
       const files = await withAbout(ABOUT_A);
       const { sync } = await started(undefined, undefined, undefined, files);
       await settle();
-      expect(sync.status.status().account).toBe(email);
-      expect((await readConnection(files))?.email).toBe(email);
+      // None verified is an answer of its own, never "not known".
+      expect(sync.status.status().account).toBe(email ?? false);
+      expect((await readConnection(files))?.email).toBe(email ?? false);
     }
+  });
+
+  it("asks at each sync for an email not verified yet, until there is one", async () => {
+    passes.mockResolvedValue(done());
+    alexEmail = null;
+    const { files, sync } = await started();
+    await settle();
+    expect(sync.status.status()).toMatchObject({ state: "synced", account: false });
+
+    // Out of reach for that one question: the sync is not failed by it.
+    dropboxReachable = false;
+    sync.syncNow();
+    await settle();
+    expect(sync.status.status()).toMatchObject({ state: "synced", account: false });
+    dropboxReachable = true;
+
+    alexEmail = "alex@example.com"; // verified, with the app still open
+    sync.syncNow();
+    await settle();
+    expect(sync.status.status()).toMatchObject({ state: "synced", account: "alex@example.com" });
+    expect(await readConnection(files)).toEqual({ ...ABOUT_A, lastSynced: Date.now() });
+
+    const asked = accountAsks;
+    sync.syncNow();
+    await settle();
+    expect(accountAsks).toBe(asked);
+  });
+
+  it("drops an email that answers after a disconnect", async () => {
+    passes.mockResolvedValue(done());
+    alexEmail = null;
+    const { files, sync } = await started();
+    await settle();
+    alexEmail = "alex@example.com";
+    sync.syncNow();
+    await sync.disconnect();
+    await settle();
+    expect(sync.status.status()).toMatchObject({ state: "off", account: null });
+    expect(await files.read(ABOUT)).toBeNull();
   });
 
   it("moves the last sync only for a pass that settled with nothing held back", async () => {

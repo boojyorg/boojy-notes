@@ -148,6 +148,28 @@ test("a connection from before learns its email while Settings is open", async (
   await expect(main(page)).toContainText("Last synced:");
 });
 
+test("an email verified after connecting is shown at the next sync, without a restart", async ({
+  page,
+}) => {
+  const alex = { ...ALEX, verified: false };
+  const dropbox = await fakeDropbox(page);
+  await openPhone(page, FILES);
+  await openLocations(page);
+  await startConnect(page);
+  await dropbox.signIn(alex);
+  await expect(confirm(page)).toContainText("Email not verified yet.");
+  await expect(confirm(page)).toContainText("Check your inbox for Dropbox's message.");
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(main(page)).toContainText("Last synced:");
+  await openDetails(page);
+  await expect(details(page)).toContainText("Email not verified yet");
+
+  alex.verified = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(details(page)).toContainText(ALEX.email);
+  await expect(details(page)).not.toContainText("not verified");
+});
+
 test("a long email and folder are shown whole, wrapping inside the page", async ({ page }) => {
   const email = `${"a.very.long.name.that.goes.on".repeat(3)}@department.university.example.com`;
   const folder = "Lecture notes and reading for the whole of the final year";

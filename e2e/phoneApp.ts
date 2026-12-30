@@ -375,6 +375,8 @@ export const keptOnPhone = (page: Page, path: string) =>
 export interface FakeAccount {
   id: string;
   email: string;
+  /** Whether Dropbox has verified the email; it has unless this is false. */
+  verified?: boolean;
 }
 
 /**
@@ -446,7 +448,7 @@ export async function fakeDropbox(
       "users/get_current_account": () => ({
         account_id: account.id,
         email: account.email,
-        email_verified: true,
+        email_verified: account.verified !== false,
       }),
       "files/list_folder": async () => ({
         entries: JSON.parse(body).recursive

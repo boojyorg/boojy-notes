@@ -46,9 +46,10 @@ export interface SyncStatus {
   folder: string | null;
   /**
    * The email of the account the notes sync with, for people to read; null
-   * until Dropbox has said it, once the account is known to be the right one.
+   * until Dropbox has said it, once the account is known to be the right one,
+   * and false when it has said that none is verified.
    */
-  account: string | null;
+  account: string | false | null;
   /** When a pass last settled with nothing held back or left unsent (ms), this time the app is open or an earlier one; null if none did. */
   lastSynced: number | null;
   problems: SyncProblem[];
@@ -115,7 +116,7 @@ export function failureMeaning(error: unknown, folder = ""): FailureMeaning {
 
 export function createSyncStatus({ now = Date.now } = {}) {
   let folder: string | null = null;
-  let account: string | null = null;
+  let account: string | false | null = null;
   let pending = false;
   let running = false;
   let settled = false;
@@ -204,7 +205,10 @@ export function createSyncStatus({ now = Date.now } = {}) {
      * connect); `known` is what earlier syncing left. A last sync shown is
      * never "synced": the state still waits for this start's first pass.
      */
-    connected(name: string, known: { account?: string | null; lastSynced?: number | null } = {}) {
+    connected(
+      name: string,
+      known: { account?: SyncStatus["account"]; lastSynced?: number | null } = {},
+    ) {
       reset();
       folder = name;
       account = known.account ?? null;
@@ -218,7 +222,7 @@ export function createSyncStatus({ now = Date.now } = {}) {
       emit();
     },
     /** Dropbox has said whose account it is, and it is the right one. */
-    identified(email: string | null) {
+    identified(email: string | false) {
       account = email;
       emit();
     },
