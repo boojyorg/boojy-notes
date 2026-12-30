@@ -44,7 +44,7 @@ const caretInBody = (page: Page) =>
     )
     .toBe("body");
 
-test("a fresh install shows setup; Use on this Mac or computer makes the default folder and puts the caret in the body", async () => {
+test("a fresh install shows setup; Use on this Mac or computer makes the default folder and puts the caret in the name", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
     const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
@@ -65,13 +65,15 @@ test("a fresh install shows setup; Use on this Mac or computer makes the default
     // Nothing written by ending setup: the draft waits for a keystroke.
     expect(fs.readdirSync(h.vault.dir).filter((f) => f.endsWith(".md"))).toEqual([]);
 
-    // The caret is in the note's body, so typing is the first thing.
+    // The caret is in the note's name; Enter is into its text.
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
+    await h.page.keyboard.press("Enter");
     await caretInBody(h.page);
     await h.page.keyboard.type("Hello");
-    await waitForFile(h.vault.file("Untitled.md"), (t) => t.includes("Hello"));
+    await waitForFile(h.vault.file("New note.md"), (t) => t.includes("Hello"));
     await sleep(SETTLE_MS);
     // A one-block note is written without a trailing newline, as every note is.
-    expect(h.vault.read("Untitled.md")).toMatch(/^Hello\n?$/);
+    expect(h.vault.read("New note.md")).toMatch(/^Hello\n?$/);
 
     // Never again.
     await h.restart();
@@ -210,7 +212,7 @@ test("Sync with Dropbox shows each account's folder; only the picker chooses, an
     await rows.nth(0).getByRole("button").click();
     await expect(guide).toHaveCount(0);
     await expect(h.page.getByRole("treeitem").filter({ hasText: "From the phone" })).toBeVisible();
-    await caretInBody(h.page);
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
     expect(fs.existsSync(path.join(h.documents, "Boojy"))).toBe(false);
     expect(config(h.userData)).toEqual({ notesDir: inside, setupDone: true, vaults: [inside] });
     expect(fs.readdirSync(inside).filter((f) => f.endsWith(".md"))).toEqual(["From the phone.md"]);
@@ -235,11 +237,12 @@ test("on a slow machine the caret waits for the chosen folder's draft, and typin
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
     await guide.getByRole("button", { name: "Choose folder" }).click();
     await expect(guide).toHaveCount(0);
-    await caretInBody(h.page);
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
+    await h.page.keyboard.press("Enter");
     await h.page.keyboard.type("Hello");
-    await waitForFile(path.join(dir, "Untitled.md"), (t) => t.includes("Hello"));
+    await waitForFile(path.join(dir, "New note.md"), (t) => t.includes("Hello"));
     expect(fs.readFileSync(path.join(dir, "From the phone.md"), "utf-8")).toBe(
       "Hello from the phone.\n",
     );

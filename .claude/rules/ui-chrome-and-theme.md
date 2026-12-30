@@ -100,17 +100,17 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - The sidebar is its full `sidebarWidth`, never `flex: 1`, sliding under the window edge;
   no transform at rest. `sidebar-motion.spec.ts`.
 
-## The note's path is centred in the chrome row
+## The note's name: large on the page, small in the chrome row
 
-- `NotePath`: folders (secondary, clickable) / name (primary, editable); a root note, its name alone.
-- **The empty name's placeholder is CSS on the DOM**, never debounced state; its width holds
-  while editing, on `BG.hover` under the caret.
+- **`NoteName` is both; the one typed in paints the other.** The page's (desktop) scrolls and
+  is "the name" (`[data-title]`, a new note's caret); scrolled off, `nameInView` is the row's. ⌘N hands the caret on at once. `note-name.spec.ts`.
+- **The app's own name (`isAutoNamed`) is a placeholder, typed over**: a faint `New note` on
+  the page, never its number; elsewhere in full. CSS on the DOM, never debounced.
+- `NotePath`: folders (secondary, clickable) / name; a root note, its name alone.
 - Sticky band with `chromePathInset()`
-  and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it on the pane when it fits, never
-  over a control. What fits is measured by an invisible twin (`pathCrumbs.ts`).
-- **The note's first line shares the New note row's middle, for every block type**, so its
-  grip holds still. The column padding is one number (`columnTop`); a first block grows about it
-  (`firstBlockLift`), not pushing the line down. A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen; a Markdown-view note at the top). `note-path.spec.ts`, `editor-scroll.spec.ts`, `note-history.spec.ts`.
+  and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it, never
+  over a control, by an invisible twin (`pathCrumbs.ts`).
+- **The page's name never moves, whatever the note or sidebar** (`titleAbove`). A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen). `editor-scroll.spec.ts`, `note-history.spec.ts`.
 
 ## A folder crumb opens the sidebar's tree under itself
 
@@ -170,10 +170,10 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   store)**, in one order: `orderResults` (a note or file named as well as a folder stays
   first). `#` lists tags, nested (`nestTags`). A tag (exact set) or folder (subfolders in) is a
   chip; chips combine; Backspace returns the last as text.
-  Nothing matched: a Create row (none under a tag chip).
+  No match: a Create row (none under a tag chip).
 - **Matching** (`search.ts`): every word or `"phrase"` in title or body, folded for case,
   accents, whitespace; **no fuzzy matching**. Enter acts on the query as typed
-  (`flushSearch`). The sidebar never reads the query.
+  (`flushSearch`). The sidebar never reads it.
 - Opening a hit tints its words (`searchHighlight.ts`: a CSS highlight, never the DOM).
   `search-palette.spec.ts`.
 

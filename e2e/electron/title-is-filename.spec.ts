@@ -28,27 +28,27 @@ import {
 } from "./harness";
 
 /**
- * A new note starts unnamed: the field is empty under the caret with
- * `Untitled` as a placeholder (nothing selected to type over), the sidebar
- * row reads Untitled rather than standing blank, and the file is
- * `Untitled.md` at once. Typing names it. The placeholder is read from the
- * DOM, so a Backspace that empties a real name shows it in the same frame,
- * starting where the caret does. (Before 2026-09-17 the note was a real
- * `Untitled` selected whole; emptying it showed a bare pill for 300 ms and
- * then the placeholder 5px behind the caret.)
+ * A new note starts under the app's own name: the page's field is empty under
+ * the caret with `New note` as its placeholder (nothing selected to type over),
+ * and the file, the row in the sidebar and the toolbar have that name at once
+ * (note-name.spec.ts). The toolbar's field does the same while the caret is in
+ * it: a Backspace that empties a real name shows the placeholder in the same
+ * frame, at its full width, starting where the caret does.
  */
-test("a new note starts unnamed under the caret, reads Untitled everywhere, and is named by typing", async () => {
+test("the toolbar's field holds its placeholder's width while a new note is named in it", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     await h.openNote("Alpha");
     await h.page.getByRole("button", { name: "New note", exact: true }).click();
-    const title = h.page.getByRole("textbox", { name: "Note title" });
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
+    const title = h.page.getByRole("textbox", { name: "Name in toolbar" });
+    await title.click();
     await expect(title).toBeFocused();
     await expect(title).toHaveText("");
     expect(await h.page.evaluate(() => window.getSelection()?.toString())).toBe("");
     const placeholder = () =>
       h.page.evaluate(() => {
-        const el = document.querySelector("[data-title]") as HTMLElement;
+        const el = document.querySelector('[data-note-name="path"]') as HTMLElement;
         const s = getComputedStyle(el, "::before");
         return {
           content: s.content,
@@ -60,21 +60,20 @@ test("a new note starts unnamed under the caret, reads Untitled everywhere, and 
         };
       });
     const first = await placeholder();
-    expect(first.content).toBe('"Untitled"');
+    expect(first.content).toBe('"New note"');
     // Inherits the field's padding, so it starts under the caret.
     expect(first.padLeft).not.toBe("0px");
     expect(Number.parseFloat(first.minWidth)).toBeGreaterThan(0);
     expect(first.overflows).toBe(false);
-    // The sidebar row is never blank: a muted Untitled until the name lands.
-    await expect(h.page.locator('[role="treeitem"]').filter({ hasText: "Untitled" })).toHaveCount(
+    await expect(h.page.locator('[role="treeitem"]').filter({ hasText: "New note" })).toHaveCount(
       1,
     );
-    await expect.poll(() => h.vault.exists("Untitled.md")).toBe(true);
+    await expect.poll(() => h.vault.exists("New note.md")).toBe(true);
 
     // A short name keeps the placeholder's width under the caret; the field
     // fits the name once the caret has left.
     const widthOf = () =>
-      h.page.evaluate(() => document.querySelector("[data-title]")!.clientWidth);
+      h.page.evaluate(() => document.querySelector('[data-note-name="path"]')!.clientWidth);
     const emptyWidth = await widthOf();
     await h.page.keyboard.type("M");
     expect(await widthOf()).toBe(emptyWidth);
@@ -90,7 +89,7 @@ test("a new note starts unnamed under the caret, reads Untitled everywhere, and 
     // A rename that never empties follows its text: deleting `Meeting` down
     // to `Me` narrows the field below the placeholder's width.
     await h.page.locator("[data-block-id]").first().click();
-    await h.page.getByRole("textbox", { name: "Note title" }).click();
+    await title.click();
     await h.page.keyboard.press("End");
     for (let i = 0; i < 5; i++) await h.page.keyboard.press("Backspace");
     await expect.poll(() => editorTitle(h.page)).toBe("Me");
@@ -102,7 +101,7 @@ test("a new note starts unnamed under the caret, reads Untitled everywhere, and 
     await h.page.keyboard.press(`${MOD}+a`);
     await h.page.keyboard.press("Backspace");
     const emptied = await placeholder();
-    expect(emptied.content).toBe('"Untitled"');
+    expect(emptied.content).toBe('"New note"');
     expect(Number.parseFloat(emptied.minWidth)).toBeGreaterThan(0);
     expect(emptied.overflows).toBe(false);
     await h.page.keyboard.type("h");
@@ -214,36 +213,33 @@ test("a name the filesystem cannot hold shows as the name the file got, immediat
     await expectTitlesMatchFiles(h.page, h.vault);
     await expect.poll(() => editorTitle(h.page)).toBe("padded");
 
-    // A cleared title is left alone while the caret is still in it (the
-    // placeholder already reads Untitled), even once the write has landed
-    // under `Untitled.md`; it becomes the file's name the moment the caret
-    // leaves, with no further edit (2026-09-17: it used to wait for the next
-    // write). The emptied field's own line break must not become the title:
+    // A cleared title is the app's to name again: empty on the page, over its
+    // placeholder, wherever the caret is, and the file's name in the row. The emptied field's own line break must not become the title:
     // that made a file called `_.md`.
     await h.page.getByRole("textbox", { name: "Note title" }).click();
     await h.page.keyboard.press(`${MOD}+a`);
     await h.page.keyboard.press("Backspace");
-    await expect.poll(() => h.vault.exists("Untitled.md")).toBe(true);
+    await expect.poll(() => h.vault.exists("New note.md")).toBe(true);
     await sleep(SETTLE_MS);
     // (innerText reads the empty field's own <br> as a newline.)
     expect((await editorTitle(h.page)).trim()).toBe("");
     await h.page.locator("[data-block-id]").first().click();
-    await expect.poll(() => editorTitle(h.page)).toBe("Untitled");
+    await expect(h.page.getByRole("textbox", { name: "Name in toolbar" })).toHaveText("New note");
     await expectTitlesMatchFiles(h.page, h.vault);
     await h.page.keyboard.press(END_OF_LINE);
     await h.page.keyboard.type(" more");
-    await waitForFile(h.vault.file("Untitled.md"), (t) => t === "Body. more\n", {
-      label: "file under the Untitled fallback",
+    await waitForFile(h.vault.file("New note.md"), (t) => t === "Body. more\n", {
+      label: "file under the name the app gave it",
     });
     await sleep(SETTLE_MS);
-    expect(mdFiles(h.vault)).toEqual(["Other.md", "Untitled.md"]);
+    expect(mdFiles(h.vault)).toEqual(["New note.md", "Other.md"]);
     await expectTitlesMatchFiles(h.page, h.vault);
-    await expect.poll(() => editorTitle(h.page)).toBe("Untitled");
+    expect((await editorTitle(h.page)).trim()).toBe("");
     expectNoTempFiles(h.vault);
 
     await h.restart();
     await expectTitlesMatchFiles(h.page, h.vault);
-    expect(mdFiles(h.vault)).toEqual(["Other.md", "Untitled.md"]);
+    expect(mdFiles(h.vault)).toEqual(["New note.md", "Other.md"]);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();

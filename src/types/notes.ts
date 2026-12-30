@@ -164,6 +164,8 @@ export interface NoteContent {
 export interface Note {
   id?: string;
   title: string;
+  /** The name the app gave it, while that is still its title (`utils/autoName`). */
+  autoName?: string;
   folder?: string | null;
   content: NoteContent;
   lastModified?: number;

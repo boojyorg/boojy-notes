@@ -137,7 +137,7 @@ function useCrumbFit(bandRef, twinRef, parents, name) {
       };
       const available = band.getBoundingClientRect().width;
       const form = pickCrumbForm(widths, available);
-      // The empty field is as wide as its placeholder, so `Untitled` is
+      // The empty field is as wide as its placeholder, so it is
       // centred like a name. Measured under the UI scale, written as a style:
       // divided by the zoom, as every measured distance is (domHelpers). The
       // stylesheet applies it only while the field is empty on screen, so it
@@ -173,6 +173,7 @@ function useCrumbFit(bandRef, twinRef, parents, name) {
  * @param {object} props
  * @param {string[]} props.parents parent folders, outermost first
  * @param {string} props.name the note's title as state holds it (for measurement)
+ * @param {string} [props.placeholder] what the name's field shows while empty (for its width)
  * @param {boolean} props.collapsed whether the sidebar is hidden
  * @param {boolean} props.fullScreen macOS full screen (no traffic lights)
  * @param {number} [props.scale] the interface size as a factor (`useDrawnScale`)
@@ -189,6 +190,7 @@ function useCrumbFit(bandRef, twinRef, parents, name) {
 export default function NotePath({
   parents,
   name,
+  placeholder = "Untitled",
   collapsed,
   fullScreen,
   scale = 1,
@@ -516,7 +518,7 @@ export default function NotePath({
           <span style={{ padding: `0 ${SEP_MX}px` }}>/</span>
           <span>…</span>
           <span style={{ fontWeight: NAME_WEIGHT }}>{name || "Untitled"}</span>
-          <span style={{ fontWeight: NAME_WEIGHT }}>Untitled</span>
+          <span style={{ fontWeight: NAME_WEIGHT }}>{placeholder}</span>
         </div>
       </div>
     </div>

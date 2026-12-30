@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { autoNameIn, isAutoNamed } from "../utils/autoName";
 import { isPhone } from "../utils/platform";
 import { genNoteId, genBlockId } from "../utils/storage";
 import { parentFolder, remapFolderPath, withinFolder, baseName } from "../utils/vaultPath";
@@ -26,12 +27,15 @@ export function useNoteCrud({
   // duplicated note still rises to the top, because it becomes dirty the moment
   // it exists and useFileSystem stamps it as edited on the way to disk.
   const open = (id) => setActiveNote(id);
-  // A new note starts unnamed: the field is empty under the caret with
-  // `Untitled` as its faint placeholder, the grammar the body's "Type / for
-  // commands..." already teaches (a selected `Untitled` reads as a warning
-  // rather than an invitation). The file is
-  // `Untitled.md` either way: the write turns a blank name into that and the
-  // renderer adopts it once the caret has left the field (useResolvedTitle).
+  // A new note made without a name gets the app's (`utils/autoName`): real in
+  // the sidebar, the toolbar and the file, faint under the caret on the page,
+  // where the first letter typed replaces it. The phone's stays blank, and its
+  // write makes the file `Untitled.md`.
+  const unnamed = (folder) => {
+    if (isPhone) return { title: "" };
+    const title = autoNameIn(noteDataRef.current, folder ?? null);
+    return { title, autoName: title };
+  };
   // `open: false` makes the note and leaves the reader where they are (the
   // link picker's Create note row). Answers the new note's id.
   //
@@ -42,13 +46,13 @@ export function useNoteCrud({
   const createNote = (folder = null, title = null, { open: openIt = true } = {}) => {
     const id = genNoteId();
     const firstBlockId = genBlockId();
-    const noteTitle = title || "";
+    const name = title ? { title } : unnamed(folder);
     const newNote = {
       id,
-      title: noteTitle,
+      ...name,
       folder,
-      content: { title: noteTitle, blocks: [{ id: firstBlockId, type: "p", text: "" }] },
-      ...(isPhone && openIt && !noteTitle && { _draft: true }),
+      content: { title: name.title, blocks: [{ id: firstBlockId, type: "p", text: "" }] },
+      ...(isPhone && openIt && !title && { _draft: true }),
     };
     commitNoteData((prev) => ({ ...prev, [id]: newNote }));
     // A note made inside a folder (the row's New note, or New note from
@@ -56,9 +60,14 @@ export function useNoteCrud({
     if (folder) setExpanded((prev) => (prev[folder] ? prev : { ...prev, [folder]: true }));
     if (!openIt) return id;
     open(id);
-    setTimeout(() => {
+    // A press meanwhile has chosen its own place: focused after it, the name
+    // took the words typed into the body.
+    const timer = setTimeout(() => {
+      window.removeEventListener("pointerdown", pressed, true);
       titleRef.current?.focus();
     }, 50);
+    const pressed = () => clearTimeout(timer);
+    window.addEventListener("pointerdown", pressed, { capture: true, once: true });
     return id;
   };
 
@@ -85,6 +94,7 @@ export function useNoteCrud({
       ...src,
       id,
       title: src.title,
+      autoName: undefined,
       content: {
         title: src.title,
         blocks: src.content.blocks.map((b) => ({ ...b, id: genBlockId() })),
@@ -101,11 +111,12 @@ export function useNoteCrud({
   const renameNote = (noteId, newTitle) => {
     const title = (newTitle ?? "").trim();
     const note = noteDataRef.current[noteId];
-    if (!note || !title || title === note.title) return;
+    if (!note || !title || (title === note.title && !isAutoNamed(note))) return;
     commitNoteData((prev) => {
       const next = { ...prev };
       const n = { ...next[noteId] };
       n.title = title;
+      delete n.autoName;
       n.content = { ...n.content, title };
       next[noteId] = n;
       return next;
@@ -310,11 +321,12 @@ export function useNoteCrud({
   const createDraftNote = () => {
     const id = genNoteId();
     const firstBlockId = genBlockId();
+    const name = unnamed(null);
     const newNote = {
       id,
-      title: "",
+      ...name,
       folder: null,
-      content: { title: "", blocks: [{ id: firstBlockId, type: "p", text: "" }] },
+      content: { title: name.title, blocks: [{ id: firstBlockId, type: "p", text: "" }] },
       _draft: true,
     };
     commitNoteData((prev) => ({ ...prev, [id]: newNote }));

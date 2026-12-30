@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { fontStack } from "./tokens/typography";
 import WindowStrip from "./components/WindowStrip";
 import { useWindowResizing } from "./hooks/useWindowResizing";
 import { belowItem, selectedIds } from "./utils/blockRun";
 import { changedBlockIds } from "./utils/blockIds";
-import { trace } from "./utils/trace";
 import { useNoteData, useNoteDataActions } from "./context/NoteDataContext";
 import { useSettings } from "./context/SettingsContext";
 import { useLayout, useSourceView } from "./context/LayoutContext";
@@ -61,7 +60,14 @@ import { useNoteStats, wordsIn } from "./hooks/useNoteStats";
 import { useDocumentTitle } from "./hooks/useDocumentTitle";
 import { useResolvedTitle } from "./hooks/useResolvedTitle";
 import { useLinksFollow } from "./hooks/useLinksFollow";
-import { caretLength, caretOffsetAt, getCaretOffset, placeCaret } from "./utils/domHelpers";
+import {
+  caretLength,
+  caretOffsetAt,
+  focusTitleEnd,
+  getCaretOffset,
+  nameInView,
+  placeCaret,
+} from "./utils/domHelpers";
 import { binnedToast, deletionPrompt, trashedToast } from "./utils/deletionPrompt";
 import { useRecentlyDeleted } from "./hooks/useRecentlyDeleted";
 import { usePhoneStorage } from "./phone/usePhoneStorage";
@@ -231,7 +237,6 @@ export default function BoojyNotes() {
   // A persisted note's title is its filename: when a write lands under
   // another basename, the title follows it, in state and in the title field.
   const { onTitleResolved, settleTitle } = useResolvedTitle({
-    titleRef,
     activeNoteRef,
     noteDataRef,
     adoptNoteData,
@@ -249,7 +254,6 @@ export default function BoojyNotes() {
     adoptNoteData,
     unflushedNotes,
     activeNoteRef,
-    titleRef,
     syncGeneration,
     showToast,
   });
@@ -789,29 +793,25 @@ export default function BoojyNotes() {
     activeNote,
     noteDataRef,
     activeNoteRef,
-    blockRefs,
     titleRef,
   });
-  const finishSetup = useCallback(
-    async (how) => {
-      const placeFocus = requestSetupFocus(how);
-      setFirstRun(false);
-      try {
-        await window.electronAPI?.completeSetup?.();
-      } catch (err) {
-        console.error("completeSetup failed", err);
-      }
-      placeFocus();
-    },
-    [requestSetupFocus],
-  );
+  const finishSetup = useCallback(async () => {
+    const placeFocus = requestSetupFocus();
+    setFirstRun(false);
+    try {
+      await window.electronAPI?.completeSetup?.();
+    } catch (err) {
+      console.error("completeSetup failed", err);
+    }
+    placeFocus();
+  }, [requestSetupFocus]);
   const toggle = useCallback((n) => setExpanded((p) => ({ ...p, [n]: !p[n] })), [setExpanded]);
 
   // Start renaming a note where the user can see it: the sidebar row swaps to
   // an inline input (same grammar as folder rename). Only when the sidebar is
   // hidden — e.g. Rename from the editor's ··· with the panel collapsed — does
-  // it fall back to focusing the editor title, caret at the end (no select-all
-  // wash).
+  // it fall back to the note's name in the editor, caret at the end (no
+  // select-all wash), the row's if the page's has scrolled away.
   const startNoteRename = useCallback(
     (id) => {
       // A note from outside every location has no row: its name is the path's.
@@ -821,15 +821,7 @@ export default function BoojyNotes() {
       }
       setActiveNote(id);
       setTimeout(() => {
-        const el = titleRef.current;
-        if (!el) return;
-        el.focus();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        range.collapse(false);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
+        focusTitleEnd(nameInView());
       }, 60);
     },
     [sidebarVisible, setRenamingNote, setActiveNote, noteDataRef],
@@ -1059,50 +1051,13 @@ export default function BoojyNotes() {
   });
 
   // ── Effects ─────────────────────────────────────────────────────────
-  // Editor fade-in + title sync
+  // Editor fade-in
   useEffect(() => {
     setEditorFadeIn(false);
     setSelectedBlockId(null);
     const t = setTimeout(() => setEditorFadeIn(true), 30);
     return () => clearTimeout(t);
   }, [activeNote]);
-
-  useLayoutEffect(() => {
-    const title = noteData[activeNote]?.content?.title;
-    trace("title sync effect", activeNote, "syncGen", syncGeneration.current);
-    const el = titleRef.current;
-    if (el && title !== undefined) {
-      // A repaint under the caret (an undo while renaming, a paste elsewhere
-      // bumping syncGen) would throw it to the start of the name; the offset
-      // is remembered and put back, clamped, as a block's repaint does. A
-      // field already holding the text is left alone.
-      const focused = document.activeElement === el;
-      if (focused && (el.textContent ?? "") === title && title !== "") return;
-      const caret = focused ? getCaretOffset(el) : -1;
-      if (title === "") {
-        el.innerHTML = "<br>";
-      } else {
-        el.innerText = title;
-      }
-      if (caret >= 0) placeCaret(el, Math.min(caret, title.length));
-    }
-    // A deleted note's preview stands in the field's place: closing it mounts
-    // the field again, empty, so it is painted then too.
-  }, [activeNote, syncGeneration.current, !!deletedPreview]); // only on note switch + external sync, NOT every keystroke
-
-  // A rename made elsewhere — the sidebar row, or the filename the write
-  // actually produced — reaches the title field as long as the user is not in
-  // it. While they are, the field is ahead of state (its commit is debounced)
-  // and a repaint would throw the caret to the start, so it is left alone;
-  // useResolvedTitle handles that case with the caret preserved.
-  const openNoteTitle = noteData[activeNote]?.title;
-  useLayoutEffect(() => {
-    const el = titleRef.current;
-    if (!el || openNoteTitle === undefined || document.activeElement === el) return;
-    if ((el.textContent ?? "") === openNoteTitle) return;
-    if (openNoteTitle === "") el.innerHTML = "<br>";
-    else el.textContent = openNoteTitle;
-  }, [openNoteTitle]);
 
   // The scale's own feedback: a shortcut says what it changed the scale to,
   // Shift+Cmd+0 included, and a press at either end of the range answers with the

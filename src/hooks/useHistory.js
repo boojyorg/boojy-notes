@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, startTransition } from "react";
 
 import { trace } from "../utils/trace";
 import { reconcileListEdit } from "../utils/listStructure";
+import { isAutoNamed } from "../utils/autoName";
 import { keepGapsInPlace } from "../utils/blockOrder";
 
 /** Undo entries kept for the session, shared by every note. */
@@ -278,9 +279,9 @@ export function useHistory(noteData, setNoteData, syncGeneration, activeNoteRef)
   // the rebuild after an outside delete. Decided from React state, 300 ms
   // later, the draft would be discarded or skipped with its text. A draft is always the active note.
   // Text is text wherever it is typed: a paragraph, a code block, a callout's
-  // title or body, a table cell.
+  // title or body, a table cell. The app's own name for it is not text.
   const hasText = (n) =>
-    (n?.title || "").trim() !== "" ||
+    (!isAutoNamed(n) && (n?.title || "").trim() !== "") ||
     !!n?.content?.blocks?.some(
       (b) =>
         (b.text || "").trim() !== "" ||

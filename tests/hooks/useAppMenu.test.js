@@ -61,7 +61,7 @@ function mountEditor() {
   const host = document.createElement("div");
   host.innerHTML = `<div data-editor contenteditable="true">
     <p data-block-id="b1">one</p><p data-block-id="b2">two</p><p data-block-id="b3">three</p>
-  </div><input id="field" /><span data-title>A</span>`;
+  </div><input id="field" /><span data-note-name="path">A</span>`;
   document.body.appendChild(host);
   return host;
 }

@@ -15,7 +15,9 @@ import {
 } from "./pinned.js";
 import * as away from "./awayNotes.js";
 import * as history from "./history.js";
+import { autoNameOf, keepAutoName, loadAutoNames } from "./autoNames.js";
 import { attachmentRef } from "../src/utils/attachmentPath.js";
+import { freeAutoName, isAutoNamed } from "../src/utils/autoName.js";
 import { attachmentAdded, locateAttachment, nameTaken } from "./attachmentIndex.js";
 import { isOffloaded, offloadedAmong, readDownloading } from "./offloaded.js";
 import { fileIdentity, isSameEntry, isSkippedName, vaultKey } from "./vaultFs.js";
@@ -229,6 +231,19 @@ function resolveWritePath(targetPath, existingPath) {
   return { finalPath: ensureUniqueFilePath(targetPath, existingPath) };
 }
 
+/**
+ * Where a note's save or move lands. A name the user gave takes the one clash
+ * rule (`-2`); one the app gave (`autoName`) is a number of its own, so a taken
+ * one becomes the first free `New note 2`, `New note 3`, … in that folder.
+ */
+function writePathFor(note, notesDir, existingRelPath, existingPath) {
+  const target = noteToFilePath(note, notesDir, existingRelPath);
+  const { finalPath } = resolveWritePath(target, existingPath);
+  if (finalPath === target || !isAutoNamed(note)) return finalPath;
+  const at = (name) => path.join(path.dirname(target), `${name}.md`);
+  return at(freeAutoName((name) => at(name) !== existingPath && fs.existsSync(at(name))));
+}
+
 // ─── Note ID index ───
 // Lives in Electron userData (one file per vault, keyed by vault path), NOT in
 // the vault itself: opening a third-party folder must never write into it.
@@ -263,6 +278,7 @@ function loadIndex(notesDir) {
   } catch {
     _idIndex = {}; // no index yet: a fresh vault
   }
+  loadAutoNames(indexPath(notesDir).replace(/\.json$/, ".auto-names.json"), _idIndex);
   return _idIndex;
 }
 
@@ -489,6 +505,7 @@ function offloadedNote(filePath, notesDir, stat) {
   return {
     id,
     title,
+    ...autoNameOf(id, title),
     folder: relDir ? relDir.split(path.sep).join("/") : null,
     content: { title, blocks: [] },
     lastModified: Math.round(stat.mtimeMs),
@@ -618,6 +635,7 @@ function parseNoteFile(filePath, notesDir, offloaded = false) {
     return {
       id,
       title,
+      ...autoNameOf(id, title),
       folder,
       content,
       // File mtime, which is what makes "Most recent" mean anything on a vault
@@ -961,17 +979,15 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     if (note.unreadable || _unreadable.has(note.id))
       return moveUnreadable(note, existingPath, existingRelPath);
 
-    const targetPath = noteToFilePath(note, notesDir, existingRelPath);
+    const finalPath = writePathFor(note, notesDir, existingRelPath, existingPath);
     const traceStart = Date.now();
     trace(
       "M",
       "write-note start",
-      path.relative(notesDir, targetPath),
+      path.relative(notesDir, finalPath),
       "blocks",
       note.content?.blocks?.length ?? 0,
     );
-
-    const { finalPath } = resolveWritePath(targetPath, existingPath);
 
     // Ensure directory exists
     fs.mkdirSync(path.dirname(finalPath), { recursive: true });
@@ -1052,6 +1068,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
       `${bodyMd.length}b`,
     );
     const result = { filePath: realPath, title: path.basename(realPath, ".md") };
+    keepAutoName(note.id, isAutoNamed(note) ? result.title : null);
     // The first write of a note: it has had no name before this one.
     if (!hadFile) result.created = true;
     // Which file it is, so a note can be taken back only while it is that one
@@ -1073,10 +1090,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     const notesDir = getNotesDir();
     if (!existingPath || !fs.existsSync(existingPath))
       throw new Error("A note that cannot be read has no file to keep");
-    const { finalPath } = resolveWritePath(
-      noteToFilePath(note, notesDir, existingRelPath),
-      existingPath,
-    );
+    const finalPath = writePathFor(note, notesDir, existingRelPath, existingPath);
     if (finalPath !== existingPath) {
       fs.mkdirSync(path.dirname(finalPath), { recursive: true });
       watcher.claimUnlink(existingPath);

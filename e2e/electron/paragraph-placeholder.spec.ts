@@ -26,6 +26,9 @@ test("a first paragraph with one soft break shows no placeholder", async () => {
     await h.openNote("Plain");
     expect(await placeholder(h.page)).toBe("none");
     await h.openNote("Blank");
+    // Only under the caret (note-name.spec.ts has the name's side of it).
+    expect(await placeholder(h.page)).toBe("none");
+    await h.page.locator("[data-block-id]").first().click();
     expect(await placeholder(h.page)).toBe('"Type / for blocks"');
     expect(h.pageErrors).toEqual([]);
   } finally {

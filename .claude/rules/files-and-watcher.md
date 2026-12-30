@@ -99,14 +99,14 @@ mid-write is lost. `write-in-flight.spec.ts`.
   and answers every write; `useResolvedTitle` adopts it. **Don't add a sanitiser to an input.**
 - A name the app makes is sanitised, `# ^ [ ]` too; a disk's is kept (`Why?.md`),
   respelt at most (`realBasename`). `disk-names.spec.ts`.
-- A note's own file is never its own collision (`ensureUniqueFilePath`). **The name field is the user's while focused**: answers are adopted on blur (`settleTitle`).
+- **An unnamed desktop note is `New note`, `New note 2`, … per folder**, till the user names it (`autoName`). `note-name.spec.ts`.
+- **The focused name field is the user's**: answers adopted on blur (`settleTitle`).
   `title-is-filename.spec.ts`.
 - A save keeps the mode, on macOS xattrs and birthtime; a symlink is written
   through. `file-mode.spec.ts`.
-- **A rename moves the file first**, then index, then text: one file at every instant,
-  its id kept through a crash. **Unchanged text is not rewritten**: a sync client takes the
-  swapped-in file for a new one. A leftover temp file goes if superseded, else is a
-  `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
+- **A rename moves the file first**, then index, then text: always one file,
+  its id kept through a crash. **Unchanged text is not rewritten**: a sync client takes it
+  for a new file. A leftover temp goes, or is a `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
 
 ## Attachments
 

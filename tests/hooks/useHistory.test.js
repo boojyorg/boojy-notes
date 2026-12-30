@@ -1325,3 +1325,37 @@ describe("what an entry did beside the text", () => {
     expect(getNoteData()[NOTE_ID].content.blocks[0].text).toBe("rewritten");
   });
 });
+
+describe("useHistory: a draft under the app's own name", () => {
+  const draft = {
+    id: NOTE_ID,
+    title: "New note",
+    autoName: "New note",
+    folder: null,
+    _draft: true,
+    content: { title: "New note", blocks: [paragraph("")] },
+  };
+  const change = (over) => (prev) => ({ ...prev, [NOTE_ID]: { ...prev[NOTE_ID], ...over } });
+
+  it("has nothing to save until something is typed", () => {
+    const { result } = setup();
+    act(() => result.current.replaceNoteData({ [NOTE_ID]: draft }));
+    act(() => result.current.commitTextChange(change({})));
+    expect(result.current.noteDataRef.current[NOTE_ID]._draft).toBe(true);
+    act(() => result.current.commitTextChange(change({ autoName: undefined })));
+    expect(result.current.noteDataRef.current[NOTE_ID]._draft).toBeUndefined();
+  });
+
+  it("keeps the name when the body is what is typed", () => {
+    const { result } = setup();
+    act(() => result.current.replaceNoteData({ [NOTE_ID]: draft }));
+    act(() =>
+      result.current.commitTextChange(
+        change({ content: { title: "New note", blocks: [paragraph("Hello")] } }),
+      ),
+    );
+    const now = result.current.noteDataRef.current[NOTE_ID];
+    expect(now._draft).toBeUndefined();
+    expect(now.autoName).toBe("New note");
+  });
+});

@@ -2,7 +2,7 @@
  * A link to a heading (`[[Note#Heading]]`, `[[#Heading]]`) reads as Obsidian's
  * reading view shows it and goes to that heading: matched as Obsidian matches
  * (formatting and case aside, the first of two, or a path to the second), the
- * heading where a note's first line sits, its section tinted, the caret let
+ * heading just under the chrome row, its section tinted, the caret let
  * go. The jump is a visit, so Back and Forward step across it, inside one
  * note too. A heading the note lacks is said, never guessed: another note
  * opens at its top, the open note stays put. No byte of any file changes.
@@ -57,18 +57,17 @@ const link = (h: AppHandle, text: string, within = "[data-block-id]") =>
     .first();
 
 /**
- * How far the block reading `text` (the `nth`) stands from where a note's first
- * line rests unscrolled (the editor's top and padding, in the content), in
+ * How far the block reading `text` (the `nth`) stands from where the note's
+ * name rests unscrolled (the column's top, just under the chrome row), in
  * viewport pixels: 0 is a jump that landed exactly there, clear of the chrome row.
  */
 const fromRest = (page: Page, text: string, nth = 0) =>
   page.evaluate(
     ([text, nth]) => {
       const scroller = document.querySelector(".editor-scroll") as HTMLElement;
-      const editor = document.querySelector("[data-editor]") as HTMLElement;
+      const name = document.querySelector('[data-note-name="page"]') as HTMLElement;
       const zoom = Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      const pad = Number.parseFloat(getComputedStyle(editor).paddingTop) * zoom;
-      const rest = editor.getBoundingClientRect().top + scroller.scrollTop * zoom + pad;
+      const rest = name.getBoundingClientRect().top + scroller.scrollTop * zoom;
       const el = [...document.querySelectorAll('[data-editor] > [data-block-type^="h"]')].filter(
         (b) => (b as HTMLElement).innerText.trim() === text,
       )[nth as number];

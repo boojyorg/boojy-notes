@@ -196,7 +196,7 @@ test("a note chosen in the popup replaces the open one and closes it; the path b
     const glyph = h.page.getByTestId("note-path-root");
     await expect(glyph).toBeVisible();
     const glyphBox = await glyph.boundingBox();
-    const field = h.page.getByRole("textbox", { name: "Note title" });
+    const field = h.page.getByRole("textbox", { name: "Name in toolbar" });
     const nameBox = await field.boundingBox();
     // Before the name's text (the field's own side padding may overlap the box).
     const textLeft =

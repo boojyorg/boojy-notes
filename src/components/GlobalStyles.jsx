@@ -1695,9 +1695,10 @@ ${tagPillCss(theme)}
            first block holds no text (\`data-empty\`, kept by EditableBlock
            from the live DOM, so it hides on the keystroke, never the
            debounced block.text, which lingered) and no block follows it, so
-           an empty first line above a written one carries no hint.
+           an empty first line above a written one carries no hint; and only
+           with the caret in the note, never beside a name being typed.
            Not \`:has(> br:only-child)\`: a soft break is one <br> too. */
-        .empty-block[data-empty]:not(:has(~ [data-block-id]))::before {
+        [data-editor]:focus .empty-block[data-empty]:not(:has(~ [data-block-id]))::before {
           content: attr(data-placeholder);
           color: ${theme.TEXT.muted};
           opacity: 0.4;
@@ -1737,7 +1738,7 @@ ${tagPillCss(theme)}
            it, which put the caret through the U. While empty the field is
            as wide as the placeholder (NotePath measures it), so the pill
            holds its width and the path stays centred. */
-        [data-title] {
+        [data-note-name="path"] {
           min-width: 0;
         }
         /* While empty, and for the rest of an editing session in which the
@@ -1748,13 +1749,13 @@ ${tagPillCss(theme)}
            never empties follows its text. The field fits
            the name and re-centres once, when the caret leaves. border-box,
            so the pill's padding is inside the minimum. */
-        [data-title]:empty,
-        [data-title]:has(> br:only-child),
-        [data-title][data-placeholder-floor] {
+        [data-note-name="path"]:empty,
+        [data-note-name="path"]:has(> br:only-child),
+        [data-note-name="path"][data-placeholder-floor] {
           min-width: calc(var(--title-placeholder-width, 0px) + ${2 * LABEL_PAD_X}px);
         }
-        [data-title]:empty::before,
-        [data-title]:has(> br:only-child)::before {
+        [data-note-name]:empty::before,
+        [data-note-name]:has(> br:only-child)::before {
           content: attr(data-placeholder);
           color: ${theme.TEXT.muted};
           opacity: 0.4;
@@ -1771,17 +1772,17 @@ ${tagPillCss(theme)}
            faint. Drawn as shadows, so nothing in the row moves; a root
            note's glyph steps clear of it. Desktop only: the phone's name
            wraps in its header. */
-        html:not(.is-phone) [data-title][data-placeholder-floor] {
+        html:not(.is-phone) [data-note-name][data-placeholder-floor] {
           background: ${theme.BG.hover} !important;
           /* It arrives whole: faded in, the box filled behind a shadow
              already there, a white word in a grey ring for a moment. */
           transition: none !important;
           box-shadow: ${LABEL_PAD_X - 10 + 3}px 0 0 3px ${theme.BG.hover}, ${10 - LABEL_PAD_X - 3}px 0 0 3px ${theme.BG.hover};
         }
-        html:not(.is-phone) [data-title][data-placeholder-floor]::before {
+        html:not(.is-phone) [data-note-name][data-placeholder-floor]::before {
           opacity: 0.6;
         }
-        html:not(.is-phone) [data-testid="note-path-root"] + span:has([data-title][data-placeholder-floor]) {
+        html:not(.is-phone) [data-testid="note-path-root"] + span:has([data-note-name][data-placeholder-floor]) {
           margin-left: 6px;
         }
       `}</style>

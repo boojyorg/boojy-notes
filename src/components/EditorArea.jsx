@@ -1,13 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { EMPTY_FORMATS } from "../hooks/useInlineFormatting";
-import {
-  ACTION_ROW_H,
-  COLUMN_HEAD_GAP,
-  PHONE_COLUMN_HEAD_GAP,
-  LABEL_PAD_X,
-  SCROLLBAR_W,
-} from "../constants/layout";
+import { ACTION_ROW_H, PHONE_COLUMN_HEAD_GAP, SCROLLBAR_W } from "../constants/layout";
 import { Z } from "../constants/zIndex";
 import { useLayout, useSourceView } from "../context/LayoutContext";
 import { useDrawnScale, useSettings } from "../context/SettingsContext";
@@ -15,14 +9,16 @@ import { useEditorContext } from "../context/EditorContext";
 import { getAPI } from "../services/apiProvider";
 import { isPhone, isWeb } from "../utils/platform";
 import { SIDEBAR_HANDLE_W } from "./EditorChrome";
-import NotePath, { NAME_WEIGHT, PATH_FONT } from "./NotePath";
+import NotePath from "./NotePath";
+import NoteName from "./NoteName";
+import { autoNameIn, isAutoNamed } from "../utils/autoName";
 import { parentFolders } from "../utils/pathCrumbs";
 import EditableBlock from "./EditableBlock";
 import OffloadedNoteView from "./OffloadedNoteView";
 import PastVersionView from "./PastVersionView";
 import UnreadableNoteView from "./UnreadableNoteView";
 import FileView from "./FileView";
-import { useRhythm } from "../tokens/rhythm";
+import { noteNameStyle, useRhythm } from "../tokens/rhythm";
 import BlockErrorBoundary from "./BlockErrorBoundary";
 import BlockDragHandle, { HANDLE_GAP } from "./BlockDragHandle";
 import { gutterBlockAt } from "../utils/gutterSelect";
@@ -45,7 +41,6 @@ import {
   hasOwnField,
   focusOwnedField,
   focusTitleEnd,
-  titleFieldText,
   getCaretOffset,
   caretLandingAfter,
   caretLandingBefore,
@@ -70,7 +65,6 @@ import { useHoldToGrab } from "../hooks/editor/useHoldToGrab";
 import FindBar from "./FindBar";
 import SourceView from "./SourceView";
 import { blocksToMarkdown } from "../utils/markdown";
-import { settleTypedSpaces } from "../utils/inlineFormatting";
 import { blockOffsetFor, sourceOffsetFor } from "../utils/sourceView";
 import { ramp } from "../utils/fluidLength";
 import { wikilinkStatus } from "../utils/wikilinkTarget";
@@ -93,7 +87,6 @@ import BlockMenu, { menuSide } from "./BlockMenu";
 import MoveToNotePopover from "./MoveToNotePopover";
 import { BAND_REACH, bandFill } from "../utils/selectionBand";
 import { wholeBlocksCopy } from "../utils/clipboardCopy";
-import { fromTouch } from "../utils/touch";
 import { isTodoKey, todoFlip } from "../utils/todoToggle";
 import { editedSurface, shedStyleResidue } from "../utils/styleResidue";
 import { forgetDeletedStyle } from "../utils/typingStyle";
@@ -125,27 +118,15 @@ const HOLD_IN_WEB =
   isWeb && typeof location !== "undefined" && new URLSearchParams(location.search).has("hold");
 
 /**
- * The column's own top padding on the desktop, under the chrome row.
- *
- * **The note's first line and the sidebar's New note row share a middle.**
- * The two columns start level — the sidebar's header and the path band are the
- * same height — so the padding is the air above the row plus half the row,
- * less half the body's own line.
- *
- * The padding is one number for every note, whatever block opens it. A heading
- * does not push its first line down to make room for itself; it grows equally
- * up and down about this line, through a lift it works out from its own type
- * (`EditableBlock`). So the first line's middle, and the grip centred on it,
- * never moves: not between notes, and not when `# ` turns the first paragraph
- * into a heading.
- *
- * Middles, not baselines: beside a 28px heading a 14px label on the same
- * baseline reads as sitting high, because the eye weighs the heading's mass.
+ * The column's own top padding, under the chrome row. On the desktop it is the
+ * air above the note's name (`rhythm.titleAbove`): a constant, so the name stands
+ * in one place for every note and whatever the sidebar shows. The phone's name is
+ * in its header, and the note's first line starts here.
  */
 const columnTop = (rhythm) =>
-  (isPhone ? PHONE_COLUMN_HEAD_GAP : COLUMN_HEAD_GAP) +
-  ACTION_ROW_H / 2 -
-  (rhythm.bodySize * rhythm.lineHeight) / 2;
+  isPhone
+    ? PHONE_COLUMN_HEAD_GAP + ACTION_ROW_H / 2 - (rhythm.bodySize * rhythm.lineHeight) / 2
+    : rhythm.titleAbove;
 
 /*
  * The writing column is fluid, because the window is.
@@ -410,7 +391,16 @@ const EditorArea = memo(
       }
     };
 
-    // A heading link's section: its heading where a note's first line sits,
+    // How far the note's text starts below the column's own padding: the name,
+    // and the gap under it. Nothing on the phone, whose name is in its header.
+    const pastName = (text) => {
+      const column = columnRef.current;
+      if (isPhone || !column || !text) return 0;
+      const down = text.getBoundingClientRect().top - column.getBoundingClientRect().top;
+      return down / cssZoom(column) - columnTop(rhythm);
+    };
+
+    // A heading link's section: its heading just under the chrome row,
     // the caret let go (following a link moves the view, never the typing),
     // the section tinted as a search hit is. Blocks without text tint nothing.
     // In the Markdown view, the heading's line instead (its field keeps focus).
@@ -421,19 +411,26 @@ const EditorArea = memo(
       if (sourceView) {
         const blocks = noteDataRef.current?.[activeNote]?.content?.blocks ?? [];
         const index = blocks.findIndex((b) => b.id === startId);
-        if (index >= 0) sourceApiRef.current?.reveal(index);
+        if (index < 0) return;
+        sourceApiRef.current?.reveal(index);
+        if (index > 0) scroller.scrollTop += pastName(document.querySelector(".source-view"));
         return;
       }
       const el = blockRefs.current[startId];
       const editor = editorRef.current;
       if (!el || !editor) return;
-      // Where a note's first line rests unscrolled: the editor's top and its
-      // padding, measured, never the column's padding alone (the chrome row
+      // Where the column's text starts: the editor's top and its padding,
+      // measured, never the column's padding alone (the chrome row
       // stands over the scrolled text, and in the flow above it unscrolled).
       const zoom = cssZoom(scroller);
       const pad = Number.parseFloat(getComputedStyle(editor).paddingTop) || 0;
-      scroller.scrollTop =
-        (el.getBoundingClientRect().top - editor.getBoundingClientRect().top) / zoom - pad;
+      // The name scrolls away above it, unless it is the note's first line.
+      const first = noteDataRef.current?.[activeNote]?.content?.blocks?.[0]?.id === startId;
+      scroller.scrollTop = first
+        ? 0
+        : (el.getBoundingClientRect().top - editor.getBoundingClientRect().top) / zoom -
+          pad +
+          pastName(editor);
       // The last note's caret may sit on a node the switch removed, or on the
       // scroller, where the browser carries it into the new note's text.
       const sel = window.getSelection();
@@ -811,7 +808,7 @@ const EditorArea = memo(
         const targetIndex = direction === "prev" ? blockIndex - 1 : blockIndex + 1;
         if (targetIndex < 0) {
           // Focus title
-          if (titleRef.current) titleRef.current.focus();
+          focusTitleEnd();
           return;
         }
         if (targetIndex >= blocks.length) return;
@@ -836,7 +833,7 @@ const EditorArea = memo(
           focusOwnedField(editorRef.current, target.id, direction === "prev" ? "end" : "start");
         }
       },
-      [activeNote, noteDataRef, blockRefs, editorRef, titleRef, setSelectedBlockId],
+      [activeNote, noteDataRef, blockRefs, editorRef, setSelectedBlockId],
     );
 
     // Whole-block selection: a divider, an image or a table (isSelectableBlock)
@@ -1644,136 +1641,56 @@ const EditorArea = memo(
         ? fileView.rel.slice(0, Math.max(0, fileView.rel.lastIndexOf("/")))
         : note?.folder;
     const parents = useMemo(() => parentFolders(folder), [folder]);
-    // The note name is a file label, not the document's heading: it reads at
-    // label rank so it never competes with a Markdown H1 in the body. A file
-    // `demo-v1.2.md` whose first block is `# Notes Demo v1.2` shows both, read
-    // as file then document. Editing the heading never renames the file. It
-    // sits in the chrome row, centred on the pane behind its folder path
-    // (NotePath).
-    const titleField = note ? (
-      <div
-        ref={titleRef}
-        contentEditable
-        suppressContentEditableWarning
-        data-title
-        data-placeholder="Untitled"
-        role="textbox"
-        aria-label="Note title"
-        onInput={(e) => {
-          const newTitle = titleFieldText(e.currentTarget);
-          if (newTitle === "") e.currentTarget.setAttribute("data-placeholder-floor", "");
-          commitTextChange((prev) => {
-            const next = { ...prev };
-            const n = { ...next[activeNote] };
-            // A space Chromium typed as U+00A0 would reach the file's name.
-            const title = settleTypedSpaces(newTitle, n.title);
-            n.title = title;
-            n.content = { ...n.content, title };
-            next[activeNote] = n;
-            return next;
-          });
-        }}
-        onKeyDown={(e) => {
-          // Enter, or ArrowDown (the name is one line, so down always leaves
-          // it): into the note's first block. ArrowUp from the first block
-          // comes back here.
-          if (e.key === "Enter" || (e.key === "ArrowDown" && !e.shiftKey)) {
-            e.preventDefault();
-            // The Markdown view has no blocks: the caret goes to the top of its text.
-            if (sourceView) {
-              sourceApiRef.current?.focusStart();
-              return;
-            }
-            const blocks = noteDataRef.current[activeNote].content.blocks;
-            const first = blocks.find((b) => isEditableBlock(b));
-            if (first) {
-              const firstId = first.id;
-              const el = blockRefs.current[firstId];
-              if (el) {
-                placeCaret(el, 0);
-                requestAnimationFrame(() => {
-                  const sel = window.getSelection();
-                  if (
-                    sel.rangeCount &&
-                    getBlockFromNode(sel.anchorNode, editorRef.current, blocks, blockRefs.current)
-                  )
-                    return;
-                  const freshEl = blockRefs.current[firstId];
-                  if (freshEl) placeCaret(freshEl, 0);
-                });
-              } else {
-                focusBlockId.current = firstId;
-                focusCursorPos.current = 0;
-                forceRender((c) => c + 1);
-              }
-            }
-          }
-        }}
-        onPaste={(e) => {
-          e.preventDefault();
-          // The name is one line: a paste gives it the clipboard's first line
-          // with text on it, never the rest.
-          const text = e.clipboardData.getData("text/plain");
-          const line = text.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
-          if (line) document.execCommand("insertText", false, line.trim());
-        }}
-        onFocus={(e) => {
-          // The placeholder's width holds under the caret from the moment
-          // the placeholder has shown in this editing session (a new note, a
-          // name cleared and retyped) until the caret leaves, so a short name
-          // typed over it never snaps the pill narrow and re-centres the path
-          // per letter. A rename that never empties follows its text, as a
-          // rename field should. GlobalStyles reads it.
-          if (titleFieldText(e.currentTarget) === "")
-            e.currentTarget.setAttribute("data-placeholder-floor", "");
-          // Truncation is a display concern — editing reveals the whole name.
-          e.currentTarget.style.background = BG.surface;
-          e.currentTarget.style.textOverflow = "clip";
-          e.currentTarget.style.overflowX = "auto";
-        }}
-        onBlur={(e) => {
-          e.currentTarget.removeAttribute("data-placeholder-floor");
-          // A blank name takes the filename the write answered with, now.
-          onTitleBlur?.();
-          e.currentTarget.style.background = "transparent";
-          e.currentTarget.style.textOverflow = "ellipsis";
-          e.currentTarget.style.overflowX = "hidden";
-        }}
-        onMouseEnter={(e) => {
-          if (fromTouch(e)) return;
-          if (document.activeElement === e.currentTarget) return;
-          e.currentTarget.style.background = BG.surface;
-        }}
-        onMouseLeave={(e) => {
-          if (document.activeElement === e.currentTarget) return;
-          e.currentTarget.style.background = "transparent";
-        }}
-        style={{
-          // In the path band: the name's box is its text, and the hover
-          // pill's padding is pulled back out with a negative margin so the
-          // path centres on the letters, not on the pill.
-          ...PATH_FONT,
-          fontWeight: NAME_WEIGHT,
-          color: TEXT.primary,
-          margin: `0 ${-LABEL_PAD_X}px`,
-          padding: `0 ${LABEL_PAD_X}px`,
-          borderRadius: 4,
-          outline: "none",
-          position: "relative",
-          cursor: "text",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          // min-width is the stylesheet's: 0, or the placeholder's
-          // width while the field is empty (GlobalStyles, [data-title]).
-          flex: "1 1 auto",
-          // The shadow is the unnamed field's ground beyond its box
-          // (GlobalStyles): it leaves on the background's clock.
-          transition:
-            "background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast)",
-        }}
+    // The note's name is its filename, never a line of its Markdown: a file
+    // `demo-v1.2.md` whose first block is `# Notes Demo v1.2` shows both. It is
+    // editable in the chrome row (NotePath) and, on the desktop, large at the
+    // top of the page; both are NoteName, one path to the file. Enter, or down
+    // past its last line, goes into the note's first block.
+    const enterNote = () => {
+      // The Markdown view has no blocks: the caret goes to the top of its text.
+      if (sourceView) {
+        sourceApiRef.current?.focusStart();
+        return;
+      }
+      const blocks = noteDataRef.current[activeNote].content.blocks;
+      const first = blocks.find((b) => isEditableBlock(b));
+      if (!first) return;
+      const el = blockRefs.current[first.id];
+      if (el) {
+        placeCaret(el, 0);
+        requestAnimationFrame(() => {
+          const sel = window.getSelection();
+          if (
+            sel.rangeCount &&
+            getBlockFromNode(sel.anchorNode, editorRef.current, blocks, blockRefs.current)
+          )
+            return;
+          const freshEl = blockRefs.current[first.id];
+          if (freshEl) placeCaret(freshEl, 0);
+        });
+      } else {
+        focusBlockId.current = first.id;
+        focusCursorPos.current = 0;
+        forceRender((c) => c + 1);
+      }
+    };
+    const nameField = (place, style) => (
+      <NoteName
+        noteId={activeNote}
+        place={place}
+        syncGen={syncGeneration.current}
+        onEnterNote={enterNote}
+        onLeave={onTitleBlur}
+        style={style}
       />
-    ) : null;
+    );
+    // What the empty field in the row shows: the name the note would get.
+    const blankName = useMemo(
+      () => (isPhone ? "Untitled" : autoNameIn(noteDataRef.current, folder ?? null, activeNote)),
+      [folder, activeNote, noteDataRef],
+    );
+    const shownBlocks = deletedNote?.blocks ?? pastVersion?.blocks ?? note?.content?.blocks;
+    const pageNameStyle = noteNameStyle(rhythm, shownBlocks?.[0]?.type);
 
     return (
       <div
@@ -1810,6 +1727,7 @@ const EditorArea = memo(
             key={fileView ? "file" : "note"}
             parents={parents}
             name={deletedNote ? deletedNote.item.name : fileView ? fileView.name : note.title}
+            placeholder={isAutoNamed(note) ? note.title : blankName}
             lane={!fileView}
             rightControlsW={fileView?.controlsWidth ?? 0}
             collapsed={!sidebarVisible}
@@ -1840,7 +1758,7 @@ const EditorArea = memo(
                 {fileView.name}
               </span>
             ) : (
-              titleField
+              nameField("path")
             )}
           </NotePath>
         )}
@@ -1873,6 +1791,14 @@ const EditorArea = memo(
               // blocks and the grip and under everything that floats.
             }}
           >
+            {!isPhone &&
+              (deletedNote ? (
+                <div style={{ ...pageNameStyle, color: TEXT.primary }}>
+                  {deletedNote.item.name || "Untitled"}
+                </div>
+              ) : (
+                nameField("page", pageNameStyle)
+              ))}
             {deletedNote ? (
               <PastVersionView
                 versionId={`deleted:${deletedNote.item.id}`}

@@ -209,7 +209,7 @@ the test its rule names when it is built.
 - A first-run welcome, a shortcuts sheet, **Help → Report a Problem** (an email to
   tyr@boojy.org with version and OS, shown before sending; no telemetry); help pages on sync
   and history not being a backup, and moving from Notion by hand.
-- The Known issues a finished Public Beta cannot live with: New note writing `Untitled.md` at
+- The Known issues a finished Public Beta cannot live with: New note writing its file at
   once on the desktop; Replace skipping cells, callouts and code, and Find's double count; the
   symlink check.
 - A 10,000-note vault on the desktop; a first phone sync with large attachments; VoiceOver and
@@ -405,7 +405,7 @@ changed, not each re-run).
 Still reproduce on master, in the review's order. Those named in Public Beta's requirements
 block it; the rest do not.
 
-- [ ] **New note writes `Untitled.md` at once, on the desktop** (the phone's is a draft since
+- [ ] **New note writes `New note.md` at once, on the desktop** (the phone's is a draft since
   v0.23.0) — `createNote` makes a real note, so the sidebar's
   New note and Cmd+N reach disk within a second even if nothing is typed; only the empty-state
   draft waits for content (`useNoteCrud.js`). Cmd+N reuses an active draft where the button

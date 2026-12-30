@@ -516,6 +516,59 @@ describe("write-note — the returned title is the basename on disk", () => {
     expect(fs.readdirSync(notesDir)).toEqual(["Meeting.md"]);
     expect(fs.readFileSync(path.join(notesDir, "Meeting.md"), "utf-8")).toBe("mine");
   });
+
+  describe("a note the app named", () => {
+    const auto = (id, title, folder = null, text = "") => ({
+      ...note(id, title, folder, text),
+      autoName: title,
+    });
+
+    it("is numbered past the names taken, never `-2`, in its own folder", () => {
+      fs.writeFileSync(path.join(notesDir, "New note.md"), "theirs");
+      fs.writeFileSync(path.join(notesDir, "New note 3.md"), "theirs too");
+      expect(writeNote(auto("a", "New note")).title).toBe("New note 2");
+      expect(writeNote(auto("b", "New note 2")).title).toBe("New note 4");
+      expect(writeNote(auto("c", "New note", "Work")).title).toBe("New note");
+      expect(fs.readFileSync(path.join(notesDir, "New note.md"), "utf-8")).toBe("theirs");
+      expect(fs.readFileSync(path.join(notesDir, "New note 3.md"), "utf-8")).toBe("theirs too");
+    });
+
+    it("keeps its number on later saves, and in a folder where it is free", () => {
+      writeNote(auto("a", "New note"));
+      writeNote(auto("b", "New note 2"));
+      fs.rmSync(path.join(notesDir, "New note.md"));
+      expect(writeNote(auto("b", "New note 2", null, "text")).title).toBe("New note 2");
+      expect(writeNote(auto("b", "New note 2", "Work", "text")).title).toBe("New note 2");
+      writeNote(auto("c", "New note 2"));
+      expect(writeNote(auto("c", "New note 2", "Work")).title).toBe("New note");
+    });
+
+    it("a name the user gives keeps the general rule, whatever it says", () => {
+      writeNote(auto("a", "New note"));
+      expect(writeNote(note("b", "New note")).title).toBe("New note-2");
+    });
+
+    const reopened = () =>
+      Object.fromEntries(
+        Object.values(readAllNotes(notesDir)).map((n) => [n.title, n.autoName ?? null]),
+      );
+
+    it("is still known as one after a restart, and an older file of that name is not", () => {
+      fs.writeFileSync(path.join(notesDir, "New note.md"), "mine for years");
+      writeNote(auto("a", "New note", null, "typed"));
+      expect(reopened()).toEqual({ "New note": null, "New note 2": "New note 2" });
+      expect(fs.readdirSync(notesDir).sort()).toEqual(["New note 2.md", "New note.md"]);
+      expect(fs.readFileSync(path.join(notesDir, "New note 2.md"), "utf-8")).toBe("typed");
+    });
+
+    it("stops being one when the user types the same words, or renames the file elsewhere", () => {
+      writeNote(auto("a", "New note"));
+      writeNote(note("a", "New note"));
+      writeNote(auto("b", "New note 2"));
+      fs.renameSync(path.join(notesDir, "New note 2.md"), path.join(notesDir, "Plan.md"));
+      expect(reopened()).toEqual({ "New note": null, Plan: null });
+    });
+  });
 });
 
 // ─── Electron hygiene (2026-09-07): folders survive, the vault is never made twice, paths stay inside ───

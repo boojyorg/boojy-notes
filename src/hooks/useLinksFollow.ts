@@ -1,4 +1,5 @@
-import { type MutableRefObject, type RefObject, useCallback, useRef } from "react";
+import { type MutableRefObject, useCallback, useRef } from "react";
+import { nameHasCaret } from "../utils/domHelpers";
 import type { NoteData } from "../types/notes";
 import { linksFollow } from "../utils/linkRewrite";
 import { getAPI } from "../services/apiProvider";
@@ -28,7 +29,6 @@ interface LinksFollowDeps {
   unflushedNotes: MutableRefObject<Set<string>>;
   activeNoteRef: MutableRefObject<string | null>;
   /** The open note's name field: a name still under the caret has not settled. */
-  titleRef: RefObject<HTMLElement | null>;
   syncGeneration: MutableRefObject<number>;
   showToast?: (message: string, kind?: string, options?: ToastOptions) => void;
 }
@@ -103,7 +103,6 @@ export function useLinksFollow({
   adoptNoteData,
   unflushedNotes,
   activeNoteRef,
-  titleRef,
   syncGeneration,
   showToast,
 }: LinksFollowDeps) {
@@ -150,10 +149,9 @@ export function useLinksFollow({
       if ((note.title ?? "") !== to.title || (note.folder ?? null) !== to.folder) return false;
       // The app is closing: the name under the caret is the name it has.
       if (final) return true;
-      const field = titleRef.current;
-      return !(id === activeNoteRef.current && field && document.activeElement === field);
+      return !(id === activeNoteRef.current && nameHasCaret());
     },
-    [noteDataRef, unflushedNotes, activeNoteRef, titleRef],
+    [noteDataRef, unflushedNotes, activeNoteRef],
   );
 
   const follow = useCallback(

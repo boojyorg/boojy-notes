@@ -597,7 +597,7 @@ function runMenuCommand(id, L, titleRef) {
     case "moveTo": {
       // The picker opens under the note's name in the top row, the place the
       // path of the note already stands.
-      const r = document.querySelector("[data-title]")?.getBoundingClientRect();
+      const r = document.querySelector('[data-note-name="path"]')?.getBoundingClientRect();
       const anchor = r
         ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
         : { top: 48, bottom: 48, left: window.innerWidth / 2, right: window.innerWidth / 2 };
