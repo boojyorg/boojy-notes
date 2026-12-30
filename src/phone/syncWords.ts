@@ -8,6 +8,7 @@ import {
   type SyncProblem,
   SyncProblemError,
 } from "../sync/syncStatus";
+import { versionOf } from "../utils/conflictCopy";
 import { clock, versionTime } from "../utils/versionTime";
 import { isListed } from "./listedNotes";
 import type { LocationRow } from "./locations";
@@ -183,32 +184,24 @@ export function keptBoth(kept: PhoneSync["status"]["kept"]): {
   const notes = paths.filter(isListed);
   const others = paths.filter((path) => !isListed(path));
   const one = notes.length === 1 ? wordsOf(nameOf(notes[0])) : "";
-  const words = one || "conflicted copy";
-  if (kept.length === 1) {
-    const [{ path, copyPath }] = kept;
-    const folder = folderOf(path);
-    const said = `There were two versions of “${nameOf(path)}”${folder ? ` in “${folder}”` : ""}, so both were kept. This phone's is now “${nameOf(copyPath)}”.`;
-    return others.length
-      ? { text: `${said} The app doesn't list these; once synced, they are in Dropbox.` }
-      : { text: said, search: { label: "Show both", words } };
-  }
-  const what = notes.length
-    ? heldFiles({ count: paths.length, notes: notes.length })
-    : some(others.length, "file");
-  const said = `Every version was kept of ${what}. This phone's have “conflicted copy” in their names.`;
-  if (!others.length) {
+  // The words in the copies' names, where no one title finds them all.
+  const words = one || versionOf();
+  const what =
+    kept.length === 1 || (one && !others.length)
+      ? `“${nameOf(paths[0])}”`
+      : notes.length
+        ? heldFiles({ count: paths.length, notes: notes.length })
+        : some(others.length, "file");
+  const twice = kept.length > paths.length;
+  const said = `Kept ${twice ? "every version" : "both versions"} of ${what}`;
+  if (others.length) {
     return {
-      text: said,
-      search: { label: notes.length === 1 ? "Show all" : "Show copies", words },
+      text: `${said}. The app doesn't list the files in ${foldersOf(others)}; once synced, they are in Dropbox.`,
+      search: notes.length ? { label: one ? "Show note" : "Show note copies", words } : undefined,
     };
   }
-  const [files, are] = others.length === 1 ? ["file", "it is"] : ["files", "they are"];
-  return {
-    text: `${said} The app doesn't list the ${files} in ${foldersOf(others)}; once synced, ${are} in Dropbox.`,
-    search: notes.length
-      ? { label: notes.length === 1 ? "Show note" : "Show note copies", words }
-      : undefined,
-  };
+  const label = !one ? "Show copies" : twice ? "Show all" : "Show both";
+  return { text: said, search: { label, words } };
 }
 
 /** Where the notes are, said where nothing syncs them. */

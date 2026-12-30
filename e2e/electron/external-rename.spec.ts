@@ -34,6 +34,7 @@ import {
   mdFiles,
   renameRow,
   typeAtEnd,
+  copyTitle,
 } from "./harness";
 
 test("a note renamed outside while edits are pending follows the new name", async () => {
@@ -233,7 +234,6 @@ test("a note renamed outside, then renamed back in the app, takes the name asked
 });
 
 test("a note renamed and edited outside just before a save keeps the outside text, and the local one as a copy", async () => {
-  const today = new Date().toISOString().slice(0, 10);
   const h = await launchApp({ "Alpha.md": "Start." });
   try {
     await h.openNote("Alpha");
@@ -246,7 +246,7 @@ test("a note renamed and edited outside just before a save keeps the outside tex
     fs.writeFileSync(h.vault.file("Moved.md"), "Theirs, edited.");
     await sleep(SETTLE_MS * 2);
     expect(h.vault.read("Moved.md")).toBe("Theirs, edited.");
-    const copy = `Moved (conflicted copy ${today}).md`;
+    const copy = `${copyTitle("Moved")}.md`;
     expect(mdFiles(h.vault).sort()).toEqual([copy, "Moved.md"].sort());
     expect(h.vault.read(copy)).toBe("Start. w0 mine");
   } finally {

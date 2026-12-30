@@ -17,8 +17,8 @@ import {
   noteText,
   sleep,
   waitForFile,
+  copyTitle,
 } from "./harness";
-import { localDay } from "../../src/utils/localDay";
 
 const title = (page: Page) => page.getByRole("textbox", { name: "Note title" });
 
@@ -189,13 +189,13 @@ test("typing through a burst of outside writes keeps every keystroke and the las
     );
     // However many copies the collisions made, every keystroke is in exactly
     // one file, in order, and no copy holds an outside line.
-    const copies = mdFiles(h.vault).filter((f) => f.includes("conflicted copy"));
+    const copies = mdFiles(h.vault).filter((f) => f.startsWith(copyTitle("Essay")));
     expect(copies.length).toBeGreaterThan(0);
     const mine = copies.map((f) => h.vault.read(f));
     for (const text of mine) expect(text).not.toContain("Outside");
     const typedIn = mine.map((t) => t.match(/Line two\.([A-Za-z]*)/)?.[1] ?? "").join("");
     expect([...typedIn].sort().join("")).toBe([...typed].sort().join(""));
-    await expect(title(h.page)).toContainText("conflicted copy");
+    await expect(title(h.page)).toContainText(copyTitle("Essay"));
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
@@ -214,7 +214,7 @@ test("an outside write while the app's save is in flight, typing on, keeps both"
     await sleep(600);
     h.vault.write("Alpha.md", "Alpha body.\nTheirs, from outside.\n");
     await h.page.keyboard.type(" more", { delay: 120 });
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await waitForFile(h.vault.file(`${copyName}.md`), (t) => t.includes("more"));
     await sleep(SETTLE_MS);
@@ -233,7 +233,7 @@ test("the conflict notice names the file being edited and where the outside vers
     await h.page.keyboard.press(END_OF_LINE);
     await h.page.keyboard.type(" mine", { delay: 60 });
     h.vault.write("Alpha.md", "Alpha body.\nTheirs.\n");
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await expect(h.page.locator("[data-toast-kind]")).toHaveText(
       `"Alpha" changed outside Boojy Notes. You're editing your version in "${copyName}"; the outside version is in "Alpha".`,
@@ -302,7 +302,7 @@ test("after a conflict, Version History keeps the original's earlier text, and t
     await sleep(SETTLE_MS);
     await h.page.keyboard.type(" mine", { delay: 60 });
     h.vault.write("Alpha.md", "Theirs.\n");
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await expect(title(h.page)).toHaveText(copyName, { timeout: 5_000 });
     await sleep(SETTLE_MS);
     expect(h.vault.read(`${copyName}.md`)).toBe("Alpha body. saved mine\n");
@@ -310,7 +310,7 @@ test("after a conflict, Version History keeps the original's earlier text, and t
     await h.page
       .locator('[role="treeitem"]')
       .filter({ hasText: "Alpha" })
-      .filter({ hasNotText: "conflicted" })
+      .filter({ hasNotText: "version)" })
       .click();
     await expect(title(h.page)).toHaveText("Alpha");
     expect(await noteText(h.page)).toBe("Theirs.");

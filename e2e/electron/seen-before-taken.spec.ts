@@ -17,13 +17,13 @@ import {
   mdFiles,
   sleep,
   typeAtEnd,
+  copyTitle,
 } from "./harness";
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
-import { localDay } from "../../src/utils/localDay";
 
 const THEIRS = "Start.\n\nTheirs, from Dropbox.\n";
-const copyOf = (name: string) => `${name} (conflicted copy ${localDay(new Date())}).md`;
+const copyOf = (name: string) => `${copyTitle(name)}.md`;
 
 /** The next whole-vault read finds `text` in `file`, then answers after `delay`. */
 async function editJustBeforeReread(h: AppHandle, file: string, text: string, delay = 0) {

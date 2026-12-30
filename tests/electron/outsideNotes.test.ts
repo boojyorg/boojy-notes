@@ -92,8 +92,8 @@ describe("outside notes", () => {
 
   it("writes a copy only into a folder it has open", () => {
     const note = open("A.md", "A.\n");
-    const copy = { ...note, id: "copy-1", title: "A (conflicted copy)" };
-    expect(writeOutsideNote(copy)).toMatchObject({ title: "A (conflicted copy)" });
+    const copy = { ...note, id: "copy-1", title: "A (Mac version)" };
+    expect(writeOutsideNote(copy)).toMatchObject({ title: "A (Mac version)" });
     expect(() => writeOutsideNote({ ...copy, id: "copy-2", outside: os.tmpdir() })).toThrow();
   });
 

@@ -10,6 +10,7 @@ vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 import { startWithConnect } from "../../src/phone/startConnect";
 import type { ConnectQuestions } from "../../src/phone/syncFolder";
 import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
+import { versionOf } from "../../src/utils/conflictCopy";
 
 const status = (state: SyncStatus["state"], problems: SyncStatus["problems"] = []): SyncStatus => ({
   state,
@@ -255,7 +256,7 @@ describe("sync's state on Home", () => {
   });
 
   describe("two versions kept", () => {
-    const COPY = "(conflicted copy 2026-10-15)";
+    const COPY = `(${versionOf()})`;
     const pair = (path: string, copy = COPY) => ({
       path,
       copyPath: path.replace(/(\.\w+)$/, ` ${copy}$1`),
@@ -280,18 +281,15 @@ describe("sync's state on Home", () => {
       return { text, kind, key, action, found, times: showToast.mock.calls.length };
     };
 
-    it("names both of a note, where they are, and finds them", () => {
+    it("says so of a note in a few words, and finds both", () => {
       const said = toldOf([pair("Ideas/Trips/Plan.md")], []);
-      expect(said.text).toBe(
-        `There were two versions of “Plan” in “Ideas/Trips”, so both were kept. This phone's is now “Plan ${COPY}”.`,
-      );
+      expect(said.text).toBe("Kept both versions of “Plan”");
       expect(said.kind).toBe("notice");
       // Its own: sync's next news must not take it away unread.
       expect(said.key).not.toBe("sync");
       expect(said.action.label).toBe("Show both");
       expect(said.found()).toBe("Plan");
       expect(said.times).toBe(1);
-      expect(toldOf([pair("Plan.md")]).text).toMatch(/^There were two versions of “Plan”, so both/);
     });
 
     it("says several notes as notes, over one pass or more, and finds the copies", () => {
@@ -299,11 +297,9 @@ describe("sync's state on Home", () => {
         toldOf([pair("Ideas/Plan.md"), pair("Trip.md")]),
         toldOf([pair("Ideas/Plan.md")], [pair("Trip.md")]),
       ]) {
-        expect(said.text).toBe(
-          "Every version was kept of 2 notes. This phone's have “conflicted copy” in their names.",
-        );
+        expect(said.text).toBe("Kept both versions of 2 notes");
         expect(said.action.label).toBe("Show copies");
-        expect(said.found()).toBe("conflicted copy");
+        expect(said.found()).toBe(versionOf());
       }
     });
 
@@ -311,7 +307,7 @@ describe("sync's state on Home", () => {
     it("offers no search for a file that is not a note, and says where it is", () => {
       const said = toldOf([pair("Ideas/attachments/Boat.png")]);
       expect(said.text).toBe(
-        `There were two versions of “Boat.png” in “Ideas/attachments”, so both were kept. This phone's is now “Boat ${COPY}.png”. The app doesn't list these; once synced, they are in Dropbox.`,
+        "Kept both versions of “Boat.png”. The app doesn't list the files in “Ideas/attachments”; once synced, they are in Dropbox.",
       );
       expect(said.action).toBeUndefined();
       // Nor a Markdown file among the attachments, which is no note in the app.
@@ -321,7 +317,7 @@ describe("sync's state on Home", () => {
     it("names the folders of several files, each once, and no more than three", () => {
       const said = toldOf([pair("a/1.png"), pair("a/2.png"), pair("3.pdf")]);
       expect(said.text).toBe(
-        "Every version was kept of 3 files. This phone's have “conflicted copy” in their names. The app doesn't list the files in “a” and the top folder; once synced, they are in Dropbox.",
+        "Kept both versions of 3 files. The app doesn't list the files in “a” and the top folder; once synced, they are in Dropbox.",
       );
       expect(said.action).toBeUndefined();
       const many = toldOf(["a", "b", "c", "d", "e"].map((dir) => pair(`${dir}/1.png`)));
@@ -335,19 +331,19 @@ describe("sync's state on Home", () => {
         toldOf([pair("Plan.md")], [pair("attachments/Boat.png")]),
       ]) {
         expect(said.text).toBe(
-          "Every version was kept of 1 note and 1 other file. This phone's have “conflicted copy” in their names. The app doesn't list the file in “attachments”; once synced, it is in Dropbox.",
+          "Kept both versions of 1 note and 1 other file. The app doesn't list the files in “attachments”; once synced, they are in Dropbox.",
         );
         expect(said.action.label).toBe("Show note");
         expect(said.found()).toBe("Plan");
       }
       const more = toldOf([pair("Plan.md"), pair("Trip.md"), pair("Boat.png")]);
       expect(more.action.label).toBe("Show note copies");
-      expect(more.found()).toBe("conflicted copy");
+      expect(more.found()).toBe(versionOf());
     });
 
     it("counts a note that clashed twice as one", () => {
-      const said = toldOf([pair("Plan.md")], [pair("Plan.md", "(conflicted copy 2026-10-15)-2")]);
-      expect(said.text).toMatch(/^Every version was kept of 1 note\./);
+      const said = toldOf([pair("Plan.md")], [pair("Plan.md", `${COPY}-2`)]);
+      expect(said.text).toBe("Kept every version of “Plan”");
       expect(said.action.label).toBe("Show all");
       expect(said.found()).toBe("Plan");
     });

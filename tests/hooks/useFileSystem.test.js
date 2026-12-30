@@ -31,7 +31,6 @@ vi.mock("../../src/services/apiProvider", () => ({
 }));
 
 import { persistedEquals, useFileSystem } from "../../src/hooks/useFileSystem";
-import { conflictCopyTitle } from "../../src/utils/conflictCopy";
 
 // Unmount every hook a test rendered before the next test runs. Vitest has no
 // globals here, so Testing Library never unmounts on its own, and a hook left
@@ -765,20 +764,6 @@ describe("persistedEquals: two versions are the same when they write the same fi
     expect(persistedEquals(a, { ...a, content: { ...a.content, eol: "\r\n" } })).toBe(false);
     expect(persistedEquals(a, { ...a, folder: undefined })).toBe(true);
   });
-
-  it("names the conflict copy after the note and the day", () => {
-    expect(conflictCopyTitle("Alpha", new Date("2026-09-06T15:00:00Z"))).toBe(
-      "Alpha (conflicted copy 2026-09-06)",
-    );
-    expect(conflictCopyTitle("", new Date("2026-09-06T15:00:00Z"))).toBe(
-      "Untitled (conflicted copy 2026-09-06)",
-    );
-    // The local day, as the phone's sync names its copy: just after midnight
-    // in summer time, UTC is still yesterday.
-    expect(conflictCopyTitle("Alpha", new Date(2026, 9, 24, 0, 30))).toBe(
-      "Alpha (conflicted copy 2026-10-24)",
-    );
-  });
 });
 
 describe("useFileSystem — outside edits", () => {
@@ -968,8 +953,8 @@ describe("useFileSystem — outside edits", () => {
 
   it("keeps both versions when the open note has pending edits: the copy is written first, then adopted, then the editor moves to it", async () => {
     writeNote.mockResolvedValue({
-      filePath: "/notes/Alpha (conflicted copy 2026-09-06)-2.md",
-      title: "Alpha (conflicted copy 2026-09-06)-2",
+      filePath: "/notes/Alpha (other version)-2.md",
+      title: "Alpha (other version)-2",
     });
     const { links, syncGeneration, onError, generationBefore } = await renderWith({
       unflushed: ["n1"],
@@ -982,7 +967,7 @@ describe("useFileSystem — outside edits", () => {
     expect(writeNote).toHaveBeenCalledTimes(1);
     const written = writeNote.mock.calls[0][0];
     expect(written.id).not.toBe("n1");
-    expect(written.title).toMatch(/^Alpha \(conflicted copy \d{4}-\d{2}-\d{2}\)$/);
+    expect(written.title).toMatch(/^Alpha \(other version\)$/);
     expect(written.content.title).toBe(written.title);
     expect(written.content.blocks).toEqual(alphaMine.content.blocks);
 
@@ -991,13 +976,13 @@ describe("useFileSystem — outside edits", () => {
     const { _filePath, ...expectedExternal } = alphaOutside;
     expect(links.applyExternalNote).toHaveBeenCalledExactlyOnceWith(expectedExternal);
     const copy = links.adoptNoteData.mock.calls[0][0]({})[written.id];
-    expect(copy.title).toBe("Alpha (conflicted copy 2026-09-06)-2");
+    expect(copy.title).toBe("Alpha (other version)-2");
     expect(copy.content.blocks).toEqual(alphaMine.content.blocks);
     expect(links.onExternalConflict).toHaveBeenCalledExactlyOnceWith({
       noteId: "n1",
       title: "Alpha",
       copyId: written.id,
-      copyTitle: "Alpha (conflicted copy 2026-09-06)-2",
+      copyTitle: "Alpha (other version)-2",
       active: true,
     });
     expect(syncGeneration.current).toBe(generationBefore + 1);
@@ -1009,8 +994,8 @@ describe("useFileSystem — outside edits", () => {
     // note typed in and switched away from inside the save window took the disk
     // version and its pending keystrokes were discarded, with no copy.
     writeNote.mockResolvedValue({
-      filePath: "/notes/Alpha (conflicted copy 2026-09-06).md",
-      title: "Alpha (conflicted copy 2026-09-06)",
+      filePath: "/notes/Alpha (other version).md",
+      title: "Alpha (other version)",
     });
     const { links, syncGeneration, generationBefore } = await renderWith({
       active: "n2",
@@ -1024,7 +1009,7 @@ describe("useFileSystem — outside edits", () => {
     // the copy is found by its title rather than by call count.)
     const copyId = links.onExternalConflict.mock.calls[0][0].copyId;
     const written = writeNote.mock.calls.map((c) => c[0]).find((n) => n.id === copyId);
-    expect(written.title).toMatch(/^Alpha \(conflicted copy \d{4}-\d{2}-\d{2}\)$/);
+    expect(written.title).toMatch(/^Alpha \(other version\)$/);
     expect(written.content.blocks).toEqual(alphaMine.content.blocks);
     const { _filePath, ...expectedExternal } = alphaOutside;
     expect(links.applyExternalNote).toHaveBeenCalledExactlyOnceWith(expectedExternal);
@@ -1041,7 +1026,7 @@ describe("useFileSystem — outside edits", () => {
     // the disk version. The flush routes it through the same conflict path a
     // watcher-reported change takes.
     writeNote.mockImplementation(async (note) => {
-      if (/conflicted copy/.test(note.title))
+      if (/other version/.test(note.title))
         return { filePath: `/notes/${note.title}.md`, title: note.title };
       return { stale: true, note: alphaOutside };
     });
@@ -1056,7 +1041,7 @@ describe("useFileSystem — outside edits", () => {
     // One refused attempt under the note's own name, then the copy.
     expect(writeNote.mock.calls.map((c) => c[0].title)).toEqual([
       "Alpha",
-      expect.stringMatching(/^Alpha \(conflicted copy \d{4}-\d{2}-\d{2}\)$/),
+      expect.stringMatching(/^Alpha \(other version\)$/),
     ]);
     const { _filePath, ...expectedExternal } = alphaOutside;
     expect(links.applyExternalNote).toHaveBeenCalledExactlyOnceWith(expectedExternal);
@@ -1073,7 +1058,7 @@ describe("useFileSystem — outside edits", () => {
     // Only the copy's write fails; hooks left mounted by earlier tests may
     // still retry their own notes here, so the rejection must not be a "once".
     writeNote.mockImplementation(async (note) => {
-      if (/conflicted copy/.test(note.title)) throw new Error("disk unavailable");
+      if (/other version/.test(note.title)) throw new Error("disk unavailable");
       return {};
     });
     const { rerender, links, onError } = await renderWith({
@@ -1099,7 +1084,7 @@ describe("useFileSystem — outside edits", () => {
     // edit; the retry tries the copy again instead.
     await act(async () => vi.advanceTimersByTimeAsync(5500));
     expect(
-      writeNote.mock.calls.filter((c) => /conflicted copy/.test(c[0].title)).length,
+      writeNote.mock.calls.filter((c) => /other version/.test(c[0].title)).length,
     ).toBeGreaterThanOrEqual(2);
     expect(writeNote).not.toHaveBeenCalledWith(alphaMine);
     expect(onError).toHaveBeenCalledTimes(1);
@@ -1111,7 +1096,7 @@ describe("useFileSystem — outside edits", () => {
     let copyWrites = 0;
     let copyFails = true;
     writeNote.mockImplementation(async (note) => {
-      if (/conflicted copy/.test(note.title)) {
+      if (/other version/.test(note.title)) {
         copyWrites++;
         if (copyFails) throw new Error("disk unavailable");
         return { filePath: `/notes/${note.title}.md`, title: note.title };
@@ -1133,7 +1118,7 @@ describe("useFileSystem — outside edits", () => {
     await act(async () => result.current.flushToDisk({ n1: alphaMine, n2: beta }, ["n1"]));
     expect(copyWrites).toBe(2);
     const flushed = () => writeNote.mock.calls.slice(before).map((c) => c[0]);
-    expect(flushed().every((n) => /conflicted copy/.test(n.title))).toBe(true);
+    expect(flushed().every((n) => /other version/.test(n.title))).toBe(true);
     expect(flushed()).not.toContain(alphaMine);
     expect(links.applyExternalNote).not.toHaveBeenCalled();
     // The failure is reported once, not on every retry.
@@ -1147,7 +1132,7 @@ describe("useFileSystem — outside edits", () => {
     const { _filePath, ...expectedExternal } = alphaOutside;
     expect(links.applyExternalNote).toHaveBeenCalledExactlyOnceWith(expectedExternal);
     expect(links.onExternalConflict).toHaveBeenCalledTimes(1);
-    expect(flushed().every((n) => /conflicted copy/.test(n.title))).toBe(true);
+    expect(flushed().every((n) => /other version/.test(n.title))).toBe(true);
   });
 });
 
@@ -1306,12 +1291,12 @@ describe("useFileSystem — a blur or quit while the conflict copy is being writ
     const copyWrite = new Promise((resolve) => {
       finishCopy = () =>
         resolve({
-          filePath: "/notes/Alpha (conflicted copy).md",
-          title: "Alpha (conflicted copy)",
+          filePath: "/notes/Alpha (other version).md",
+          title: "Alpha (other version)",
         });
     });
     writeNote.mockImplementation((note) =>
-      /conflicted copy/.test(note.title) ? copyWrite : Promise.resolve({}),
+      /other version/.test(note.title) ? copyWrite : Promise.resolve({}),
     );
     readAllNotes.mockResolvedValue({ n1: alpha });
     const setNoteData = vi.fn();

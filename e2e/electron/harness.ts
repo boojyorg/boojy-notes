@@ -68,6 +68,9 @@ export const DICTIONARY = {
 export { MOD };
 /** Moves the caret to the end of the current line. */
 export const END_OF_LINE = isMac ? "Meta+ArrowRight" : "End";
+/** The name this computer's version of a note is kept under. */
+export const copyTitle = (title: string) =>
+  `${title} (${isMac ? "Mac" : process.platform === "win32" ? "Windows" : "Linux"} version)`;
 export const START_OF_LINE = isMac ? "Meta+ArrowLeft" : "Home";
 /** Extend the selection one word left: Option on a Mac, Control elsewhere. */
 export const SELECT_WORD_LEFT = isMac ? "Shift+Alt+ArrowLeft" : "Shift+Control+ArrowLeft";

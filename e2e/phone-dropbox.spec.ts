@@ -772,14 +772,13 @@ test("two versions of a note are kept with a word that says so, and both are fou
 }) => {
   await fakeDropbox(page, ["Personal"], { "Personal/Plan.md": "From the computer.\n" });
   await openPhone(page, { "Plan.md": "From the phone.\n", "Trip.md": "Oslo.\n" }, [], CONNECTED);
-  const said = page.getByRole("alert").filter({ hasText: "There were two versions of “Plan”" });
-  await expect(said).toContainText(/This phone's is now “Plan \(conflicted copy [\d-]+\)”/);
+  const said = page.getByRole("alert").filter({ hasText: "Kept both versions of “Plan”" });
   await said.getByRole("button", { name: "Show both" }).click();
   const found = page.locator("[data-search-index]");
   await expect(found.filter({ hasText: "Plan" }).first()).toBeVisible();
-  await expect(found.filter({ hasText: /^Plan \(conflicted copy/ })).toHaveCount(1);
+  await expect(found.filter({ hasText: /^Plan \(Phone version\)/ })).toHaveCount(1);
   await expect(found.filter({ hasText: "Trip" })).toHaveCount(0);
-  await found.filter({ hasText: /^Plan \(conflicted copy/ }).click();
+  await found.filter({ hasText: /^Plan \(Phone version\)/ }).click();
   const editor = page.getByRole("region", { name: "Note editor" });
   await expect(editor.getByText("From the phone.")).toBeVisible();
   expect(await notesOnPhone(page)).toHaveLength(3);
@@ -790,9 +789,9 @@ test("two versions of a photo are told by their folder, with no search that woul
 }) => {
   await fakeDropbox(page, ["Personal"], { "Personal/attachments/Boat.png": "computer" });
   await openPhone(page, { "attachments/Boat.png": "phone", "Trip.md": "Oslo.\n" }, [], CONNECTED);
-  const said = page.getByRole("alert").filter({ hasText: "two versions of “Boat.png”" });
+  const said = page.getByRole("alert").filter({ hasText: "both versions of “Boat.png”" });
   await expect(said).toContainText("in “attachments”");
-  await expect(said).toContainText("The app doesn't list these");
+  await expect(said).toContainText("The app doesn't list the files");
   await expect(said.getByRole("button")).toHaveCount(1); // its × alone
 });
 

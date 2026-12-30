@@ -69,11 +69,11 @@ test("typing survives leaving the note, and stands beside one changed meanwhile"
   await changePickedFolder(page, { files: { "Shopping.md": "Bread\n" } });
   await chooseAgain(page);
   await expect
-    .poll(async () => Object.entries(await pickedFolder(page)).map(([k, v]) => [k.slice(0, 27), v]))
+    .poll(async () => Object.entries(await pickedFolder(page)).map(([k, v]) => [k, v]))
     .toEqual([
       ["Shopping.md", "Bread\n"],
       ["Other.md", "Other words\n"],
-      ["Shopping (conflicted copy 2", "Milk and eggs\n"],
+      ["Shopping (Phone version).md", "Milk and eggs\n"],
     ]);
 });
 
@@ -100,12 +100,12 @@ test("a save cut short in the lost folder never goes over another folder's note"
   await expect(askedAgain(page)).toBeVisible();
   await chooseAgain(page);
   await expect(page.locator("[data-toast-kind]")).toContainText("2 notes had changed");
-  const held = Object.entries(await pickedFolder(page)).map(([k, v]) => [k.slice(0, 27), v]);
+  const held = Object.entries(await pickedFolder(page)).map(([k, v]) => [k, v]);
   expect(held).toEqual([
     ["Other.md", "Other\n"],
     ["Shopping.md", "Independent\n"],
     ["Prefix.md", "Pending"],
-    ["Shopping (conflicted copy 2", "Pending original\n"],
-    ["Prefix (conflicted copy 202", "Pending original\n"],
+    ["Shopping (Phone version).md", "Pending original\n"],
+    ["Prefix (Phone version).md", "Pending original\n"],
   ]);
 });

@@ -19,7 +19,7 @@ import {
 import { parsePins, serializePins } from "../../src/utils/pinned";
 import { Crash, FakeDropbox, FakeLocal } from "./fakes";
 
-const COPY = "(conflicted copy 2026-10-15)";
+const COPY = "(Pixel 8a version)";
 
 function setup() {
   const phone = new FakeLocal();
@@ -30,7 +30,7 @@ function setup() {
     const result = await syncPass({
       local: phone,
       remote: dropbox,
-      now: () => new Date(2026, 9, 15, 12),
+      device: "Pixel 8a",
       ...answers,
     });
     for (const a of result.attention) if ("set" in a) shown[a.kind] = a.set;
@@ -359,8 +359,7 @@ describe("a first sync of many files", () => {
     const env = await started({ "A.md": "alpha" });
     const said: [number, number][] = [];
     const onProgress = (done: number, total: number) => said.push([done, total]);
-    const pass = () =>
-      syncPass({ local: env.phone, remote: env.dropbox, now: () => new Date(), onProgress });
+    const pass = () => syncPass({ local: env.phone, remote: env.dropbox, onProgress });
     await pass();
     expect(said).toEqual([]);
     await env.dropbox.macWrite("B.md", "beta");
@@ -493,7 +492,7 @@ describe("renames", () => {
     expectBoth(env, { "A.md": "a new note", "B.md": "alpha" });
   });
 
-  it("never overwrites a conflicted copy: a second clash the same day gets -2", async () => {
+  it("never overwrites a conflicted copy: a second clash gets -2", async () => {
     const env = await started({ "A.md": "alpha" });
     env.phone.type("A.md", "phone 1");
     await env.dropbox.macWrite("A.md", "Mac 1");
@@ -506,6 +505,28 @@ describe("renames", () => {
       [`A ${COPY}.md`]: "phone 1",
       [`A ${COPY}-2.md`]: "phone 2",
     });
+  });
+
+  it("counts on, rather than naming the device twice, when the copy itself clashes", async () => {
+    const env = await started({ [`A ${COPY}.md`]: "alpha" });
+    env.phone.type(`A ${COPY}.md`, "phone");
+    await env.dropbox.macWrite(`A ${COPY}.md`, "Mac");
+    await env.settle();
+    expectBoth(env, { [`A ${COPY}.md`]: "Mac", [`A ${COPY}-2.md`]: "phone" });
+  });
+
+  it("passes over a name only the phone holds, in a file sync has set aside", async () => {
+    const env = await started({ "A.md": "alpha" });
+    // Two names Dropbox takes for one: left alone until a person acts.
+    env.phone.type(`A ${COPY}.md`, "older");
+    env.phone.type(`a ${COPY}.md`, "other");
+    env.phone.type("A.md", "phone");
+    await env.dropbox.macWrite("A.md", "Mac");
+    await env.settle();
+    expect(env.phone.text("A.md")).toBe("Mac");
+    expect(env.phone.text(`A ${COPY}.md`)).toBe("older");
+    expect(env.phone.text(`A ${COPY}-2.md`)).toBe("phone");
+    expect(env.dropbox.read(`A ${COPY}-2.md`)).toBe("phone");
   });
 });
 
@@ -1310,24 +1331,21 @@ describe("folders", () => {
 
 describe("clashCopyPath", () => {
   it("names the copy beside the note, keeping the extension", () => {
-    expect(clashCopyPath("Ideas/Plan.md", "2026-10-15", () => false)).toBe(
-      "Ideas/Plan (conflicted copy 2026-10-15).md",
+    expect(clashCopyPath("Ideas/Plan.md", "Pixel 8a", () => false)).toBe(
+      "Ideas/Plan (Pixel 8a version).md",
     );
-    expect(clashCopyPath("No extension", "2026-10-15", () => false)).toBe(
-      "No extension (conflicted copy 2026-10-15)",
+    expect(clashCopyPath("No extension", "Pixel 8a", () => false)).toBe(
+      "No extension (Pixel 8a version)",
     );
-    expect(clashCopyPath("v1.2/notes", "2026-10-15", () => false)).toBe(
-      "v1.2/notes (conflicted copy 2026-10-15)",
+    expect(clashCopyPath("v1.2/notes", "Pixel 8a", () => false)).toBe(
+      "v1.2/notes (Pixel 8a version)",
     );
   });
 
   it("counts up past every name taken on either side", () => {
-    const taken = new Set([
-      "a (conflicted copy 2026-10-15).md",
-      "a (conflicted copy 2026-10-15)-2.md",
-    ]);
-    expect(clashCopyPath("A.md", "2026-10-15", (k) => taken.has(k))).toBe(
-      "A (conflicted copy 2026-10-15)-3.md",
+    const taken = new Set(["a (pixel 8a version).md", "a (pixel 8a version)-2.md"]);
+    expect(clashCopyPath("A.md", "Pixel 8a", (k) => taken.has(k))).toBe(
+      "A (Pixel 8a version)-3.md",
     );
   });
 });

@@ -1,4 +1,4 @@
-import { localDay } from "../utils/localDay";
+import { conflictCopyTitle } from "../utils/conflictCopy";
 import { contentHash } from "./contentHash";
 import { discover, loadRecord, type Synced, type SyncRecord, saveRecord } from "./syncRecord";
 import {
@@ -27,10 +27,11 @@ import { VAULT_FILES } from "./vaultFiles";
  * for the next save, at most `SAVE_EVERY` files on.
  *
  * When both sides changed a file differently, both versions are kept: the
- * phone's goes up as `Name (conflicted copy YYYY-MM-DD).md`. An edit beats a
- * delete. The app's own files alone are merged (`reconcileVaultFile`): no one
- * could put them back together from a conflicted copy. The phone never deletes a folder in Dropbox: Dropbox cannot make a
- * folder delete conditional, so a file another device just added could go too.
+ * phone's goes up as `Name (Pixel 8a version).md`. An edit beats a delete. The
+ * app's own files alone are merged (`reconcileVaultFile`): no one could put them
+ * back together from two copies. The phone never deletes a folder in Dropbox:
+ * Dropbox cannot make a folder delete conditional, so a file another device just
+ * added could go too.
  */
 
 /** A file left alone until a person acts; the rest of the vault syncs meanwhile. */
@@ -87,7 +88,8 @@ export interface PassResult {
 export interface PassDeps extends HeldAnswers {
   local: LocalStore;
   remote: Remote;
-  now?: () => Date;
+  /** What this device's version of a clashing file is named after (`deviceName`). */
+  device?: string;
   /** How many of the files that differ are dealt with, said as each one is. */
   onProgress?: (done: number, total: number) => void;
   /**
@@ -128,15 +130,19 @@ export const isIgnored = (path: string) =>
 
 const decoder = new TextDecoder();
 
-/** `Note (conflicted copy 2026-10-15).md`, then `…-2.md` and on, until `taken` says no. */
-export function clashCopyPath(path: string, day: string, taken: (key: string) => boolean): string {
+/** `Note (Pixel 8a version).md`, then `…-2.md` and on, until `taken` says no. */
+export function clashCopyPath(
+  path: string,
+  device: string | undefined,
+  taken: (key: string) => boolean,
+): string {
   const slash = path.lastIndexOf("/");
   const dot = path.lastIndexOf(".");
   const hasExt = dot > slash + 1;
-  const stem = hasExt ? path.slice(0, dot) : path;
+  const stem = conflictCopyTitle(hasExt ? path.slice(0, dot) : path, device);
   const ext = hasExt ? path.slice(dot) : "";
   for (let n = 1; ; n++) {
-    const candidate = `${stem} (conflicted copy ${day})${n === 1 ? "" : `-${n}`}${ext}`;
+    const candidate = `${stem}${n === 1 ? "" : `-${n}`}${ext}`;
     if (!taken(keyOf(candidate))) return candidate;
   }
 }
@@ -160,7 +166,7 @@ const syncedFrom = (file: RemoteFile, hash: string): Synced => ({
 export async function syncPass({
   local,
   remote,
-  now = () => new Date(),
+  device,
   onProgress = () => {},
   onQuestions = () => {},
   onKept = () => {},
@@ -169,7 +175,7 @@ export async function syncPass({
   allowed,
 }: PassDeps) {
   const say = { onProgress, onQuestions, onKept };
-  return new Pass(local, remote, now, say, { allDeleted, allMissing }, allowed).run();
+  return new Pass(local, remote, device, say, { allDeleted, allMissing }, allowed).run();
 }
 
 class Pass {
@@ -190,7 +196,7 @@ class Pass {
   constructor(
     private local: LocalStore,
     private remote: Remote,
-    private now: () => Date,
+    private device: string | undefined,
     private say: Required<Pick<PassDeps, "onProgress" | "onQuestions" | "onKept">>,
     private answers: HeldAnswers,
     private allowed: Promise<void> = Promise.resolve(),
@@ -674,7 +680,7 @@ class Pass {
         // failure throws with the plan kept, so the next pass tries again.
         const taken = (k: string) =>
           this.files.has(k) || k in this.record.remote || k in this.record.synced;
-        file = await moveTo(file, clashCopyPath(plan.to, localDay(this.now()), taken));
+        file = await moveTo(file, clashCopyPath(plan.to, this.device, taken));
         this.result.again = true;
         this.note(`kept both: ${plan.to} and ${file.path}`);
         this.say.onKept(plan.to, file.path);
@@ -982,7 +988,14 @@ class Pass {
   private async clash(key: string, here: LocalFile) {
     const taken = (k: string) =>
       this.files.has(k) || k in this.record.remote || k in this.record.synced;
-    const copyPath = clashCopyPath(here.path, localDay(this.now()), taken);
+    // The phone is asked too: a file set aside (`skip`) or written since the
+    // listing holds its name as well, and the plan would take it for the copy.
+    const held = new Set<string>();
+    let copyPath: string;
+    do {
+      copyPath = clashCopyPath(here.path, this.device, (k) => taken(k) || held.has(k));
+      held.add(keyOf(copyPath));
+    } while (await this.local.exists(copyPath));
     this.record.plan = { path: here.path, copyPath, step: 0 };
     await this.save();
     await this.finishClash();

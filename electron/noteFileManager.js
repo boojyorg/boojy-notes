@@ -67,7 +67,7 @@ function attachmentName(fileName) {
 /**
  * The longest name the app makes, in UTF-8 bytes. A file name is at most 255
  * bytes on macOS, Windows and Linux alike; this leaves room for `.md`, a
- * collision suffix and a conflicted copy's ` (conflicted copy YYYY-MM-DD)`.
+ * collision suffix and a kept version's ` (<device> version)`.
  * A longer title (a paragraph pasted into the name) takes the name cut here,
  * and the field adopts it, as it adopts any answer the write gives.
  */
