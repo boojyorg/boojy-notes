@@ -79,9 +79,8 @@ const ROW_PAD_TOP = { bullet: 2, numbered: 2, checkbox: CHECKBOX_ROW_PAD };
  * note's first middle.
  *
  * What stands above it is one number for a kind of note (the gap under the
- * name, `noteNameStyle`; on the phone `columnTop` in EditorArea), so a block
- * that opens a note does not push that line down to
- * make room for itself: it takes half the difference between the body's line
+ * name, `noteNameStyle`), so a block that opens a note does not push that line
+ * down to make room for itself: it takes half the difference between the body's line
  * and its own. Negative for a heading taller than the body's line (it grows
  * up as much as down), positive for one tighter, and zero for a paragraph.
  */

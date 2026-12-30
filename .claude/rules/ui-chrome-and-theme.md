@@ -42,7 +42,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
 
 ## Icons: Lucide only
 
-`Icons.jsx` wraps `lucide-react`, always `currentColor`; no hand-rolled SVG
+`Icons.jsx` wraps `lucide-react`, `currentColor`; no hand-rolled SVG
 (but `FindBar`, the tick; Dropbox's glyph is an image). Two sizes (list, navigation) and two
 strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
@@ -102,14 +102,14 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## The note's name: large on the page, small in the chrome row
 
-- **`NoteName` is both; the one typed in paints the other.** The page's (desktop) scrolls and
+- **`NoteName` is both; the one typed in paints the other.** The page's scrolls and
   is "the name" (`[data-title]`, a new note's caret); scrolled off, `nameInView` is the row's. ⌘N hands the caret on at once. `note-name.spec.ts`.
 - **The app's own name (`isAutoNamed`) is a placeholder, typed over**: a faint `New note` on
-  the page, never its number; elsewhere in full. CSS on the DOM, never debounced.
-- `NotePath`: folders (secondary, clickable) / name; a root note, its name alone.
-- Sticky band with `chromePathInset()`
-  and `CHROME_PATH_RIGHT_INSET`; two flex spacers centre it, never
+  the page, never its number; elsewhere in full. CSS on the DOM.
+- `NotePath`: folders (clickable) / name, sticky, centred, never
   over a control, by an invisible twin (`pathCrumbs.ts`).
+- **The phone's row never changes on scroll: one line**, a cut name keeping the `…`,
+  wrapped if edited. Large type grows the page's by half. `phone-note-name.spec.ts`.
 - **The page's name never moves, whatever the note or sidebar** (`titleAbove`). A note opens at the top; Back/Forward return to the visit's place (`notePlace.ts`: top block, the caret only if on screen). `editor-scroll.spec.ts`, `note-history.spec.ts`.
 
 ## A folder crumb opens the sidebar's tree under itself
@@ -157,7 +157,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
-- **The divider is 1px; hovered or held, 2px centred**. `chrome-row.spec.ts`.
+- **The divider is 1px, hovered 2px**. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
   popup too): a folder, or the location row (empty space under the rows lights it), only if the drop would move something. A rest opens a closed folder. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
 

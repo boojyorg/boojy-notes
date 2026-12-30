@@ -830,8 +830,8 @@ export function isSelectableBlock(b) {
 }
 
 /**
- * The note's name is drawn in one field on the phone, in the chrome row, and in
- * two on the desktop: there and, `data-title`, at the top of the page.
+ * The note's name is drawn in two fields: in the chrome row and, `data-title`, at
+ * the top of the page.
  */
 export const nameFields = () => document.querySelectorAll("[data-note-name]");
 /** Whether the caret is in the note's name, whichever field it is in. */

@@ -5,6 +5,7 @@ import {
   getRhythm,
   headingStyle,
   isHeadingType,
+  noteNameStyle,
   setRhythm,
   useRhythm,
 } from "../../src/tokens/rhythm";
@@ -25,6 +26,15 @@ describe("rhythm", () => {
   it("scales heading sizes with the body size", () => {
     expect(headingStyle("h2", DEFAULT_RHYTHM).fontSize).toBe(22);
     expect(headingStyle("h2", { ...DEFAULT_RHYTHM, bodySize: 16 }).fontSize).toBe(23.5);
+  });
+
+  it("grows the note's name at half the text's rate above the phone's 100%, never shrinks it below", () => {
+    const at = (scale: number) => noteNameStyle(DEFAULT_RHYTHM, "p", scale).fontSize * scale;
+    const base = DEFAULT_RHYTHM.titleSize;
+    expect(noteNameStyle(DEFAULT_RHYTHM).fontSize).toBe(base);
+    // On screen: 200% text, 150% name. The style rounds to half a pixel.
+    expect(Math.abs(at(2) - base * 1.5)).toBeLessThanOrEqual(0.5);
+    expect(noteNameStyle(DEFAULT_RHYTHM, "p", 0.8).fontSize).toBe(base);
   });
 
   it("knows the heading types", () => {

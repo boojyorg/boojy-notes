@@ -200,8 +200,6 @@ export const ACTION_ROW_H = 32;
  * New note row. The note's name beside it has its own (`titleAbove`, tokens/rhythm).
  */
 export const COLUMN_HEAD_GAP = 13;
-/** The phone's note has no New note row beside it and keeps its own air. */
-export const PHONE_COLUMN_HEAD_GAP = 23;
 /**
  * Between the New note row and the Notes row. Tighter than the air above them,
  * so the action and the list's name read as one head to the column rather than
@@ -213,8 +211,7 @@ export const NOTES_ROW_GAP = 5;
 export const PINNED_GAP = 20;
 /**
  * The New note row's label. Its line height is stated rather than left to the
- * browser's `normal`; the label is centred in the row, and the note's first
- * line is set on that row's middle (`columnTop` in `EditorArea`).
+ * browser's `normal`; the label is centred in the row.
  */
 export const ROW_LABEL_SIZE = 14;
 export const ROW_LABEL_LINE_HEIGHT = 1.2;

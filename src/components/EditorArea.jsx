@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { EMPTY_FORMATS } from "../hooks/useInlineFormatting";
-import { ACTION_ROW_H, PHONE_COLUMN_HEAD_GAP, SCROLLBAR_W } from "../constants/layout";
+import { PHONE_UI_SCALE, SCROLLBAR_W } from "../constants/layout";
 import { Z } from "../constants/zIndex";
 import { useLayout, useSourceView } from "../context/LayoutContext";
 import { useDrawnScale, useSettings } from "../context/SettingsContext";
@@ -11,7 +11,7 @@ import { isPhone, isWeb } from "../utils/platform";
 import { SIDEBAR_HANDLE_W } from "./EditorChrome";
 import NotePath from "./NotePath";
 import NoteName from "./NoteName";
-import { autoNameIn, isAutoNamed } from "../utils/autoName";
+import { AUTO_NAME, autoNameIn, isAutoNamed } from "../utils/autoName";
 import { parentFolders } from "../utils/pathCrumbs";
 import EditableBlock from "./EditableBlock";
 import OffloadedNoteView from "./OffloadedNoteView";
@@ -116,17 +116,6 @@ import { FOOTNOTE_REF_CLASS } from "../utils/footnotes";
 // tests and the iOS simulator's look at it.
 const HOLD_IN_WEB =
   isWeb && typeof location !== "undefined" && new URLSearchParams(location.search).has("hold");
-
-/**
- * The column's own top padding, under the chrome row. On the desktop it is the
- * air above the note's name (`rhythm.titleAbove`): a constant, so the name stands
- * in one place for every note and whatever the sidebar shows. The phone's name is
- * in its header, and the note's first line starts here.
- */
-const columnTop = (rhythm) =>
-  isPhone
-    ? PHONE_COLUMN_HEAD_GAP + ACTION_ROW_H / 2 - (rhythm.bodySize * rhythm.lineHeight) / 2
-    : rhythm.titleAbove;
 
 /*
  * The writing column is fluid, because the window is.
@@ -392,12 +381,12 @@ const EditorArea = memo(
     };
 
     // How far the note's text starts below the column's own padding: the name,
-    // and the gap under it. Nothing on the phone, whose name is in its header.
+    // and the gap under it.
     const pastName = (text) => {
       const column = columnRef.current;
-      if (isPhone || !column || !text) return 0;
+      if (!column || !text) return 0;
       const down = text.getBoundingClientRect().top - column.getBoundingClientRect().top;
-      return down / cssZoom(column) - columnTop(rhythm);
+      return down / cssZoom(column) - rhythm.titleAbove;
     };
 
     // A heading link's section: its heading just under the chrome row,
@@ -1643,8 +1632,7 @@ const EditorArea = memo(
     const parents = useMemo(() => parentFolders(folder), [folder]);
     // The note's name is its filename, never a line of its Markdown: a file
     // `demo-v1.2.md` whose first block is `# Notes Demo v1.2` shows both. It is
-    // editable in the chrome row (NotePath) and, on the desktop, large at the
-    // top of the page; both are NoteName, one path to the file. Enter, or down
+    // editable in the chrome row (NotePath) and large at the top of the page; both are NoteName, one path to the file. Enter, or down
     // past its last line, goes into the note's first block.
     const enterNote = () => {
       // The Markdown view has no blocks: the caret goes to the top of its text.
@@ -1674,11 +1662,15 @@ const EditorArea = memo(
     );
     // What the empty field in the row shows: the name the note would get.
     const blankName = useMemo(
-      () => (isPhone ? "Untitled" : autoNameIn(noteDataRef.current, folder ?? null, activeNote)),
+      () => (isPhone ? AUTO_NAME : autoNameIn(noteDataRef.current, folder ?? null, activeNote)),
       [folder, activeNote, noteDataRef],
     );
     const shownBlocks = deletedNote?.blocks ?? pastVersion?.blocks ?? note?.content?.blocks;
-    const pageNameStyle = noteNameStyle(rhythm, shownBlocks?.[0]?.type);
+    const pageNameStyle = noteNameStyle(
+      rhythm,
+      shownBlocks?.[0]?.type,
+      isPhone ? (drawnScale * 100) / PHONE_UI_SCALE : 1,
+    );
 
     return (
       <div
@@ -1757,7 +1749,7 @@ const EditorArea = memo(
             className="panel-motion scale-fit"
             onMouseDownCapture={selectFromGutter}
             style={{
-              padding: `${columnTop(rhythm)}px ${colPad} 80px ${colPad}`,
+              padding: `${rhythm.titleAbove}px ${colPad} 80px ${colPad}`,
               maxWidth: colMax,
               marginLeft: colMargin,
               marginRight: "auto",
@@ -1779,14 +1771,13 @@ const EditorArea = memo(
               // blocks and the grip and under everything that floats.
             }}
           >
-            {!isPhone &&
-              (deletedNote ? (
-                <div style={{ ...pageNameStyle, color: TEXT.primary }}>
-                  {deletedNote.item.name || "Untitled"}
-                </div>
-              ) : (
-                nameField("page", pageNameStyle)
-              ))}
+            {deletedNote ? (
+              <div style={{ ...pageNameStyle, color: TEXT.primary }}>
+                {deletedNote.item.name || "Untitled"}
+              </div>
+            ) : (
+              nameField("page", pageNameStyle)
+            )}
             {deletedNote ? (
               <PastVersionView
                 versionId={`deleted:${deletedNote.item.id}`}

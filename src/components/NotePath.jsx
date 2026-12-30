@@ -88,11 +88,18 @@ import { fromTouch } from "../utils/touch";
  */
 
 const SEP_MX = 6;
+/** The least of a cut name the phone shows beside the `…`; with less, the name has the row. */
+const PHONE_NAME_FLOOR = 64;
+/** A phone crumb's reach either side of its word, for a finger: just short of the next one's. */
+const PHONE_CRUMB_REACH = 8;
+/** A finger tall, and level with the first line of a name wrapped for editing. */
+const PHONE_CRUMB_BOX = isPhone
+  ? { height: CHROME_BOX, lineHeight: `${CHROME_BOX}px`, alignSelf: "flex-start" }
+  : null;
 /** The shrink factor that makes the bias spacer give way before the path does. */
 const BIAS_SHRINK = 1000;
 
-/** The path's font: interface size, regular weight, no letter spacing. */
-/** A size up on the phone, where the row is the note's only title. */
+/** The path's font: interface size (a size up on the phone), regular weight, no letter spacing. */
 export const PATH_FONT = { fontSize: isPhone ? 15 : 14, fontWeight: 400, lineHeight: "20px" };
 /** The name alone is medium, the obvious thing in the row: the row stands in
  *  for a title bar, whose title is the heavier item. Folders stay regular in
@@ -136,7 +143,7 @@ function useCrumbFit(bandRef, twinRef, parents, name) {
         name: w(n + 2) + glyphW,
       };
       const available = band.getBoundingClientRect().width;
-      const form = pickCrumbForm(widths, available);
+      const form = pickCrumbForm(widths, available, isPhone ? PHONE_NAME_FLOOR * zoom : undefined);
       // The empty field is as wide as its placeholder, so it is
       // centred like a name. Measured under the UI scale, written as a style:
       // divided by the zoom, as every measured distance is (domHelpers). The
@@ -273,7 +280,7 @@ export default function NotePath({
     <span
       key={key}
       aria-hidden="true"
-      style={{ color: TEXT.muted, margin: `0 ${SEP_MX}px`, flexShrink: 0 }}
+      style={{ color: TEXT.muted, margin: `0 ${SEP_MX}px`, flexShrink: 0, ...PHONE_CRUMB_BOX }}
     >
       /
     </span>
@@ -286,10 +293,11 @@ export default function NotePath({
     whiteSpace: "nowrap",
     background: "none",
     border: "none",
-    padding: 0,
-    margin: 0,
+    padding: isPhone ? `0 ${PHONE_CRUMB_REACH}px` : 0,
+    margin: isPhone ? `0 -${PHONE_CRUMB_REACH}px` : 0,
     font: "inherit",
     lineHeight: "inherit",
+    ...PHONE_CRUMB_BOX,
     cursor: "pointer",
     borderRadius: 4,
     transition: "color var(--motion-fast)",
@@ -347,7 +355,7 @@ export default function NotePath({
     );
   };
   const spacer = (basis) => ({
-    // A phone's name too long for the row takes all of it, on two lines.
+    // A phone's name too long for the row takes all of it.
     flexGrow: isPhone && form.truncated ? 0 : 1,
     flexShrink: basis > 0 ? BIAS_SHRINK : 0,
     flexBasis: basis > 0 ? basis : 0,
@@ -364,8 +372,8 @@ export default function NotePath({
         top: 0,
         zIndex: Z.PATH_ROW,
         flexShrink: 0,
-        // The phone lets a long name take a second line (below), so the row
-        // grows with it there; the desktop's is one control high.
+        // One control high. The phone's grows only while a name too long for
+        // it is edited there: the field wraps to show it all (GlobalStyles).
         [isPhone ? "minHeight" : "height"]: CHROME_TOP + CHROME_BOX,
         boxSizing: "border-box",
         paddingTop: CHROME_TOP,
@@ -439,6 +447,7 @@ export default function NotePath({
         <div className="scale-fit" style={spacer(-bias)} />
         <div
           data-testid="note-path"
+          data-name-cut={form.truncated || undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -517,7 +526,7 @@ export default function NotePath({
               separator's margins are part of what it takes up. */}
           <span style={{ padding: `0 ${SEP_MX}px` }}>/</span>
           <span>…</span>
-          <span style={{ fontWeight: NAME_WEIGHT }}>{name || "Untitled"}</span>
+          <span style={{ fontWeight: NAME_WEIGHT }}>{name || placeholder}</span>
           <span style={{ fontWeight: NAME_WEIGHT }}>{placeholder}</span>
         </div>
       </div>

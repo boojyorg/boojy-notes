@@ -77,8 +77,9 @@ export {
   SIDEBAR_HANDLE_W,
 } from "../constants/layout";
 import { fromTouch } from "../utils/touch";
-/** Air between the path's band and the control groups either side of it. */
-export const PATH_AIR = 12;
+/** Air between the path's band and the control groups either side of it; less
+ *  on the phone, whose larger boxes hold air of their own. */
+export const PATH_AIR = isPhone ? 6 : 12;
 /**
  * Whether the traffic lights are on screen to be cleared: macOS Electron, and
  * not in full screen, where macOS hides them and the inset would be dead space
