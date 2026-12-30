@@ -162,7 +162,7 @@ one is the app's, made through state**, or the next commit breaks.
   a press**. `grip-reveal.spec.ts`.
 - **On the phone a still finger holds the block** (`useHoldToGrab`): moved, it drags; let go,
   `BlockMenu` (on a tag, the tag's menu). A scroll, double-tap or text selection is the browser's. A new lone finger ends a lost hold. `hold-to-grab.spec.ts`. **A tap on a to-do's box never focuses the note**, and
-  blurs it if the keyboard is down (Android opens it for any tap ending in focus).
+  blurs it if the keyboard's down (Android opens it on taps ending in focus).
   `phone-tick.spec.ts`.
 - **Commits on drop**, one entry, only if order changed; Escape, blur or the sidebar
   cancel. A selection drags as one run. `motion.spec.ts`.
