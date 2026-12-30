@@ -20,8 +20,15 @@ const MARK_H = 28;
 
 /** The air on either side of the Search field: to the N, and to the ···'s dots. */
 const FIELD_GAP = 20;
+/** The least of it, beside the N, at a large interface size. */
+const FIELD_GAP_MIN = 8;
 /** How far the ···'s dots stand inside their button: an 18px glyph, centred, its dots 3px inside it. */
 const MORE_INSET = (TOUCH - 18) / 2 + 3;
+
+/** Air that gives way before the field beside it does. */
+const Air = ({ width, least }: { width: number; least: number }) => (
+  <span aria-hidden="true" style={{ flex: `0 1000 ${width}px`, minWidth: least }} />
+);
 
 /**
  * Sync at work, seen without opening the menu: at the Search field's far end
@@ -39,7 +46,7 @@ function SyncMark({ state }: { state: string }) {
     <span
       aria-hidden="true"
       data-testid={turning ? "home-sync-turning" : "home-sync-synced"}
-      className="motion-fade"
+      className="motion-fade home-search-sync"
       style={{ display: "flex", marginLeft: "auto", flexShrink: 0 }}
     >
       <span className={turning ? "sync-turning" : undefined} style={{ display: "flex" }}>
@@ -59,7 +66,9 @@ const PLAIN = { border: "none", background: "transparent", padding: 0, font: "in
  * the row's grey while its menu is open. It carries a dot only while sync
  * needs the person; sync at work shows at the field's far end (`SyncMark`). The field
  * stands as far from the N as from the ···'s dots, which sit inside a button
- * wider than they are. A press brightens the N (`.home-mark`, GlobalStyles).
+ * wider than they are. At a large interface size that air goes first, then the
+ * field's own; its word is never cut short (`.home-search-in`, GlobalStyles).
+ * A press brightens the N (`.home-mark`, GlobalStyles).
  */
 export function HomeTop({
   onTop,
@@ -94,11 +103,11 @@ export function HomeTop({
           display: "flex",
           alignItems: "center",
           flexShrink: 0,
-          marginRight: FIELD_GAP,
         }}
       >
         <Wordmark height={MARK_H} markOnly />
       </button>
+      <Air width={FIELD_GAP} least={FIELD_GAP_MIN} />
       <button
         type="button"
         data-testid="home-search"
@@ -106,13 +115,11 @@ export function HomeTop({
         onClick={onSearch}
         style={{
           ...PLAIN,
-          flexGrow: 1,
+          // As wide as it needs to be roomy, so the air beside it shrinks first.
+          flex: "1 1 140px",
           minWidth: 0,
           height: TOUCH,
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          padding: "0 14px",
+          containerType: "inline-size",
           borderRadius: 12,
           background: BG.hover,
           color: TEXT.muted,
@@ -120,19 +127,13 @@ export function HomeTop({
           textAlign: "left",
         }}
       >
-        <SearchIcon size={18} />
-        <span
-          style={{
-            minWidth: 0,
-            overflow: "hidden",
-            whiteSpace: "nowrap",
-            textOverflow: "ellipsis",
-          }}
-        >
-          Search notes
+        <span className="home-search-in">
+          <SearchIcon size={18} />
+          <span className="home-search-word">Search</span>
+          <SyncMark state={syncState} />
         </span>
-        <SyncMark state={syncState} />
       </button>
+      <Air width={FIELD_GAP - MORE_INSET} least={0} />
       <button
         type="button"
         data-testid="home-more"
@@ -146,7 +147,6 @@ export function HomeTop({
           position: "relative",
           width: TOUCH,
           height: TOUCH,
-          marginLeft: FIELD_GAP - MORE_INSET,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { TOUCH } from "../../constants/layout";
 import { useTheme } from "../../hooks/useTheme";
 import { isPhone } from "../../utils/platform";
+import { atScale } from "../../utils/uiScale";
 import { ChevronDownIcon, ChevronRightIcon } from "../Icons";
 import Menu, { type MenuAnchor, type MenuItem, rectAnchor } from "../Menu";
 
@@ -12,7 +13,9 @@ import Menu, { type MenuAnchor, type MenuItem, rectAnchor } from "../Menu";
  * nothing is cut and nothing scrolls sideways.
  */
 export const ROW_FONT = isPhone ? 16 : 14;
-const ROW_H = isPhone ? TOUCH + 4 : 36;
+export const ROW_H = isPhone ? TOUCH + 4 : 36;
+/** A menu's width, and on the phone never past the screen (a large interface size). */
+const menuWidth = (px: number) => (isPhone ? `min(${px}px, ${atScale("100vw - 16px")})` : px);
 const rowLayout = {
   display: "flex",
   flexWrap: "wrap",
@@ -158,8 +161,8 @@ export function Dropdown({
           anchor={menu.anchor}
           align={align}
           gapY={4}
-          minWidth={180}
-          maxWidth={300}
+          minWidth={menuWidth(180)}
+          maxWidth={menuWidth(300)}
           maxHeight={maxHeight}
           initialActive={
             menu.keyboard

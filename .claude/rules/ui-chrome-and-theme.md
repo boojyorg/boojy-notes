@@ -38,7 +38,7 @@ a key, the newer replacing the older, and end when it stops being true** (`write
   selector(::-webkit-scrollbar)`.
 - State rules set `background-color`, never `background` (it resets the clip).
 - The editor keeps `scrollbar-gutter: stable`; its track starts below the chrome row.
-- **The phone styles no scrollbar**: Android draws its own over the content.
+- **The phone styles no scrollbar**: Android draws its own.
 
 ## Icons: Lucide only
 
@@ -49,21 +49,21 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Window chrome
 
-- The window is shown on `ready-to-show` (else an empty canvas). `first-paint.spec.ts`.
+- The window is shown on `ready-to-show`. `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
   undocumented AppKit: check after updates).
-- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`); one open, the pointer on another opens it. Fixed chrome stands
+- **Windows and Linux: `WindowStrip` above the Mac's row** (`hasWindowStrip`): File, Edit, Format, View open the real menus (`popup-menu`). Fixed chrome stands
   `WINDOW_STRIP_H` lower.
 - **A drag rectangle must never lie under a control earlier in the DOM**: Chromium applies
   regions in DOM order. Regions stand down while a popup is open; a surface that floats into the row (the
   selection toolbar) is `no-drag`. `chrome-row.spec.ts`.
 - **The header ··· is the active note's menu** (a row's ··· is its first group and Delete).
-  Both end with words and when edited (`editedLabel`), one line.
+  Both end with words and when edited (`editedLabel`).
   While the Markdown view is on, a lit `</>` stands left of the ···, its room kept by the path band.
 - **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
-  nothing itself**: it sends its id (`menu-command`) and `useAppKeyboard` runs what the key runs,
-  under the key's ownership rules. It rebuilds only on `menu-state`. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
+  nothing itself**: it sends its id (`menu-command`); `useAppKeyboard` runs the key's path,
+  by its rules. It rebuilds only on `menu-state`. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
 - **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`), portalled, placed via `cssZoom`. A shortcut shown matches `useAppKeyboard`. `chrome-tooltips.spec.ts`.
 - **Shell keys live in `useAppKeyboard`.** `⌘[`/`⌘]` (Alt+←/→ elsewhere) walk the notes and files opened
   (`useNoteHistory`, memory only), as do the desktop's ← → before the path. `⌘K` is link,
@@ -94,8 +94,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   is `position: fixed`.
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
-  `phone-press.spec.ts`. **A desktop tree row never fades** (it would trail the
-  pointer).
+  `phone-press.spec.ts`. **A desktop tree row never fades**.
 - Reduced motion plays no keyframe, makes no copy; the suites run with it, `motion.spec.ts`
   without.
 - The sidebar is its full `sidebarWidth`, never `flex: 1`, sliding under the window edge;
@@ -192,6 +191,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
   (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains** (no Markdown),
   a held slide following (`keyBar.ts`). A hold is felt once. **The top clears `STATUS_BAR_H`**.
+- **Nothing is cut at any interface size**: Search is its word, at the last its glass; Reset
+  never moves the stepper. `phone-interface-size.spec.ts`.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
   (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
   **Cards: the last six edited, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **`PhoneSettings`: locations, ticked at the press; paths in details**.

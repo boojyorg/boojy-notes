@@ -287,6 +287,24 @@ export const settingsStyles = (theme) => `
   .settings-button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--boojy-focus-ring); }
   .settings-reset:hover { color: ${theme.TEXT.primary} !important; }
   .settings-reset:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--boojy-focus-ring); border-radius: 6px; }
+  /* The phone's Interface size, by the row's own width: one line; Reset on a
+     line below; or the label, the stepper across the page, then Reset. */
+  .interface-size { container-type: inline-size; flex-shrink: 0; line-height: 1.45; }
+  .interface-size-row { display: flex; align-items: center; column-gap: 12px; }
+  .interface-size-row > :first-child { margin-right: auto; }
+  @container (max-width: 299.9px) {
+    .interface-size-row { display: grid; grid-template: 44px / 1fr auto; }
+    .interface-size-row > .settings-reset { grid-row: 2; grid-column: 2; justify-self: end; }
+  }
+  @container (max-width: 255.9px) {
+    .interface-size-row { grid-template: none / 1fr; row-gap: 6px; padding: 6px 0; }
+    .interface-size-row > .settings-reset { grid-row: 3; grid-column: 1; justify-self: start; padding-left: 0 !important; }
+    .interface-size-steps > * { flex: 1 1 0; min-width: 0 !important; padding: 0 !important; }
+  }
+  @container (max-width: 155.9px) {
+    .settings-foot-next { display: block; }
+    .settings-foot-dot { display: none; }
+  }
   .settings-value { transition: background var(--motion-fast); }
   html:not(.is-phone) .settings-value:hover, .settings-value.is-open,
   html:not(.is-phone) .settings-location-row:is(:hover, .is-open) { background: ${theme.BG.hover} !important; }

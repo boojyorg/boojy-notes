@@ -7,6 +7,7 @@ import { trace } from "../utils/trace";
 import { latestBlock } from "../hooks/useOwnedField";
 import { useEmptyMark } from "../hooks/useEmptyMark";
 import { imageDisplayWidth, imageNoWidthFields, imageWidthFields } from "../utils/imageSize";
+import { TOUCH } from "../constants/layout";
 import { isElectron, isPhone } from "../utils/platform";
 import CodeBlock from "./CodeBlock";
 import PropertiesBlock from "./PropertiesBlock";
@@ -37,6 +38,8 @@ if (typeof window !== "undefined") {
 /** Checkbox rows: line height ratio and box size, shared so the box can centre on the first line. */
 const CHECKBOX_LINE_HEIGHT = 1.6;
 const CHECKBOX_SIZE = TICK_BOX_SIZE;
+/** The row's padding above and below its line. */
+const CHECKBOX_ROW_PAD = 2.5;
 /** One level of nesting; the grip (BlockDragHandle) steps in by it too. */
 export const INDENT_PX = 24;
 /**
@@ -48,8 +51,28 @@ export const INDENT_PX = 24;
 export const LIST_MARKER_W = CHECKBOX_SIZE;
 const LIST_TEXT_GAP = INDENT_PX - LIST_MARKER_W;
 
+/**
+ * The air round a task's box that ticks it. None on the desktop: a pointer is
+ * exact, and slop would tick tasks it was not on. On the phone, a finger's
+ * width (`TOUCH`): out into the margin, and only half way to the words, so a
+ * tap at the first letter is still the caret's. As tall as the item's first
+ * line and no taller: stacked tasks touch, and never overlap. A nested task
+ * reaches as far out as the ones round it: Chromium moves a tap to whichever
+ * target the finger covers most, and beside a longer one a shorter one lost
+ * taps that were on it.
+ */
+function tickReach(linePx, indent) {
+  if (!isPhone) return { left: 0, right: 0, y: 0 };
+  const right = LIST_TEXT_GAP / 2;
+  return {
+    left: TOUCH - CHECKBOX_SIZE - right + indent * INDENT_PX,
+    right,
+    y: (linePx - CHECKBOX_SIZE) / 2 + CHECKBOX_ROW_PAD,
+  };
+}
+
 /** Padding a row carries above its own first line. */
-const ROW_PAD_TOP = { bullet: 2, numbered: 2, checkbox: 2.5 };
+const ROW_PAD_TOP = { bullet: 2, numbered: 2, checkbox: CHECKBOX_ROW_PAD };
 
 /**
  * How far a block that opens a note is moved so its first line keeps the
@@ -657,13 +680,15 @@ const EditableBlock = memo(
     }
 
     if (block.type === "checkbox") {
+      const linePx = rhythm.bodySize * CHECKBOX_LINE_HEIGHT;
+      const reach = tickReach(linePx, block.indent || 0);
       return listRow(
         <>
           {/* The hit area, not the drawn box: `:active` scales the square, and
               Chromium hit-tests the scaled box, so a press near its edge
               released on the row. The hit area is the square's footprint and
-              never transforms; no slop round it, or it would tick tasks the
-              pointer was not on. */}
+              never transforms; the air round it is `tickReach`'s, taken back by
+              the margin, so the box and the words stand as on the desktop. */}
           <div
             className="checkbox-hit"
             role="checkbox"
@@ -675,10 +700,12 @@ const EditableBlock = memo(
               onCheckToggle(noteId, blockIndex);
             }}
             style={{
+              boxSizing: "content-box",
               width: CHECKBOX_SIZE,
               height: CHECKBOX_SIZE,
+              padding: `${reach.y}px ${reach.right}px ${reach.y}px ${reach.left}px`,
               // Centre the box on the first line's height, whatever the font size.
-              marginTop: (rhythm.bodySize * CHECKBOX_LINE_HEIGHT - CHECKBOX_SIZE) / 2,
+              margin: `${(linePx - CHECKBOX_SIZE) / 2 - reach.y}px ${-reach.right}px ${-reach.y}px ${-reach.left}px`,
               flexShrink: 0,
               cursor: "pointer",
               display: "flex",
@@ -703,7 +730,12 @@ const EditableBlock = memo(
             }}
           />
         </>,
-        { padding: "2.5px 0", lineHeight: CHECKBOX_LINE_HEIGHT },
+        {
+          padding: `${CHECKBOX_ROW_PAD}px 0`,
+          lineHeight: CHECKBOX_LINE_HEIGHT,
+          // Layout kept in, paint not: the reach into the margin would be cut, taps and all.
+          ...(isPhone && { contain: "layout style" }),
+        },
       );
     }
 

@@ -117,8 +117,8 @@ interface MenuProps {
   /** `end`: the menu's right edge meets the anchor's (a control at a right edge). */
   align?: "start" | "end";
   onClose: () => void;
-  minWidth?: number;
-  maxWidth?: number;
+  minWidth?: number | string;
+  maxWidth?: number | string;
   /** A long list scrolls, the lit row kept in view. */
   maxHeight?: number;
   className?: string;

@@ -65,6 +65,11 @@ describe("the sync mark at the end of Home's Search field", () => {
     }
   });
 
+  it("leaves the field saying Search, and named for what it searches", () => {
+    render(top("syncing"));
+    expect(screen.getByRole("button", { name: "Search notes" })).toHaveTextContent(/^Search$/);
+  });
+
   // Part of the field: it is no control of its own, and says nothing twice to a screen reader.
   it("is drawn inside the Search button, for the eye alone", () => {
     render(top("syncing"));
