@@ -119,6 +119,8 @@ interface MenuProps {
   onClose: () => void;
   minWidth?: number | string;
   maxWidth?: number | string;
+  /** A label too long for the menu takes a second line instead of being cut. */
+  wrapLabels?: boolean;
   /** A long list scrolls, the lit row kept in view. */
   maxHeight?: number;
   className?: string;
@@ -183,6 +185,7 @@ export default function Menu({
   onClose,
   minWidth,
   maxWidth,
+  wrapLabels = false,
   maxHeight,
   className,
   testId,
@@ -403,7 +406,7 @@ export default function Menu({
                 minWidth: 0,
                 overflow: "hidden",
                 textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                whiteSpace: wrapLabels ? "normal" : "nowrap",
               }}
             >
               {item.label}

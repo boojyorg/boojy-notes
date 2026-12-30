@@ -60,7 +60,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   selection toolbar) is `no-drag`. `chrome-row.spec.ts`.
 - **The header ··· is the active note's menu** (a row's ··· is its first group and Delete).
   Both end with words and when edited (`editedLabel`).
-  While the Markdown view is on, a lit `</>` stands left of the ···, its room kept by the path band.
+  In the Markdown view a lit `</>` stands left of the ···, its room kept.
+- **A deleted note's preview has no open note behind it** (`commandNote`): no ···, key, menu item, Undo or drop reaches one; `DeletedNoteButton` is its menu, on the phone with a Restore bar. `phone-deleted-preview.spec.ts`.
 - **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`); `useAppKeyboard` runs the key's path,
   by its rules. It rebuilds only on `menu-state`. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.

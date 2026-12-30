@@ -48,6 +48,7 @@ const renderChrome = (props = {}) =>
       onNewNote={props.onNewNote ?? vi.fn()}
       onOpenSearch={props.onOpenSearch ?? vi.fn()}
       onToggleSourceView={props.onToggleSourceView ?? vi.fn()}
+      past={props.past ?? null}
     />,
   );
 
@@ -111,6 +112,19 @@ describe("EditorChrome", () => {
     expect(queryByLabelText("Note actions")).not.toBeInTheDocument();
     fireEvent.click(getByLabelText("App options"));
     expect(onNoteActions).toHaveBeenCalledTimes(1);
+  });
+
+  // A deleted note stands in the open note's place: a ··· beside it was the
+  // open note's (or the open file's), and Pin and Delete acted on that one.
+  it("offers a deleted note's own button and nothing of what is open behind it", () => {
+    const past = { deleted: true, onRestore: vi.fn(), onPurge: vi.fn(), onBack: vi.fn() };
+    for (const activeNote of ["n1", null]) {
+      const { getByLabelText, queryByLabelText, unmount } = renderChrome({ activeNote, past });
+      for (const label of ["Note actions", "File actions", "App options"])
+        expect(queryByLabelText(label)).not.toBeInTheDocument();
+      expect(getByLabelText("Deleted note")).toBeInTheDocument();
+      unmount();
+    }
   });
 
   // ─── Placement ────────────────────────────────────────────────────

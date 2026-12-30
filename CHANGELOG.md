@@ -16,6 +16,7 @@
 - **⇧-click selects from the open note** — With a note open, ⇧-clicking another in the sidebar sometimes opened that one instead of selecting the notes between. It happened after you clicked in the note, closed a menu or a selection, or moved the mouse a little during a click. The selection now starts from the last row you clicked or, failing that, from the open note.
 - **The menu key acts on the note it is pressed on** — With several notes selected in the sidebar, ⇧F10 (or the Menu key) on a note outside the selection, or on a pinned one, opened the selection's menu, so Move and Delete took the selected notes instead. It now opens that note's own menu and lets the selection go, as a right-click does.
 
+- **Looking at a deleted note can't change another one** — While a note from Recently Deleted was on screen, the ··· menu, the menu bar and the shortcuts still acted on the note open behind it, so Pin, Delete or Undo changed a note you weren't looking at, and a file dropped there went into it. Now they leave it alone, and the ··· is not shown until you close or restore the deleted note.
 - **Version history never acts on text that wasn't saved** — If a note couldn't be saved (a full or read-only disk, say), ⌘S still said "Save point", and Version History could restore an older version over your unsaved words. Now each says why it can't yet, your edits stay in the note, and it works again once they are saved. A restore also stops if a copy of the note as it is can't be kept first.
 
 ### Improvements
@@ -26,6 +27,7 @@
 
 ### Android (in testing)
 
+- **A deleted note says so, with Restore in reach** — Opened from Recently Deleted, a note now shows "This note is deleted" and a Restore button at the foot of the screen, at every interface size. Its ··· holds only Restore, Delete permanently (which asks first) and Close.
 - **Home and Settings fit at the largest interface sizes** — Home's search field now just says "Search", and the word is never cut short; on a narrow phone at 200% it shows the magnifier alone. In Settings, Interface size takes a line of its own when there isn't room beside its name, so −, + and Reset are always whole and on the screen, and − and + stay put as Reset comes and goes.
 - **To-dos are easier to tick** — A tap beside the box now ticks it, not only one exactly on it. The box and the text look the same, and a tap on the words still places the cursor.
 - **Settings matches the computer's** — The same rows, with your storage locations on a page of their own. "Add location" offers On this phone or Dropbox, and opens what you add. With Dropbox you go straight on to signing in, then to Home; if you leave it or it fails, the new location stays open on the phone alone.

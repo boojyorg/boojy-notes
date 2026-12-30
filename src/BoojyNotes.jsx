@@ -91,6 +91,7 @@ import { STATUS_BAR_H, drawnScale } from "./utils/uiScale";
 import { usePhoneScreens } from "./phone/usePhoneScreens";
 import { toastFoot } from "./phone/HomeChrome";
 import { useDeletedReturn } from "./phone/useDeletedReturn";
+import DeletedNoteBar from "./phone/DeletedNoteBar";
 import PhoneKeyBar from "./components/PhoneKeyBar";
 import { SLASH_COMMANDS } from "./constants/data";
 import { getAPI } from "./services/apiProvider";
@@ -469,6 +470,20 @@ export default function BoojyNotes() {
     listOpen: binOpen,
   });
   const { preview: deletedPreview, closePreview: closeDeletedPreview } = recentlyDeleted;
+  // The note the shell's commands act on (the ···, the menu bar, every key):
+  // none while a deleted note stands in the open one's place, or Pin, Delete
+  // and Undo would change a note that is not on screen.
+  const commandNote = deletedPreview ? null : activeNote;
+  // A menu or a past version of the open note's that was up as the preview came.
+  const showingDeleted = !!deletedPreview;
+  const closeVersionHistory = versionHistory.close;
+  useLayoutEffect(() => {
+    if (!showingDeleted) return;
+    setCtxMenu((m) => (m?.type === "header" || m?.type === "viewed-file" ? null : m));
+    closeVersionHistory();
+  }, [showingDeleted, setCtxMenu, closeVersionHistory]);
+  // The phone's Restore bar, which the toasts stand above.
+  const [deletedBarH, setDeletedBarH] = useState(0);
   // Another note opened (or a new one) ends the look at a deleted one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the open note is the trigger
   useEffect(() => closeDeletedPreview(), [activeNote, closeDeletedPreview]);
@@ -1632,15 +1647,17 @@ export default function BoojyNotes() {
   // a deleted note's preview or a note whose text is not here.
   const footnotesMovable =
     !versionHistory.state.past && !deletedPreview && !offloaded && !unreadable;
+  const commandFile = deletedPreview ? null : viewedFileMenu;
   useAppKeyboard({
-    activeNote,
+    activeNote: commandNote,
     noteData,
     uiScale,
     blockDrag,
     sidebarDrag,
     titleRef,
-    undo,
-    redo,
+    // Undo reads the open note itself, so it is held back here.
+    undo: deletedPreview ? () => {} : undo,
+    redo: deletedPreview ? () => {} : redo,
     createNote,
     createFolder,
     clearRowSelection: selection.size > 0 ? clearSelection : undefined,
@@ -1651,8 +1668,8 @@ export default function BoojyNotes() {
     setUiScale: setUiScaleByKey,
     cancelBlockDrag,
     cancelSidebarDrag,
-    canUndo,
-    canRedo,
+    canUndo: canUndo && !deletedPreview,
+    canRedo: canRedo && !deletedPreview,
     renameNote: startNoteRename,
     duplicateNote,
     moveNote: openMovePicker,
@@ -1685,10 +1702,10 @@ export default function BoojyNotes() {
     openRecentlyDeleted: recentlyDeleted.available ? openRecentlyDeleted : undefined,
     goBack: noteHistory.back,
     goForward: noteHistory.forward,
-    linkPageInNote: viewedFileMenu?.linkInNote
-      ? () => viewedFileMenu.linkInNote(viewedFileMenu.page)
+    linkPageInNote: commandFile?.linkInNote
+      ? () => commandFile.linkInNote(commandFile.page)
       : undefined,
-    linkPageTo: viewedFileMenu?.linkInNote ? viewedFileMenu.linkNoteName : null,
+    linkPageTo: commandFile?.linkInNote ? commandFile.linkNoteName : null,
     canBack: noteHistory.canBack,
     canForward: noteHistory.canForward,
   });
@@ -1814,7 +1831,7 @@ export default function BoojyNotes() {
           uses hiddenInset traffic lights over the sidebar header instead. */}
       {(!isPhone || !sidebarVisible) && (
         <EditorChrome
-          activeNote={activeNote}
+          activeNote={commandNote}
           // Its own menu type: the active note's actions plus Settings, never
           // the sidebar's multi-selection, and open with no note at all.
           noteActionsOpen={
@@ -1826,7 +1843,7 @@ export default function BoojyNotes() {
             // The ··· again closes Version History, which stands in its menu's place.
             if (versionHistory.state.listOpen) versionHistory.close();
             else if (viewedRel) setCtxMenu({ x, y, type: "viewed-file", id: viewedRel });
-            else setCtxMenu({ x, y, type: "header", id: activeNote });
+            else setCtxMenu({ x, y, type: "header", id: commandNote });
           }}
           past={
             deletedPreview
@@ -2025,6 +2042,12 @@ export default function BoojyNotes() {
               </OutsideFolder.Provider>
             </AttachmentFolder.Provider>
           </EditorProvider>
+          {isPhone && deletedPreview && (
+            <DeletedNoteBar
+              onRestore={() => restoreDeleted(deletedPreview.item.id)}
+              onHeight={setDeletedBarH}
+            />
+          )}
           {(isPhone || keyBarInWeb) && (
             <PhoneKeyBar
               editorRef={editorRef}
@@ -2235,7 +2258,11 @@ export default function BoojyNotes() {
           className="panel-motion"
           style={{
             position: "fixed",
-            bottom: isPhone ? toastFoot(sidebarVisible) : 24,
+            bottom: !isPhone
+              ? 24
+              : deletedPreview && !sidebarVisible
+                ? deletedBarH + 8
+                : toastFoot(sidebarVisible),
             // At the foot of the editor, centred on it as the path and the note
             // are, never on the window: the sidebar is the one surface whose
             // rows a toast could hide, and the row a deletion just took away
