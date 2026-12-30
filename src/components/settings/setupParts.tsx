@@ -14,18 +14,23 @@ export const DropboxGlyph = ({ size }: { size: number }) => (
 /** A choice's glyph, a finger's size on the phone. */
 export const CHOICE_GLYPH = isPhone ? 26 : 22;
 
-/** One of the welcome's two ways on: what it is, and what it takes. */
+/** A way on, as the welcome's two are: what it is, and what it takes. */
 export function Choice({
   icon,
   label,
   detail,
   autoFocus,
+  disabled = false,
+  testId,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
   detail: string;
   autoFocus?: boolean;
+  /** Shown but not to be had; `detail` says why. */
+  disabled?: boolean;
+  testId?: string;
   onClick: () => void;
 }) {
   const { theme } = useTheme();
@@ -34,49 +39,75 @@ export function Choice({
       type="button"
       className={isPhone ? "press" : "settings-button"}
       autoFocus={autoFocus}
-      onClick={onClick}
+      data-testid={testId}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
       style={{
         display: "flex",
+        // The glyph goes above the words where the longest of them has no room beside it.
+        flexWrap: "wrap",
         alignItems: "center",
         gap: 14,
         width: "100%",
+        flexShrink: 0, // in a page that scrolls, never shorter than its words
         minHeight: isPhone ? 84 : 64,
         boxSizing: "border-box",
         padding: isPhone ? "10px 12px 10px 18px" : "10px 12px 10px 16px",
         border: `1px solid ${theme.button.border}`,
         borderRadius: isPhone ? 16 : 10,
         background: theme.BG.elevated,
-        color: theme.TEXT.primary,
+        color: disabled ? theme.TEXT.muted : theme.TEXT.primary,
         font: "inherit",
         textAlign: "left",
         cursor: isPhone ? undefined : "pointer",
       }}
     >
-      <span style={{ display: "flex", flexShrink: 0, color: theme.ACCENT.text }}>{icon}</span>
-      <span style={{ flexGrow: 1, minWidth: 0 }}>
-        <span
-          style={{
-            display: "block",
-            fontSize: isPhone ? 17 : 14,
-            lineHeight: isPhone ? 24 / 17 : "20px",
-            fontWeight: 600,
-          }}
-        >
-          {label}
-        </span>{" "}
-        <span
-          style={{
-            display: "block",
-            fontSize: isPhone ? 14 : 13,
-            lineHeight: isPhone ? 20 / 14 : "18px",
-            color: theme.TEXT.secondary,
-          }}
-        >
-          {detail}
-        </span>
+      <span
+        style={{
+          display: "flex",
+          flexShrink: 0,
+          color: theme.ACCENT.text,
+          opacity: disabled ? 0.5 : 1,
+        }}
+      >
+        {icon}
       </span>
-      <span style={{ display: "flex", flexShrink: 0, marginLeft: -8, color: theme.TEXT.muted }}>
-        <ChevronRightIcon size={isPhone ? 20 : 16} />
+      <span
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 14,
+          flex: "1 1 0",
+          minWidth: "min-content",
+        }}
+      >
+        <span style={{ flexGrow: 1, minWidth: "min-content" }}>
+          <span
+            style={{
+              display: "block",
+              fontSize: isPhone ? 17 : 14,
+              lineHeight: isPhone ? 24 / 17 : "20px",
+              fontWeight: 600,
+            }}
+          >
+            {label}
+          </span>{" "}
+          <span
+            style={{
+              display: "block",
+              fontSize: isPhone ? 14 : 13,
+              lineHeight: isPhone ? 20 / 14 : "18px",
+              color: disabled ? theme.TEXT.muted : theme.TEXT.secondary,
+            }}
+          >
+            {detail}
+          </span>
+        </span>
+        {!disabled && (
+          <span style={{ display: "flex", flexShrink: 0, marginLeft: -8, color: theme.TEXT.muted }}>
+            <ChevronRightIcon size={isPhone ? 20 : 16} />
+          </span>
+        )}
       </span>
     </button>
   );
