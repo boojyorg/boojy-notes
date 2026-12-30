@@ -2,7 +2,7 @@
 
 ## One owner for note state
 
-Note state has two copies: React state and `useHistory`'s keystroke ref, which runs ahead.
+Note state is React state and `useHistory`'s keystroke ref, which runs ahead.
 **Every change goes through a `useHistory` action; the raw setter is not exposed.**
 
 | Action | For | Undo |
@@ -34,13 +34,12 @@ Note state has two copies: React state and `useHistory`'s keystroke ref, which r
 
 ## One edit, one block root
 
-The editor is one contentEditable over React-owned block roots; an edit across two
-breaks the next commit. **An edit that reaches beyond one block root is the app's, made
-through state.**
+One contentEditable over React-owned block roots. **An edit that reaches beyond
+one is the app's, made through state**, or the next commit breaks.
 
 - **The seam is the native `beforeinput` on the editor root** (`useCrossBlockEdit`,
-  `getTargetRanges()`). One root: left to Chromium. More: cancelled and, for delete, text,
-  Enter and Shift+Enter, done in state.
+  `getTargetRanges()`). One root: Chromium's. More: cancelled; delete, text, Enter
+  and Shift+Enter are done in state.
 - **`execCommand` fires no `beforeinput`**, so script mutations ask `scopeOf` first.
 - **Bold, italic and code are structural wraps** (`toggleWrappingTag`), never
   `execCommand("bold")`. What is selected decides on or off;
@@ -67,8 +66,8 @@ through state.**
 - **Suggestion menus under the caret never take focus** and own a key only while offering a
   completion. The `[[` dialog does.
 - A completion from a native listener commits at once. A triple-click selects the block or its
-  field (`selectClickedBlock`). A caret rescue never takes focus back, nor
-  follows a link's click.
+  field (`selectClickedBlock`). A caret rescue never takes focus back or
+  follows a link.
 - ArrowUp with nothing above reaches the note's name, ArrowDown comes back; Shift+Arrow is
   always the browser's. `key-ownership.spec.ts`, `title-arrows.spec.ts`.
 - **A line command takes a line only if the selection holds some of it** (`selectedLines`);
@@ -87,8 +86,8 @@ through state.**
 - **A caret at a link's edge rests on a U+200B inside a `caret-anchor` span**, placed only by
   `placeCaret`. Walkers drop U+200B only inside a `caret-anchor`; elsewhere it is the file's
   byte.
-- **The browser's caret is fixed at the keystroke** (`caretOutOfLinkEnd`/`Start`), never on
-  `selectionchange`, which would trap ArrowLeft.
+- **The browser's caret is fixed at the keystroke** (`caretOutOfLinkEnd`/`Start`), not on
+  `selectionchange` (traps ArrowLeft).
 - **A wikilink click opens the note its target names; it never guesses or creates.**
   A shared bare name is the note nearest the root (`nearestRoot`); a tie, or none, is dashed and opens the
   picker to fix; a file opens (`fileForTarget`); a heading or `^id` is found as Obsidian finds
@@ -124,7 +123,7 @@ through state.**
 
 ## Typed inline formatting converts on the closing marker
 
-- The literal run *is* the Markdown, so converting is a repaint and Cmd+Z is typing undo.
+- The literal run *is* the Markdown, so converting is a repaint, Cmd+Z typing undo.
 - **The trigger is the native `insertText` of one marker character**, outside composition. **The paint is verified**
   (`paintTypedFormat`): paired differently, the old DOM and caret come back.
   `typed-formatting.spec.ts`.
@@ -156,14 +155,15 @@ through state.**
 
 ## Block drag
 
-- **On the desktop text never starts a block drag; a picture does.** One floating grip
-  (`BlockDragHandle`) in the gutter; nested (`data-indent`), on its parent's marker
+- **On the desktop text never starts a block drag; a picture does.** One grip
+  (`BlockDragHandle`), in the gutter; nested (`data-indent`), on its parent's marker
   (`gripX`), clear of a wide number; on hover, `aria-hidden`.
 - A key hides the grip (not a lone modifier). **Blur always cancels
   a press**. `grip-reveal.spec.ts`.
 - **On the phone a still finger holds the block** (`useHoldToGrab`): moved, it drags; let go,
-  `BlockMenu` (on a tag, the tag's menu). A scroll, double-tap or text selection is the browser's. A lone new finger ends
-  a lost hold. `hold-to-grab.spec.ts`.
+  `BlockMenu` (on a tag, the tag's menu). A scroll, double-tap or text selection is the browser's. A new lone finger ends a lost hold. `hold-to-grab.spec.ts`. **A tap on a to-do's box never focuses the note**; with
+  the keyboard down it blurs text and name (else Android opens it).
+  `phone-tick.spec.ts`.
 - **Commits on drop**, one entry, only if order changed; Escape, blur or the sidebar
   cancel. A selection drags as one run. `motion.spec.ts`.
 - **`⌘⇧↑/↓` steps a block and its nested items past the neighbour's group** (`moveStep`).
@@ -194,7 +194,7 @@ through state.**
 
 ## Headings
 
-**Every editor spacing value lives in `DEFAULT_RHYTHM`.** New headings are ATX; an empty one
+**Editor spacing lives in `DEFAULT_RHYTHM`.** New headings are ATX; an empty one
 shows `Heading N`. `heading-placeholder.spec.ts`.
 
 ## The Markdown view is the file
@@ -206,7 +206,7 @@ keeps its own view, saved** (`useSourceView`).
   (`markdownToBlocks`) and committed.
 - **It repaints only when the blocks aren't the ones it committed** (by identity). The caret
   crosses by block (`sourceView.ts`). `source-view.spec.ts`.
-- **Colour says what each part is, never changing a character's width**. `sourceView.test.ts`.
+- **Colour marks each part, never changing a character's width**. `sourceView.test.ts`.
 
 ## Lists
 
@@ -232,8 +232,7 @@ keeps its own view, saved** (`useSourceView`).
 
 ## A special block's field is a real field
 
-**The field holds what state holds, and the file
-never holds a byte sequence the syntax cannot.**
+**The field holds what state holds; the file never holds bytes the syntax cannot.**
 
 - Read with the editor's reader, every input committed; a typed closing
   marker converts there too (`fieldTextAfterTyping`).
@@ -241,7 +240,7 @@ never holds a byte sequence the syntax cannot.**
   (`formatInlineField`). `special-block-fields.spec.ts`.
 - **A field repaints only when it doesn't hold the ref's latest text** (`useOwnedField`);
   structural operations read the ref.
-- The serializer enforces it: a cell's newline is `<br>`, a callout title's a space.
+- Written, a cell's newline is `<br>`, a callout title's a space.
 - **An empty callout title shows its type word, title-cased, and is never written**
   (`shownTitle`); a type change leaves the title alone. `callout-picker.spec.ts`.
 - **A callout's fold is a view, never an edit**: `-` folded, `+` open, reset when the note

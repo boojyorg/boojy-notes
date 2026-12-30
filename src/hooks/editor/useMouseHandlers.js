@@ -62,8 +62,12 @@ export function useMouseHandlers({
     // A press on a wikilink follows it, and a heading link lets the caret go
     // on purpose: a rescue would put one back and scroll the note to it.
     if (e?.target?.closest?.(".wikilink")) return;
+    const onBox = !!e?.target?.closest?.(".checkbox-hit");
     requestAnimationFrame(() => {
       if (focusLeftEditor()) return;
+      // The phone's tap on a to-do's box leaves the note unfocused while reading
+      // (useHoldToGrab): a caret placed now would focus it and open the keyboard.
+      if (onBox && !editorRef.current?.contains(document.activeElement)) return;
       const sel = window.getSelection();
       const blocks = noteDataRef.current[currentNote]?.content?.blocks;
       if (sel.rangeCount && !sel.getRangeAt(0).collapsed) {
