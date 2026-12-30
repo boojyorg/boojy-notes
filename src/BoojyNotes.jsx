@@ -477,7 +477,7 @@ export default function BoojyNotes() {
   // A menu or a past version of the open note's that was up as the preview came.
   const showingDeleted = !!deletedPreview;
   const closeVersionHistory = versionHistory.close;
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     if (!showingDeleted) return;
     setCtxMenu((m) => (m?.type === "header" || m?.type === "viewed-file" ? null : m));
     closeVersionHistory();
