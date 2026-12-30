@@ -1677,10 +1677,11 @@ const EditorArea = memo(
         ref={editorScrollRef}
         className="editor-scroll"
         onMouseDown={onEditorClick}
-        // Files dropped anywhere on the pane, not only on the text.
-        onDragOver={handleEditorDragOver}
-        onDragLeave={handleEditorDragLeave}
-        onDrop={handleEditorDrop}
+        // Files dropped anywhere on the pane, not only on the text; a deleted
+        // note takes none, or they would land in the open note behind it.
+        onDragOver={deletedNote ? undefined : handleEditorDragOver}
+        onDragLeave={deletedNote ? undefined : handleEditorDragLeave}
+        onDrop={deletedNote ? undefined : handleEditorDrop}
         style={{
           flex: 1,
           display: "flex",
@@ -1722,7 +1723,15 @@ const EditorArea = memo(
             outsideFolder={!deletedNote && !fileView ? (note?.outside ?? null) : null}
           >
             {deletedNote ? (
-              <span data-deleted-title style={{ color: theme.TEXT.primary }}>
+              <span
+                data-deleted-title
+                style={{
+                  color: theme.TEXT.primary,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
                 {deletedNote.item.name || "Untitled"}
               </span>
             ) : fileView ? (

@@ -364,7 +364,7 @@ export default function EditorChrome({
         }}
       >
         {past?.deleted && (
-          // A deleted note on screen: one lit square, its menu the choices.
+          // A deleted note on screen: its own button, alone, in the ···'s place.
           <DeletedNoteButton
             onRestore={past.onRestore}
             onPurge={past.onPurge}
@@ -482,18 +482,20 @@ export default function EditorChrome({
             <SourceViewIcon />
           </ChromeButton>
         )}
-        {fileView && <FileControls view={fileView} />}
-        <ChromeButton
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            // Anchor the menu under the button, right-aligned to it.
-            onNoteActions({ x: r.right, y: r.bottom + 4 });
-          }}
-          label={activeNote ? "Note actions" : fileView ? "File actions" : "App options"}
-          active={noteActionsOpen}
-        >
-          <MoreHorizontalIcon />
-        </ChromeButton>
+        {fileView && !past?.deleted && <FileControls view={fileView} />}
+        {!past?.deleted && (
+          <ChromeButton
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              // Anchor the menu under the button, right-aligned to it.
+              onNoteActions({ x: r.right, y: r.bottom + 4 });
+            }}
+            label={activeNote ? "Note actions" : fileView ? "File actions" : "App options"}
+            active={noteActionsOpen}
+          >
+            <MoreHorizontalIcon />
+          </ChromeButton>
+        )}
       </div>
     </>
   );

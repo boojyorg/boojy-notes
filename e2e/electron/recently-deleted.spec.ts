@@ -7,7 +7,19 @@
  */
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
-import { type AppHandle, launchApp, noteText, sidebarNoteTitles, waitForFile } from "./harness";
+import {
+  type AppHandle,
+  END_OF_LINE,
+  launchApp,
+  menuClick,
+  menuEnabled,
+  MOD,
+  noteText,
+  SETTLE_MS,
+  sidebarNoteTitles,
+  sleep,
+  waitForFile,
+} from "./harness";
 
 async function deleteNote(h: AppHandle, title: string) {
   await h.page
@@ -196,6 +208,77 @@ test("a click shows a deleted note read-only; typing asks; Restore opens it; Esc
     await expect(bin(h)).toHaveCount(0);
     await expect(h.page.locator("[data-deleted-title]")).toHaveCount(0);
     await expect(name).toHaveText("Plan");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+// The preview stood in front of the open note, which every command still
+// reached: Pin, Delete, Undo and a dropped file changed a note not on screen.
+test("while a deleted note is shown, no command, key or drop reaches the open note behind it", async () => {
+  test.skip(process.platform === "linux", "Linux CI has no desktop Trash");
+  const h = await launchApp({ "Lists/Market.md": "*  eggs\n*  milk", "Holiday.md": "Flights.\n" });
+  try {
+    await h.page.getByRole("treeitem", { name: /^Lists/ }).click();
+    await deleteNote(h, "Market");
+    await expect.poll(() => fs.existsSync(h.vault.file("Lists/Market.md"))).toBe(false);
+    await h.openNote("Holiday");
+    await h.page.locator("[data-editor] [data-block-id]").first().click();
+    await h.page.keyboard.press(END_OF_LINE);
+    await h.page.keyboard.type(" Booked.");
+    await waitForFile(h.vault.file("Holiday.md"), (t) => t === "Flights. Booked.\n");
+    await binRow(h).click();
+    await bin(h)
+      .getByRole("option", { name: /Market/ })
+      .click();
+    await expect(h.page.locator("[data-deleted-title]")).toHaveText("Market");
+    // The list goes, the note stays: focus is nowhere, so the shell has the keys.
+    await h.page.locator("[data-past-version]").click();
+    await expect(bin(h)).toHaveCount(0);
+
+    // Its own button is the one menu: the open note's is not there to press.
+    await expect(h.page.locator("button[aria-label='Note actions']")).toHaveCount(0);
+    for (const id of ["undo", "rename", "trash", "pin", "duplicate", "moveTo", "find"])
+      await expect.poll(() => menuEnabled(h, id), { message: id }).toBe(false);
+
+    // The keys, and the menu's commands had one been sent anyway.
+    await h.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    for (const key of [`${MOD}+z`, `${MOD}+Shift+p`, `${MOD}+Shift+d`, `${MOD}+s`])
+      await h.page.keyboard.press(key);
+    for (const id of ["undo", "trash", "pin", "duplicate", "rename"]) await menuClick(h, id);
+
+    // A file let go on the pane, under the deleted note's text.
+    const taken = await h.page.locator(".editor-scroll").evaluate((pane) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["x"], "stray.txt", { type: "text/plain" }));
+      const init = { bubbles: true, cancelable: true, dataTransfer, clientY: 500 };
+      const over = !pane.dispatchEvent(new DragEvent("dragover", init));
+      pane.dispatchEvent(new DragEvent("drop", init));
+      return over;
+    });
+    expect(taken).toBe(false);
+
+    await sleep(SETTLE_MS);
+    expect(h.vault.read("Holiday.md")).toBe("Flights. Booked.\n");
+    expect(h.vault.list().filter((f) => !f.startsWith(".boojy"))).toEqual(["Holiday.md"]);
+    await expect(h.page.locator("[data-pinned-id]")).toHaveCount(0);
+    await expect(h.page.locator("[data-deleted-title]")).toHaveText("Market");
+
+    // Closed, the open note's commands are its own again.
+    await h.page.keyboard.press("Escape");
+    await expect(h.page.locator("button[aria-label='Note actions']")).toBeVisible();
+    await h.page.keyboard.press(`${MOD}+z`);
+    await waitForFile(h.vault.file("Holiday.md"), (t) => t === "Flights.\n");
+
+    // And the deleted note comes back in its folder, as it was.
+    await binRow(h).click();
+    await bin(h)
+      .getByRole("option", { name: /Market/ })
+      .click();
+    await h.page.getByTestId("deleted-note-button").click();
+    await h.page.getByRole("menuitem", { name: "Restore note" }).click();
+    await waitForFile(h.vault.file("Lists/Market.md"), (t) => t === "*  eggs\n*  milk");
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
