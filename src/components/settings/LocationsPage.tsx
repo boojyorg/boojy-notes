@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { THIS_COMPUTER } from "../../constants/setupCopy";
 import { useTheme } from "../../hooks/useTheme";
-import { isElectronMac } from "../../utils/platform";
 import { locationPath, type StorageLocation as VaultEntry } from "../../utils/storageLocations";
 import { CloseIcon, InfoIcon, PencilIcon, RevealIcon, SwitchIcon } from "../Icons";
 import type { MenuItem } from "../Menu";
@@ -85,7 +85,7 @@ function NameField({
   );
 }
 
-const HERE = isElectronMac ? "On this Mac" : "On this computer";
+const HERE = `On ${THIS_COMPUTER}`;
 
 /** All the desktop knows of a location. Whether Dropbox has synced it is Dropbox's to say. */
 export const vaultFacts = (v: VaultEntry): [string, string][] => [
@@ -216,13 +216,9 @@ export default function LocationsPage({
           aria-label="Add Dropbox folder"
           style={{ borderTop: `1px solid ${BG.divider}`, paddingTop: 16 }}
         >
-          <DropboxFolders onChoose={addDropbox} />
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            <SmallButton autoFocus onClick={() => addDropbox()}>
-              Choose folder…
-            </SmallButton>
+          <DropboxFolders onChoose={addDropbox}>
             <SmallButton onClick={() => setDropbox(false)}>Cancel</SmallButton>
-          </div>
+          </DropboxFolders>
         </div>
       ) : (
         <AddLocation here={HERE} onHere={() => addVault?.()} onDropbox={() => setDropbox(true)} />

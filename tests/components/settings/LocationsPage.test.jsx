@@ -232,10 +232,11 @@ describe("LocationsPage", () => {
     window.electronAPI = { detectDropbox };
     const addVault = vi.fn(async () => false);
     const utils = renderTab({ addVault });
-    const { getByRole, findByRole, queryByRole } = utils;
+    const { getByRole, findByText, queryByRole } = utils;
     expect(detectDropbox).not.toHaveBeenCalled();
     add(utils, "location-add-dropbox");
-    fireEvent.click(await findByRole("button", { name: `Choose… ${at}` }));
+    await findByText(at);
+    fireEvent.click(getByRole("button", { name: "Choose folder" }));
     expect(addVault).toHaveBeenLastCalledWith(at);
     await Promise.resolve();
     expect(getByRole("group", { name: "Add Dropbox folder" })).toBeInTheDocument();
@@ -244,7 +245,8 @@ describe("LocationsPage", () => {
 
     add(utils, "location-add-dropbox");
     addVault.mockResolvedValueOnce(true);
-    fireEvent.click(getByRole("button", { name: "Choose folder…" }));
+    // At once, before it has looked: the picker opens where it would anyway.
+    fireEvent.click(getByRole("button", { name: "Choose folder" }));
     await waitFor(() => expect(queryByRole("group")).toBeNull());
     expect(addVault).toHaveBeenLastCalledWith(undefined);
     delete window.electronAPI;

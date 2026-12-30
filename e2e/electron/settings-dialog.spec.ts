@@ -155,7 +155,8 @@ test("Add location → Dropbox looks when chosen, adds through the picker and op
     await expect(settings).not.toContainText(synced);
     await open();
     const part = settings.getByRole("group", { name: "Add Dropbox folder" });
-    const choose = part.getByRole("button", { name: `Choose… ${synced}` });
+    const choose = part.getByRole("button", { name: "Choose folder" });
+    await expect(part.getByRole("status")).toContainText(synced);
     await expect(choose).toBeInViewport();
 
     // Left picker: the part stays. Cancel: the button is back.
@@ -170,6 +171,7 @@ test("Add location → Dropbox looks when chosen, adds through the picker and op
     expect(fs.readFileSync(configFile, "utf-8")).toBe(before);
 
     await open();
+    await expect(part.getByRole("status")).toContainText(synced);
     await answerPicker(h, synced);
     await choose.click();
     await expect(part).toHaveCount(0);

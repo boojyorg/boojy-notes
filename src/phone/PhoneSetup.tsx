@@ -1,17 +1,18 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
-import { NOTES_FOLDER_TITLE, USE_DROPBOX } from "../constants/setupCopy";
-import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
 import {
-  ArrowRightIcon,
-  ChevronRightIcon,
-  FolderIcon,
-  PhoneIcon,
-  WarningIcon,
-} from "../components/Icons";
+  NOTES_FOLDER_TITLE,
+  SETUP_INTRO,
+  USE_DROPBOX,
+  USE_DROPBOX_DETAIL,
+  USE_LOCALLY_DETAIL,
+} from "../constants/setupCopy";
+import { NAV_BAR_H, STATUS_BAR_H } from "../utils/uiScale";
+import { ArrowRightIcon, FolderIcon, PhoneIcon, WarningIcon } from "../components/Icons";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { Lockup } from "../components/Wordmark";
 import { SmallButton } from "../components/settings/SettingsPrimitives";
+import { CHOICE_GLYPH, Choice, DropboxGlyph } from "../components/settings/setupParts";
 import {
   FolderAccess,
   type FolderAccessPlugin,
@@ -20,7 +21,7 @@ import {
   treesOverlap,
 } from "./folderFiles";
 import { PAGE_PADDING } from "./pageParts";
-import { Chosen, DropboxGlyph, quietButton, STEP_TOP, Step, StepButton } from "./stepParts";
+import { Chosen, quietButton, STEP_TOP, Step, StepButton } from "./stepParts";
 
 /**
  * A phone's button: the desktop's shape at a finger's size, as wide as its
@@ -136,63 +137,6 @@ export interface SetupAnswer {
 }
 
 type SetupPage = "welcome" | "folder" | "retry";
-
-/** One of the welcome's two ways on: what it is, and what it takes. */
-function Choice({
-  icon,
-  label,
-  detail,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  detail: string;
-  onClick: () => void;
-}) {
-  const { theme } = useTheme();
-  return (
-    <button
-      type="button"
-      className="press"
-      onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 14,
-        width: "100%",
-        minHeight: 84,
-        boxSizing: "border-box",
-        padding: "10px 12px 10px 18px",
-        border: `1px solid ${theme.button.border}`,
-        borderRadius: 16,
-        background: theme.BG.elevated,
-        color: theme.TEXT.primary,
-        font: "inherit",
-        textAlign: "left",
-      }}
-    >
-      <span style={{ display: "flex", flexShrink: 0, color: theme.ACCENT.text }}>{icon}</span>
-      <span style={{ flexGrow: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 17, lineHeight: 24 / 17, fontWeight: 600 }}>
-          {label}
-        </span>{" "}
-        <span
-          style={{
-            display: "block",
-            fontSize: 14,
-            lineHeight: 20 / 14,
-            color: theme.TEXT.secondary,
-          }}
-        >
-          {detail}
-        </span>
-      </span>
-      <span style={{ display: "flex", flexShrink: 0, marginLeft: -8, color: theme.TEXT.muted }}>
-        <ChevronRightIcon size={20} />
-      </span>
-    </button>
-  );
-}
 
 /**
  * First launch on the phone: the welcome with its two choices, then the notes
@@ -325,19 +269,19 @@ export function PhoneSetup({
               color: TEXT.secondary,
             }}
           >
-            Your notes are ordinary files you own.
+            {SETUP_INTRO}
           </p>
           <div style={{ width: "100%", display: "grid", gap: 12, marginTop: 44 }}>
             <Choice
-              icon={<PhoneIcon size={26} />}
+              icon={<PhoneIcon size={CHOICE_GLYPH} />}
               label="Use on this phone"
-              detail="No account needed"
+              detail={USE_LOCALLY_DETAIL}
               onClick={() => goOn(false)}
             />
             <Choice
-              icon={<DropboxGlyph size={26} />}
+              icon={<DropboxGlyph size={CHOICE_GLYPH} />}
               label={USE_DROPBOX}
-              detail="Same notes on every device"
+              detail={USE_DROPBOX_DETAIL}
               onClick={() => goOn(true)}
             />
           </div>

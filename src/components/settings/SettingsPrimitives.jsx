@@ -172,10 +172,19 @@ export const SHOW_IN_FOLDER_LABEL = isElectronMac ? "Show in Finder" : "Show in 
  * (a folder that does not exist yet, the web build) it is the same text and
  * does nothing. With `name` (a storage location's row) the name leads and the
  * path sits under it, quieter; `pathText` stands in for the path ("Not found").
+ *
+ * @param {{
+ *   path: string,
+ *   onReveal?: () => void,
+ *   name?: string | null,
+ *   icon?: import("react").ReactNode,
+ *   pathText?: string | null,
+ *   testId?: string,
+ * }} props
  */
 export function FolderPathControl({
   path,
-  onReveal,
+  onReveal = undefined,
   name = null,
   icon = <FolderIcon />,
   pathText = null,

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import dropboxGlyph from "/assets/dropbox-glyph.svg";
 import { useTheme } from "../hooks/useTheme";
 import { atScale, STATUS_BAR_H } from "../utils/uiScale";
 import { PAGE_HEAD_H, PageHead } from "./pageParts";
@@ -14,11 +13,6 @@ import { PAGE_HEAD_H, PageHead } from "./pageParts";
 /** Where a page's mark starts: about 22% down the screen, whatever its size. */
 export const STEP_TOP = `clamp(120px, ${atScale("22vh")}, 200px)`;
 const MARK_H = 52;
-
-/** Dropbox's own glyph: the one mark here that is not the app's. */
-export const DropboxGlyph = ({ size }: { size: number }) => (
-  <img src={dropboxGlyph} alt="" width={size} height={size} draggable="false" />
-);
 
 /**
  * One step: Back, which stays put as the page scrolls, then a mark over a

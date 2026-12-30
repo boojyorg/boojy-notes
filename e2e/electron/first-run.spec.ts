@@ -22,6 +22,10 @@ import {
   waitForFile,
 } from "./harness";
 
+/** The welcome's two ways on; each button also says what it takes. */
+const LOCAL = /^Use on this (Mac|computer)/;
+const DROPBOX = /^Sync with Dropbox/;
+
 const config = (userData: string) =>
   JSON.parse(fs.readFileSync(path.join(userData, "config.json"), "utf-8"));
 
@@ -40,7 +44,7 @@ const caretInBody = (page: Page) =>
     )
     .toBe("body");
 
-test("a fresh install shows setup; Use on this device makes the default folder and puts the caret in the body", async () => {
+test("a fresh install shows setup; Use on this Mac or computer makes the default folder and puts the caret in the body", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
     const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
@@ -54,7 +58,7 @@ test("a fresh install shows setup; Use on this device makes the default folder a
     );
     await expect(dialog.getByRole("radio")).toHaveCount(0);
 
-    await dialog.getByRole("button", { name: "Use on this device" }).click();
+    await dialog.getByRole("button", { name: LOCAL }).click();
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);
     expect(config(h.userData).setupDone).toBe(true);
@@ -116,7 +120,7 @@ test("choosing an existing Markdown folder in setup switches to it live and leav
     }, chosen);
 
     const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
-    await dialog.getByRole("button", { name: "Choose folder…" }).click();
+    await dialog.getByRole("button", { name: "Change notes folder" }).click();
     await expect(dialog.getByTestId("notes-folder-path")).toHaveText(/Existing$/);
     // The app behind the scrim already shows the folder's notes, and the
     // path is a control now that the folder exists.
@@ -125,7 +129,7 @@ test("choosing an existing Markdown folder in setup switches to it live and leav
       dialog.getByRole("button", { name: /Show in Finder|Show in folder/ }),
     ).toBeVisible();
 
-    await dialog.getByRole("button", { name: "Use on this device" }).click();
+    await dialog.getByRole("button", { name: LOCAL }).click();
     await expect(dialog).toHaveCount(0);
     await sleep(SETTLE_MS);
     expect(fs.existsSync(path.join(h.documents, "Boojy"))).toBe(false);
@@ -144,7 +148,7 @@ test("cancelling the picker in setup changes nothing", async () => {
       dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
     });
     const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
-    await dialog.getByRole("button", { name: "Choose folder…" }).click();
+    await dialog.getByRole("button", { name: "Change notes folder" }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("notes-folder-path")).toHaveText(/Boojy[\\/]Notes$/);
     // Still only named: a path that isn't there is no control.
@@ -166,7 +170,7 @@ function dropboxFolder(h: AppHandle, name: string, inside = ["Apps", "Boojy Note
 }
 
 const dropboxStep = async (h: AppHandle) => {
-  await h.page.getByRole("button", { name: "Sync with Dropbox" }).click();
+  await h.page.getByRole("button", { name: DROPBOX }).click();
   return h.page.getByRole("dialog", { name: "Sync with Dropbox" });
 };
 const configFile = (h: AppHandle) => path.join(h.userData, "config.json");
@@ -224,11 +228,12 @@ test("on a slow machine the caret waits for the chosen folder's draft, and typin
     fs.writeFileSync(path.join(dir, "From the phone.md"), "Hello from the phone.\n");
     dropboxSays(h, { personal: root });
     const guide = await dropboxStep(h);
+    await expect(guide.getByRole("status")).toContainText(dir);
     await answerPicker(h, dir);
     // Slowed, setup ends before the draft that replaces the empty app's is drawn.
     const cdp = await h.page.context().newCDPSession(h.page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
-    await guide.getByRole("listitem").first().getByRole("button").click();
+    await guide.getByRole("button", { name: "Choose folder" }).click();
     await expect(guide).toHaveCount(0);
     await caretInBody(h.page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -263,7 +268,7 @@ for (const how of ["start", "dismiss"] as const) {
       });
       const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
       await expect(dialog).toBeVisible();
-      if (how === "start") await dialog.getByRole("button", { name: "Use on this device" }).click();
+      if (how === "start") await dialog.getByRole("button", { name: LOCAL }).click();
       else await h.page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
 
@@ -287,33 +292,57 @@ for (const how of ["start", "dismiss"] as const) {
   });
 }
 
+test("Escape on the Dropbox step is Back: setup goes on, and the choice has the focus", async () => {
+  const h = await launchApp({}, { firstRun: true });
+  try {
+    const guide = await dropboxStep(h);
+    await expect(guide.getByRole("button", { name: "Choose folder" })).toBeFocused();
+    await h.page.keyboard.press("Escape");
+    await expect(guide).toHaveCount(0);
+    await expect(h.page.getByRole("button", { name: DROPBOX })).toBeFocused();
+    expect(fs.existsSync(configFile(h))).toBe(false);
+
+    // The keyboard alone: in again, and out to the picker.
+    await h.page.keyboard.press("Enter");
+    await expect(guide.getByRole("status")).toContainText(/No Dropbox folder found/);
+    await answerPicker(h, null);
+    await h.page.keyboard.press("Enter");
+    // Nothing was found, so it starts where any choice does.
+    await expect.poll(() => pickerStarts(h)).toEqual([path.join(h.documents, "Boojy")]);
+    await expect(guide).toBeVisible();
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("with no Dropbox, a stale one or no notes folder in it, the picker still chooses", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
-    const none = /No Dropbox folder was found/;
+    const none = /No Dropbox folder found/;
     const guide = await dropboxStep(h);
-    await expect(guide.getByRole("status")).toHaveText(none);
+    await expect(guide.getByRole("status")).toContainText(none);
     await guide.getByRole("button", { name: "Back" }).click();
 
     dropboxSays(h, { personal: path.join(h.root, "Gone") });
     await dropboxStep(h);
-    await expect(guide.getByRole("status")).toHaveText(none);
+    await expect(guide.getByRole("status")).toContainText(none);
     await guide.getByRole("button", { name: "Back" }).click();
 
     // Apps in another language: Dropbox's own folder is where the picker opens.
     const translated = dropboxFolder(h, "Dropbox", ["Anwendungen", "Boojy Notes"]);
     dropboxSays(h, { personal: translated.root });
     await dropboxStep(h);
-    await expect(guide.getByRole("listitem")).toContainText("No Boojy Notes folder seen in Apps");
+    await expect(guide.getByRole("status")).toContainText("No Boojy Notes folder seen in Apps");
     await answerPicker(h, null);
-    await guide.getByRole("listitem").getByRole("button").click();
+    const choose = guide.getByRole("button", { name: "Choose folder" });
+    await choose.click();
     await expect.poll(() => pickerStarts(h)).toEqual([translated.root]);
     expect(fs.existsSync(path.join(translated.root, "Apps"))).toBe(false);
 
     await answerPicker(h, translated.dir);
-    await guide.getByRole("button", { name: "Choose folder…" }).click();
+    await choose.click();
     await expect(guide).toHaveCount(0);
-    expect((await pickerStarts(h))[1]).toBe(path.join(h.documents, "Boojy"));
     await expect.poll(() => config(h.userData).notesDir).toBe(translated.dir);
     expect(h.pageErrors).toEqual([]);
   } finally {
@@ -326,7 +355,7 @@ test("a Dropbox on the computer changes nothing until it is asked for, at any st
   try {
     const { root } = dropboxFolder(h, "Dropbox");
     dropboxSays(h, { personal: root });
-    await h.page.getByRole("button", { name: "Use on this device" }).click();
+    await h.page.getByRole("button", { name: LOCAL }).click();
     await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);
     await h.restart();
     await sleep(SETTLE_MS);
@@ -341,7 +370,7 @@ test("a Dropbox on the computer changes nothing until it is asked for, at any st
 test("× on the Dropbox step starts on this device, in the default folder", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
-    await h.page.getByRole("button", { name: "Sync with Dropbox" }).click();
+    await h.page.getByRole("button", { name: DROPBOX }).click();
     const guide = h.page.getByRole("dialog", { name: "Sync with Dropbox" });
     await guide.getByRole("button", { name: "Close" }).click();
     await expect(guide).toHaveCount(0);
