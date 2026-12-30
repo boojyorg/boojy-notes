@@ -170,7 +170,8 @@ export interface HoldHandlers {
  * it drags the block, and let go where it was, it opens the block's menu. A
  * scroll, a tap and a double-tap stay the browser's. Once a hold is claimed,
  * the rest of the touch is the app's: no scroll, no selection, no menu of the
- * system's.
+ * system's. A tap on a to-do's box ticks it and is no press in the text
+ * (`onMouseDown`).
  */
 export function useHoldToGrab({
   editorRef,
@@ -185,6 +186,9 @@ export function useHoldToGrab({
 }) {
   const on = useRef(handlers);
   on.current = handlers;
+  // The window's tallest at each width, as the key bar reads the keyboard. Kept
+  // across a remount: one made with the keyboard up would take it for closed.
+  const tallestRef = useRef(new Map<number, number>());
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mountKey` names a new editor element
   useEffect(() => {
@@ -224,8 +228,7 @@ export function useHoldToGrab({
         selectHere();
       });
     };
-    // The window's tallest at each width, as the key bar reads the keyboard.
-    const tallest = new Map<number, number>();
+    const tallest = tallestRef.current;
     keyboardUp(tallest, window.innerWidth, window.innerHeight);
     const onResize = () => keyboardUp(tallest, window.innerWidth, window.innerHeight);
     const blurEditor = () => {
@@ -450,6 +453,17 @@ export function useHoldToGrab({
       }
     };
 
+    // A tap on a to-do's box is the box's. Left to the browser its press
+    // focused the note, and Android brings the keyboard up after any tap that
+    // ends with an editable focused: also the note still focused from before
+    // the keyboard was put away. So the press focuses nothing, and with the
+    // keyboard down the note lets go; with it up, the caret and the keyboard stay.
+    const onMouseDown = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest(".checkbox-hit")) return;
+      e.preventDefault();
+      if (!keyboardUp(tallest, window.innerWidth, window.innerHeight)) blurEditor();
+    };
+
     // The browser's own drag of selected words: a phone draws no copy of
     // them, so a held finger's wobble would move them unseen. Cut and Paste
     // move text here; the selection's handles are touches, never a drag.
@@ -466,6 +480,7 @@ export function useHoldToGrab({
     area.addEventListener("contextmenu", onContextMenu, true);
     document.addEventListener("selectionchange", onSelectionChange);
     root.addEventListener("focusin", onFocusIn);
+    root.addEventListener("mousedown", onMouseDown);
     window.addEventListener("resize", onResize);
     // The app leaving the screen, or the editor rebuilt mid-touch (the
     // Markdown view): the touch's lift would never be heard.
@@ -478,6 +493,7 @@ export function useHoldToGrab({
       window.removeEventListener("blur", abort);
       window.removeEventListener("resize", onResize);
       root.removeEventListener("focusin", onFocusIn);
+      root.removeEventListener("mousedown", onMouseDown);
       area.style.removeProperty("-webkit-touch-callout");
       document.removeEventListener("touchstart", onTouchStart);
       document.removeEventListener("touchmove", onTouchMove);

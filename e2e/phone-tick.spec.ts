@@ -141,3 +141,136 @@ test("the box and the words stand where they did, and lines stay as close", asyn
   expect(nested.x - two.x).toBeCloseTo(24 * DRAWN, 1);
   expect((await words(page, 0)).x - one.x).toBeCloseTo(24 * DRAWN, 1);
 });
+
+// Android brings its keyboard up after any tap that ends with an editable
+// focused, whoever focused it. The browser has no keyboard, so its two signs
+// stand in: what holds focus, and the window's height (the app's own reading).
+
+const STACK = "- [ ] Bread\n- [ ] Apples\n- [ ] Coffee\n- [ ] \n  - [ ] Nested\n";
+
+const keyboard = (page: Page, up: boolean) =>
+  page.setViewportSize({ width: PHONE.viewport.width, height: up ? 480 : 800 });
+const noteFocused = (page: Page) =>
+  page.evaluate(() => !!document.activeElement?.closest("[data-editor]"));
+/** Everything that took focus in the note since `watchFocus`, even for a moment. */
+const watchFocus = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __focused: number };
+    w.__focused = 0;
+    document.addEventListener("focusin", (e) => {
+      if ((e.target as Element).closest("[data-editor]")) w.__focused++;
+    });
+  });
+const timesFocused = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __focused: number }).__focused);
+const keyBar = (page: Page) => page.getByRole("toolbar", { name: "Formatting" });
+const openRow = (page: Page) =>
+  page.locator('.sidebar-scroll [role="treeitem"]', { hasText: "Stack" }).tap();
+
+async function openStack(page: Page) {
+  await openPhone(page, { "Stack.md": STACK });
+  await openRow(page);
+  await expect(rows(page)).toHaveCount(5);
+}
+
+/** Ticks and unticks every row, on the box and near the screen's left edge. */
+async function tickAll(page: Page) {
+  for (const i of [2, 2, 0, 1, 3, 4, 0, 1, 3, 4]) {
+    const was = await ticked(page);
+    const b = await drawn(page, i);
+    const x = was.includes(i) ? b.x - 18 : b.x + b.width / 2;
+    await page.touchscreen.tap(x, b.y + b.height / 2);
+    const now = was.includes(i) ? was.filter((n) => n !== i) : [...was, i].sort();
+    await expect.poll(() => ticked(page)).toEqual(now);
+    // The caret rescue ran a frame after the tap.
+    await page.waitForTimeout(100);
+    expect(await ticked(page)).toEqual(now);
+    expect(await noteFocused(page), `row ${i}`).toBe(false);
+  }
+}
+
+test("ticking while reading never focuses the note, whichever row", async ({ page }) => {
+  await openStack(page);
+  await watchFocus(page);
+  await tickAll(page);
+  expect(await timesFocused(page)).toBe(0);
+  await expect(keyBar(page)).toHaveCount(0);
+});
+
+test("ticking after the keyboard was put away lets go of the note, here and reopened", async ({
+  page,
+}) => {
+  await openStack(page);
+  // Write in the empty to-do and empty it again, then Android's Back: the
+  // keyboard goes and the note keeps its focus.
+  const empty = await words(page, 3);
+  await page.touchscreen.tap(empty.x + 4, empty.y + empty.height / 2);
+  await keyboard(page, true);
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  await keyboard(page, false);
+  expect(await noteFocused(page)).toBe(true);
+  await tickAll(page);
+
+  // Home by Android's Back, and in again.
+  await page.evaluate(() =>
+    (window as unknown as { __phone: { tell: (event: string) => void } }).__phone.tell(
+      "backButton",
+    ),
+  );
+  await openRow(page);
+  await expect(rows(page)).toHaveCount(5);
+  await tickAll(page);
+});
+
+test("ticking while writing keeps the caret and the keyboard, and undo and the file are right", async ({
+  page,
+}) => {
+  await openStack(page);
+  const w = await words(page, 1);
+  await page.touchscreen.tap(w.x + w.width - 1, w.y + w.height / 2);
+  await keyboard(page, true);
+  await expect(keyBar(page)).toBeVisible();
+  await page.keyboard.type(" red");
+
+  await watchFocus(page);
+  for (const i of [1, 2]) {
+    const b = await drawn(page, i);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect.poll(() => ticked(page)).toEqual(i === 1 ? [1] : [1, 2]);
+    await page.waitForTimeout(100);
+    expect(await noteFocused(page)).toBe(true);
+  }
+  // Never let go and taken back: that would shut the keyboard and open it.
+  expect(await timesFocused(page)).toBe(0);
+  await expect(keyBar(page)).toBeVisible();
+  await page.keyboard.type("!");
+  await expect
+    .poll(() => vaultFileOnPhone(page, "Stack.md"))
+    .toBe(
+      STACK.replace("- [ ] Apples", "- [x] Apples red!").replace("- [ ] Coffee", "- [x] Coffee"),
+    );
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => ticked(page)).toEqual([1]);
+  await expect
+    .poll(() => vaultFileOnPhone(page, "Stack.md"))
+    .toBe(STACK.replace("- [ ] Apples", "- [x] Apples red"));
+});
+
+test("the words still take the caret after a tick closed the note's focus", async ({ page }) => {
+  await openStack(page);
+  const b = await drawn(page, 0);
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await expect.poll(() => ticked(page)).toEqual([0]);
+  expect(await noteFocused(page)).toBe(false);
+  await page.waitForTimeout(400);
+  const w = await words(page, 2);
+  await page.touchscreen.tap(w.x + 1, w.y + w.height / 2);
+  await expect.poll(() => noteFocused(page)).toBe(true);
+  await page.keyboard.type("Hot ");
+  await expect
+    .poll(() => vaultFileOnPhone(page, "Stack.md"))
+    .toBe(STACK.replace("- [ ] Bread", "- [x] Bread").replace("Coffee", "Hot Coffee"));
+});
