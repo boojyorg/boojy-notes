@@ -123,7 +123,7 @@ one is the app's, made through state**, or the next commit breaks.
 
 ## Typed inline formatting converts on the closing marker
 
-- The literal run *is* the Markdown, so converting is a repaint and Cmd+Z is typing undo.
+- The literal run *is* the Markdown, so converting is a repaint, Cmd+Z typing undo.
 - **The trigger is the native `insertText` of one marker character**, outside composition. **The paint is verified**
   (`paintTypedFormat`): paired differently, the old DOM and caret come back.
   `typed-formatting.spec.ts`.
@@ -169,14 +169,14 @@ one is the app's, made through state**, or the next commit breaks.
 - **`⌘⇧↑/↓` steps a block and its nested items past the neighbour's group** (`moveStep`).
   `list-move.spec.ts`.
 - **Measured geometry is divided by `cssZoom(el)` before it becomes a style**.
-- **Every root with a grip is in `blockRefs`**; media, code and callout register via
+- **Every root the grip shows beside is in `blockRefs`**; media, code and callout register via
   `wholeRef`.
 
 ## Menus
 
 - **The slash menu is tiered**: `advanced: true` rows stay off the opening screen (`filterSlashCommands()`).
 - **Route every popover through `positionMenu()` / `useMenuPosition`.**
-- **Menu keys are one rule** (`useMenuKeys`); a caret suggestion (`suggestion: true`)
+- **Every menu's keys are one rule** (`useMenuKeys`); a caret suggestion (`suggestion: true`)
   is a `listbox`. `menuKeys.test.ts`, `callout-picker.spec.ts`.
 - **The editor column never carries a transform** (it would contain the `fixed` menus).
   `editor-menus.spec.ts`.
@@ -206,7 +206,7 @@ keeps its own view, saved** (`useSourceView`).
   (`markdownToBlocks`) and committed.
 - **It repaints only when the blocks aren't the ones it committed** (by identity). The caret
   crosses by block (`sourceView.ts`). `source-view.spec.ts`.
-- **Colour says what each part is, never changing a character's width**. `sourceView.test.ts`.
+- **Colour marks each part, never changing a character's width**. `sourceView.test.ts`.
 
 ## Lists
 
