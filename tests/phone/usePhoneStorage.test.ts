@@ -234,15 +234,15 @@ describe("where the phone keeps its notes, for Settings", () => {
     expect(said({ back: ["Shopping"] })).toEqual([
       ["notice", "Your unsaved edits were put back in “Shopping”."],
     ]);
-    expect(said({ back: ["A", "B"], copies: ["C (conflicted copy)"] })).toEqual([
+    expect(said({ back: ["A", "B"], copies: ["C (Phone version)"] })).toEqual([
       [
         "notice",
-        "Your unsaved edits were put back in 2 notes. A note had changed, so your unsaved edits are in “C (conflicted copy)”.",
+        "Your unsaved edits were put back in 2 notes. A note had changed, so your unsaved edits are in “C (Phone version)”.",
       ],
     ]);
     expect(said({ copies: ["C", "D"], left: 1 })[0]).toEqual([
       "warning",
-      expect.stringMatching(/2 notes had changed.*couldn't be put back/),
+      expect.stringMatching(/2 notes had changed.*named “other version”.*couldn't be put back/),
     ]);
   });
 

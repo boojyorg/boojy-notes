@@ -401,9 +401,9 @@ describe("sync's state", () => {
 
   it("keeps each pair of versions it was told of, once, until disconnected", () => {
     const sync = settled();
-    sync.kept("A.md", "A (conflicted copy).md");
-    sync.kept("A.md", "A (conflicted copy).md");
-    expect(sync.status().kept).toEqual([{ path: "A.md", copyPath: "A (conflicted copy).md" }]);
+    sync.kept("A.md", "A (Pixel 8a version).md");
+    sync.kept("A.md", "A (Pixel 8a version).md");
+    expect(sync.status().kept).toEqual([{ path: "A.md", copyPath: "A (Pixel 8a version).md" }]);
     sync.disconnected();
     expect(sync.status().kept).toEqual([]);
   });

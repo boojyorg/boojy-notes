@@ -57,8 +57,8 @@ Identity is the exact inode (`fileIdentity`; a save's, from its open temp file),
   (`persistedEquals`).
 - **A note from disk keeps its block ids** (`keepBlockIds`): only what changed remounts, the
   caret is painted back. `outside-edit-view.spec.ts`.
-- **Pending edits: keep both.** The local one goes first to `Title (conflicted copy
-  YYYY-MM-DD)`, then the disk's is adopted.
+- **Pending edits: keep both.** The local one goes first to `Title (Mac version)`
+  (`deviceName`), then the disk's is adopted.
 - **Only the window says which version it holds** (`versionsTaken`, once in state): a read
   acknowledges nothing. `write-note` refuses (`stale`)
   over any other, looked at again before its rename, into `takeOutsideVersion`.

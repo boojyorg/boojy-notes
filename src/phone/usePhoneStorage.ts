@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
+import { versionOf } from "../utils/conflictCopy";
 import type { LocationRow } from "./locations";
 import type { PutBack } from "./unsaved";
 
@@ -25,7 +26,7 @@ function sayPutBack({ back, copies, left }: PutBack, showToast: ShowToast) {
   if (copies.length)
     said.push(
       copies.length > 1
-        ? `${copies.length} notes had changed, so your unsaved edits are beside them as conflicted copies.`
+        ? `${copies.length} notes had changed, so your unsaved edits are beside them, named “${versionOf()}”.`
         : `A note had changed, so your unsaved edits are in “${copies[0]}”.`,
     );
   if (left)

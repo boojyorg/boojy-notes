@@ -21,8 +21,8 @@ import {
   noteText,
   sleep,
   waitForFile,
+  copyTitle,
 } from "./harness";
-import { localDay } from "../../src/utils/localDay";
 
 test("a note edited outside while typing in another note keeps the outside edit", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha body.\n", "Beta.md": "Beta body.\n" });
@@ -92,7 +92,7 @@ test("an outside edit to the open note while edits are pending keeps both: disk 
     // Before the text commit and the write debounce have fired.
     h.vault.write("Alpha.md", "Alpha body.\nTheirs, from outside.\n");
 
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toHaveText(copyName, {
       timeout: 5_000,
     });
@@ -119,7 +119,7 @@ test("an outside edit to the open note while edits are pending keeps both: disk 
     await h.page
       .locator('[role="treeitem"]')
       .filter({ hasText: "Alpha" })
-      .filter({ hasNotText: "conflicted" })
+      .filter({ hasNotText: "version)" })
       .click();
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toHaveText("Alpha");
     expect(await noteText(h.page)).toBe("Alpha body.\nTheirs, from outside.");
@@ -148,7 +148,7 @@ test("an outside write that lands inside the app's own save window is kept, and 
     await sleep(600);
     h.vault.write("Alpha.md", "Alpha body.\nTheirs, from outside.\n");
 
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toHaveText(copyName, {
       timeout: 5_000,
     });
@@ -190,7 +190,7 @@ test("an outside change to a note with pending edits that is no longer on screen
     h.vault.write("Alpha.md", "Alpha body.\nTheirs, from outside.\n");
     await releaseSaves();
 
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     await waitForFile(h.vault.file(`${copyName}.md`), (t) => t.includes("mine"));
     await expect(h.page.getByText("changed outside Boojy Notes")).toBeVisible();
     await sleep(SETTLE_MS);
@@ -212,7 +212,7 @@ test("when the conflict copy cannot be written, blur and quit never put the loca
     // Make the copy's write fail, and only the copy's: the atomic write opens
     // `.~<name>.md.tmp` beside the file, so a directory in its place fails it
     // with EISDIR while `Alpha.md` itself stays perfectly writable.
-    const copyName = `Alpha (conflicted copy ${localDay(new Date())})`;
+    const copyName = copyTitle("Alpha");
     const blocker = path.join(h.vault.dir, `.~${copyName}.md.tmp`);
     fs.mkdirSync(blocker);
 

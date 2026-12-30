@@ -94,7 +94,7 @@ export function strayWork(
   /** The conflicted copy of `path` that holds `bytes`: one made already, or a new one. */
   const copyOf = async (path: string, bytes: Uint8Array) => {
     const { dir, stem } = partsOf(path);
-    const begins = conflictCopyTitle(stem).slice(0, -"YYYY-MM-DD)".length);
+    const begins = conflictCopyTitle(stem);
     for (const e of await files.list(inVault(dir))) {
       if (e.kind !== "file" || !e.name.startsWith(begins)) continue;
       const rel = dir ? `${dir}/${e.name}` : e.name;
