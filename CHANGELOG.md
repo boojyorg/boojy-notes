@@ -53,6 +53,7 @@
 - **Answering a large delete shows at once** — After "Put back in Dropbox" the warning goes and the files are counted as they go up. If Dropbox can't be reached, the app says so and asks again. The warning now names the menu that holds the choices, with a button to Settings.
 - **You are told when both versions of a note are kept** — A short message names the note, and "Show both" finds them in Search. For a photo or another file, which the app doesn't list, it says which folder it is in. Before, your version changed its name without a word.
 - **Empty folders wait with your notes** — While the app asks about a large delete, folders with nothing in them stay on the phone. They go back to Dropbox if you put the notes back.
+- **A notice no longer covers the formatting bar** — One that arrives while you write, such as "Your Dropbox is full", now stands above the bar. At large interface sizes its × could be off the screen, so it couldn't be closed; it is now always in reach.
 - **A full Dropbox no longer stops everything** — Changes from your other devices still arrive, and your deletions still go through; only sending from the phone waits for space.
 
 ## v0.26.0 — 2026-12-26
