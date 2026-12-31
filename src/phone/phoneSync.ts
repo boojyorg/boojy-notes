@@ -115,13 +115,13 @@ export type PhoneSyncStore = LocalStore & {
 };
 
 /**
- * Dropbox's page was closed without an answer, or the folder's choice was
+ * Dropbox's page was closed or its Cancel pressed, or the folder's choice was
  * left: nothing changes, and nothing needs saying.
  */
 export class SignInCancelled extends Error {
   name = "SignInCancelled";
   constructor() {
-    super("the page was closed");
+    super("cancelled");
   }
 }
 
@@ -287,6 +287,11 @@ export function createPhoneSync(
           try {
             const params = new URL(url.replace(REDIRECT, "https://localhost/oauth")).searchParams;
             const pending = decode(await files.read(PENDING));
+            if (params.get("error") === "access_denied") {
+              // What waits may be a later sign-in's.
+              if (params.get("state") === pending?.state) await files.remove(PENDING);
+              throw new SignInCancelled();
+            }
             const code = params.get("code");
             if (!code || params.get("state") !== pending?.state) {
               throw new Error(params.get("error_description") ?? "Sign-in failed");

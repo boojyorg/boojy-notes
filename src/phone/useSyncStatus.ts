@@ -42,7 +42,7 @@ const FIRST_SYNC = {
 };
 const NONE_KEPT: SyncStatus["kept"] = [];
 
-type ShowToast = (message: string, kind?: ToastKind, options?: ToastOptions) => unknown;
+type ShowToast = (message: string, kind?: ToastKind, options?: ToastOptions) => number | undefined;
 
 const syncAPI = (): PhoneSyncAPI | undefined =>
   (getAPI() as { sync?: PhoneSyncAPI } | undefined)?.sync;
@@ -58,11 +58,13 @@ const syncAPI = (): PhoneSyncAPI | undefined =>
  */
 export function useSyncStatus({
   showToast,
+  dismissToast,
   openSettings,
   onConnectLeft,
   findNotes,
 }: {
   showToast: ShowToast;
+  dismissToast?: (id: number) => void;
   /** The way to a location's ··· menu, absent while the locations are already on screen. */
   openSettings?: () => void;
   /** A location added for Dropbox was left unconnected: it stays, on this phone only. */
@@ -169,9 +171,13 @@ export function useSyncStatus({
     [showToast],
   );
 
+  /** The warning of a connect that failed, which ends as the next one begins. */
+  const failedToast = useRef<number | undefined>(undefined);
   const connectFrom = useCallback(
     async function from(place: ConnectStart | "settings"): Promise<void> {
       if (!api) return;
+      if (failedToast.current !== undefined) dismissToast?.(failedToast.current);
+      failedToast.current = undefined;
       // Under a page of its own, not from the location's menu.
       const first = place !== "settings";
       const mine = new AbortController();
@@ -227,7 +233,7 @@ export function useSyncStatus({
         unconnected();
         if (cancelled(error)) return;
         console.log("[sync] connect:", (error as Error)?.message ?? error);
-        showToast(signInFailed(error, "connect to"), "warning", {
+        failedToast.current = showToast(signInFailed(error, "connect to"), "warning", {
           key: TOAST_KEY,
           // On Home nothing else in sight begins one.
           action:
@@ -239,7 +245,7 @@ export function useSyncStatus({
         over();
       }
     },
-    [api, showToast, tellFirstSync],
+    [api, showToast, dismissToast, tellFirstSync],
   );
   const connect = useCallback(() => connectFrom("settings"), [connectFrom]);
   /** Back, while a start's own connect waits for Dropbox. */

@@ -472,6 +472,19 @@ export async function fakeDropbox(
       headers: { "access-control-allow-origin": "*" },
     });
   });
+  /** Dropbox sends the browser back to the app from the `nth` page it opened. */
+  const sendBack = async (answer: string, nth: number) => {
+    const opened = await page.waitForFunction(
+      (n) => (window as unknown as PhoneWindow).__phone.browsed[n - 1],
+      nth,
+    );
+    const asked = new URL((await opened.jsonValue()) as string);
+    await page.evaluate(
+      (url) => (window as unknown as PhoneWindow).__phone.tell("appUrlOpen", { url }),
+      `boojynotes://oauth?${answer}&state=${asked.searchParams.get("state")}`,
+    );
+    return asked;
+  };
   return {
     calls,
     listed,
@@ -490,17 +503,10 @@ export async function fakeDropbox(
     /** The person signs in as `who` on the page the app has just opened, the `nth` it opened. */
     signIn: async (who: FakeAccount, nth = 1) => {
       account = who;
-      const opened = await page.waitForFunction(
-        (n) => (window as unknown as PhoneWindow).__phone.browsed[n - 1],
-        nth,
-      );
-      const asked = new URL((await opened.jsonValue()) as string);
-      await page.evaluate(
-        (url) => (window as unknown as PhoneWindow).__phone.tell("appUrlOpen", { url }),
-        `boojynotes://oauth?code=made-up&state=${asked.searchParams.get("state")}`,
-      );
-      return asked;
+      return sendBack("code=made-up", nth);
     },
+    /** The person presses Cancel on that page. */
+    refuse: (nth = 1) => sendBack("error=access_denied&error_description=They+chose+not+to", nth),
   };
 }
 

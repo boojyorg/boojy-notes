@@ -393,6 +393,14 @@ for (const [how, leave] of [
     },
   ],
   [
+    "cancelled in Dropbox",
+    async (page: Page, dropbox: Awaited<ReturnType<typeof fakeDropbox>>) => {
+      await dropbox.refuse();
+      await expect(waiting(page)).toHaveCount(0);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    },
+  ],
+  [
     "failed",
     async (page: Page, dropbox: Awaited<ReturnType<typeof fakeDropbox>>) => {
       dropbox.reach(false);

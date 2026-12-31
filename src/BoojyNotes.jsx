@@ -450,6 +450,7 @@ export default function BoojyNotes() {
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const sync = useSyncStatus({
     showToast,
+    dismissToast,
     openSettings: settingsOpen && settingsPage === "locations" ? undefined : openLocations,
     onConnectLeft: openLocations,
     findNotes: (words) => {
