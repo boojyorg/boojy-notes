@@ -190,13 +190,23 @@ describe("Dropbox folders and the picker", () => {
     expect(fs.existsSync(CONFIG)).toBe(false);
   });
 
-  it("finding a folder does not let open-vault take it, nor save or switch anything", async () => {
+  it("finding a folder opens and saves nothing, and lets open-vault take only Boojy's own", async () => {
+    fs.mkdirSync(near, { recursive: true });
+    const { call, restart } = setup();
+    expect(await call("open-vault", near)).toBeNull();
+    await call("detect-dropbox");
+    expect(await call("open-vault", path.dirname(near))).toBeNull();
+    expect(restart).not.toHaveBeenCalled();
+    expect(fs.existsSync(CONFIG)).toBe(false);
+  });
+
+  it("opens Boojy's folder in Dropbox once it was found, and lists it", async () => {
     fs.mkdirSync(near, { recursive: true });
     const { call, restart } = setup();
     await call("detect-dropbox");
-    expect(await call("open-vault", near)).toBeNull();
-    expect(restart).not.toHaveBeenCalled();
-    expect(fs.existsSync(CONFIG)).toBe(false);
+    expect(await call("open-vault", near)).toBe(near);
+    expect(restart).toHaveBeenCalledOnce();
+    expect(loadConfig()).toEqual({ notesDir: near, vaults: [near] });
   });
 
   it("keeps what the picker answered, not what was found", async () => {
@@ -209,5 +219,49 @@ describe("Dropbox folders and the picker", () => {
     expect(restart).not.toHaveBeenCalled();
     expect(await call("choose-notes-dir", near)).toBe(inside);
     expect(loadConfig().notesDir).toBe(inside);
+  });
+});
+
+describe("each location's Dropbox", () => {
+  const [a, b] = ["A", "B"].map((name) => path.join(documents, name));
+  const setup = (sync) => {
+    for (const dir of [a, b]) fs.mkdirSync(dir, { recursive: true });
+    saveConfig({ notesDir: a, vaults: [a, b] });
+    ipcMain.handle.mockClear();
+    registerSettingsIPC(() => null, vi.fn(), sync);
+    const handlers = Object.fromEntries(ipcMain.handle.mock.calls);
+    return (name, ...args) => handlers[name]({}, ...args);
+  };
+
+  it("is listed with it, and one that can't be read is listed with none", async () => {
+    const call = setup({
+      connectionOf: async (dir) => {
+        if (dir === a) throw new Error("damaged");
+        return { folder: "Work", accountId: "dbid:A", email: "a@example.com", lastSynced: 5 };
+      },
+    });
+    const [first, second] = await call("list-vaults");
+    expect(first).toMatchObject({ path: a, sync: null });
+    expect(second.sync).toEqual({ dropbox: "Work", account: "a@example.com", lastSynced: 5 });
+  });
+
+  it("stays with a location renamed in the app", async () => {
+    const known = { folder: "Work", accountId: "dbid:A", email: "a@example.com", lastSynced: 5 };
+    const call = setup({ connectionOf: async (dir) => (dir === b ? known : null) });
+    const renamed = await call("rename-vault", b, "Office");
+    expect(renamed.find((v) => v.path === b)).toMatchObject({
+      name: "Office",
+      sync: { dropbox: "Work" },
+    });
+  });
+
+  it("goes with a location removed from the list, never with the open or an unlisted one", async () => {
+    const forget = vi.fn(async () => {});
+    const call = setup({ connectionOf: async () => null, forget });
+    await call("forget-vault", a);
+    await call("forget-vault", path.join(documents, "Elsewhere"));
+    expect(forget).not.toHaveBeenCalled();
+    expect(await call("forget-vault", b)).toHaveLength(1);
+    expect(forget).toHaveBeenCalledExactlyOnceWith(b);
   });
 });

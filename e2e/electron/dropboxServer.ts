@@ -18,6 +18,7 @@ import { FakeDropbox } from "../../tests/sync/fakes";
 export async function dropboxServer() {
   const dropbox = new FakeDropbox();
   let reachable = true;
+  let signedIn = true;
   let email = "tester@example.com";
   const rel = (path: string) => path.replace(/^\//, "");
   const meta = (e: RemoteEntry) => ({
@@ -33,12 +34,16 @@ export async function dropboxServer() {
         }
       : {}),
   });
-  const page = (p: ListPage) => ({
-    entries: p.entries.map(meta),
-    cursor: p.cursor,
+  // A cursor carries the folder it lists ("" for all), which the fake knows nothing of.
+  const page = (p: ListPage, root: string) => ({
+    entries: p.entries.filter((e) => !root || keyOf(e.path).startsWith(`${root}/`)).map(meta),
+    cursor: `${root}|${p.cursor}`,
     has_more: p.hasMore,
   });
-  const cursorNow = async (cursor: string) => (await dropbox.listContinue(cursor)).entries.length;
+  const goOn = async (cursor: string) => {
+    const at = cursor.lastIndexOf("|");
+    return page(await dropbox.listContinue(cursor.slice(at + 1)), cursor.slice(0, at));
+  };
 
   // biome-ignore lint/suspicious/noExplicitAny: each endpoint's own arguments
   const answers: Record<string, (args: any, body: Buffer) => Promise<unknown>> = {
@@ -47,17 +52,17 @@ export async function dropboxServer() {
       email,
       email_verified: true,
     }),
-    "files/list_folder": async ({ recursive }) => {
-      const found = page(await dropbox.list());
+    "files/list_folder": async ({ path, recursive }) => {
+      const found = page(await dropbox.list(), keyOf(rel(path)));
       if (!recursive) found.entries = found.entries.filter((e) => !rel(e.path_lower).includes("/"));
       return found;
     },
-    "files/list_folder/continue": async ({ cursor }) => page(await dropbox.listContinue(cursor)),
+    "files/list_folder/continue": async ({ cursor }) => goOn(cursor),
     "files/list_folder/longpoll": async ({ cursor }) => {
       const until = Date.now() + 5000;
       while (Date.now() < until) {
         if (!reachable) return { changes: false };
-        if ((await cursorNow(cursor)) > 0) return { changes: true };
+        if ((await goOn(cursor)).entries.length > 0) return { changes: true };
         await new Promise((r) => setTimeout(r, 50));
       }
       return { changes: false };
@@ -88,6 +93,14 @@ export async function dropboxServer() {
     const send = (status: number, value: unknown) =>
       response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     try {
+      // A sign-in begins again by a code from the browser, which mends it.
+      // The wait for changes carries no sign-in, so it notices nothing.
+      const again = body.toString().includes("grant_type=authorization_code");
+      if (again) signedIn = true;
+      if (!signedIn && !endpoint.endsWith("/longpoll")) {
+        if (endpoint === "oauth2/token") return send(400, { error: "invalid_grant" });
+        return send(401, { error_summary: "expired_access_token/" });
+      }
       if (endpoint === "oauth2/token") {
         return send(200, {
           access_token: "access",
@@ -130,6 +143,11 @@ export async function dropboxServer() {
     online(on: boolean) {
       reachable = on;
       if (!on) server.closeAllConnections();
+    },
+    /** Dropbox forgets the sign-in, as when the app is disconnected on dropbox.com. */
+    signOut() {
+      signedIn = false;
+      server.closeAllConnections();
     },
     signsInAs(address: string) {
       email = address;

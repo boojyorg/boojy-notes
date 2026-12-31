@@ -1,7 +1,7 @@
 import type { SyncStatus } from "../sync/syncStatus";
-import { versionTime } from "../utils/versionTime";
+import { locationFacts } from "../utils/syncWords";
 import type { FileOps, PrivateFiles } from "./files";
-import { syncFolderName, syncFolderPath } from "../sync/syncFolder";
+import { syncFolderName } from "../sync/syncFolder";
 
 /**
  * The phone's storage locations: each a set of notes with its own vault,
@@ -81,31 +81,9 @@ export interface LocationRow {
   lastSynced: number | null;
 }
 
-/**
- * All that is known of a location, name and value, for its details page. What
- * isn't known is said to be, or left out: never guessed.
- */
-export function detailsOf(
-  { name, dropbox, phone, account, lastSynced }: LocationRow,
-  now = Date.now(),
-): [string, string][] {
-  return [
-    ["Name", name],
-    ...(dropbox === null
-      ? []
-      : ([
-          [
-            "Dropbox account",
-            account === false ? "Email not verified yet" : (account ?? "Not known yet"),
-          ],
-          ["Dropbox folder", syncFolderPath(dropbox)],
-        ] as [string, string][])),
-    ["On this phone", phone ?? "Inside the app"],
-    ...(dropbox !== null && lastSynced !== null
-      ? ([["Last synced", versionTime(lastSynced, now)]] as [string, string][])
-      : []),
-  ];
-}
+/** All that is known of a location, for its details page. */
+export const detailsOf = (row: LocationRow, now = Date.now()) =>
+  locationFacts(row.name, row.phone ?? "Inside the app", row, now);
 
 /** Everything under `dir`, then `dir` itself; nothing when it isn't there. */
 export async function removeTree(files: FileOps, dir: string): Promise<void> {

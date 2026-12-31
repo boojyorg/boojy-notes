@@ -15,9 +15,9 @@ import {
 /**
  * The desktop's own Dropbox sync, in the real app against a stand-in Dropbox:
  * sign-in through the browser's return address, and what arrives from another
- * device while someone is writing. No screen offers it yet, so a test
- * connects as the screen will, by `electronAPI.dropbox`. One worker: the sign-in's
- * address is one port.
+ * device while someone is writing. Those tests connect by
+ * `electronAPI.dropbox`; the screens that ask for it have their own, below.
+ * One worker: the sign-in's address is one port.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -26,11 +26,13 @@ let h: AppHandle;
 test.beforeEach(async () => {
   server = await dropboxServer();
   process.env.BOOJY_TEST_DROPBOX = server.url;
+  process.env.BOOJY_DROPBOX = "1";
 });
 test.afterEach(async () => {
   await h?.close();
   server.close();
   delete process.env.BOOJY_TEST_DROPBOX;
+  delete process.env.BOOJY_DROPBOX;
 });
 
 /** The person's browser: signs in at once and is sent back. */
@@ -47,7 +49,7 @@ const browserSignsIn = () =>
 const connect = async () => {
   await browserSignsIn();
   return h.page.evaluate(async () => {
-    const sync = window.electronAPI!.dropbox;
+    const sync = window.electronAPI!.dropbox!;
     const asked: unknown[] = [];
     const stop = sync.onQuestion((q) => {
       asked.push(q);
@@ -58,7 +60,8 @@ const connect = async () => {
     return { outcome, asked };
   });
 };
-const state = () => h.page.evaluate(async () => (await window.electronAPI!.dropbox.status()).state);
+const state = () =>
+  h.page.evaluate(async () => (await window.electronAPI!.dropbox!.status()).state);
 const synced = () => expect.poll(state, { timeout: 15_000 }).toBe("synced");
 
 test("connects, merges both sides, and goes on after a restart", async () => {
@@ -216,4 +219,188 @@ test("another location is its own: opening it stops the first, which goes on whe
   expect(server.dropbox.paths()).toEqual(["Mine.md", "New.md"]);
   await open(h.vault.dir);
   await expect.poll(() => h.vault.exists("New.md"), { timeout: 15_000 }).toBe(true);
+});
+
+/** The person's browser: open at Dropbox's page, which they have not answered. */
+const browserWaits = () =>
+  h.app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { opened: number };
+    g.opened = 0;
+    shell.openExternal = async () => void g.opened++;
+  });
+const opened = () => h.app.evaluate(() => (globalThis as unknown as { opened: number }).opened);
+const dialog = () => h.page.getByTestId("connect-dialog");
+const press = (name: string | RegExp) => h.page.getByRole("button", { name }).click();
+const welcome = () => h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
+const SYNC = /^Sync with Dropbox/;
+
+test.describe("the screens", () => {
+  test("a first run signs in, is asked once, and has Dropbox's notes in a folder made only then", async () => {
+    h = await launchApp({}, { firstRun: true });
+    await server.dropbox.macWrite("Theirs.md", "from the phone\n");
+    await browserWaits();
+    await press(SYNC);
+    await expect(dialog()).toContainText("Finish signing in in your browser.");
+    await expect(welcome()).toHaveCount(0);
+    await press("Open the page again");
+    await expect.poll(opened).toBe(2);
+    // Back is the welcome, with nothing begun; the next one signs in afresh.
+    await h.page.keyboard.press("Escape");
+    await expect(welcome()).toBeVisible();
+    await expect(dialog()).toHaveCount(0);
+
+    await browserSignsIn();
+    await expect(welcome().getByRole("button", { name: SYNC })).toBeFocused();
+    await h.page.keyboard.press("Enter");
+    await expect(dialog()).toContainText("tester@example.com");
+    await expect(dialog()).toContainText(/Boojy[\\/]Notes/);
+    await expect(dialog()).toContainText("Apps/Boojy Notes");
+    await expect(dialog()).toContainText("will be copied to this");
+    // Nothing is made or kept until the person agrees.
+    expect(fs.existsSync(h.vault.dir)).toBe(false);
+    await press("Connect and sync");
+    await expect(dialog()).toHaveCount(0);
+    await expect(welcome()).toHaveCount(0);
+    await synced();
+    expect(h.vault.read("Theirs.md")).toBe("from the phone\n");
+    await expect(h.page.getByRole("treeitem", { name: /Theirs/ })).toBeVisible();
+    await expect(h.page.getByText("Connected to Dropbox and synced")).toBeVisible();
+    await h.restart();
+    await expect(welcome()).toHaveCount(0);
+    expect(h.pageErrors).toEqual([]);
+  });
+
+  test("× while the browser waits starts on this computer alone", async () => {
+    h = await launchApp({}, { firstRun: true });
+    await browserWaits();
+    await press(SYNC);
+    await dialog().getByRole("button", { name: "Close" }).click();
+    await expect(dialog()).toHaveCount(0);
+    await expect(welcome()).toHaveCount(0);
+    await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);
+    expect(await state()).toBe("off");
+  });
+
+  test("the folder Dropbox's own app has here is used in one press, and signs in to nothing", async () => {
+    h = await launchApp({}, { firstRun: true });
+    const root = path.join(h.root, "Dropbox");
+    const boojy = path.join(root, "Apps", "Boojy Notes");
+    fs.mkdirSync(boojy, { recursive: true });
+    fs.writeFileSync(path.join(boojy, "Mine.md"), "mine\n");
+    dropboxSays(h, { personal: root });
+    await browserWaits();
+    await press(SYNC);
+    await press(/^Use your Dropbox folder/);
+    await expect(welcome()).toHaveCount(0);
+    await expect(h.page.getByRole("treeitem", { name: /Mine/ })).toBeVisible();
+    expect(await opened()).toBe(0);
+    expect(await state()).toBe("off");
+    expect(fs.existsSync(h.vault.dir)).toBe(false);
+  });
+
+  test("from Settings: Back returns to it, a folder is chosen, and the row says how it stands", async () => {
+    h = await launchApp({ "Mine.md": "mine\n" });
+    await server.dropbox.createFolder("Work");
+    await server.dropbox.macWrite("Work/Theirs.md", "theirs\n");
+    await server.dropbox.macWrite("Home/Other.md", "other\n");
+    await h.page.getByTestId("vault-label").click();
+    await h.page.getByTestId("vault-menu-manage").click();
+    const row = h.page.getByTestId("settings-location-row");
+    const more = async (item: string) => {
+      await row.getByRole("button", { name: /options$/ }).click();
+      await h.page.getByTestId(item).click();
+    };
+    await browserWaits();
+    await more("sync-connect");
+    await expect(dialog()).toBeVisible();
+    await dialog().getByRole("button", { name: "Back" }).click();
+    await expect(row).toBeVisible();
+
+    await browserSignsIn();
+    await more("sync-connect");
+    await dialog().getByText("Work", { exact: true }).click();
+    await expect(dialog()).toContainText("Apps/Boojy Notes/Work");
+    await expect(dialog()).toContainText("Both folders have notes.");
+    await press("Connect and sync");
+    await synced();
+    await expect(row).toContainText("tester@example.com");
+    await expect(row).toContainText("Last synced:");
+    expect(h.vault.list()).toEqual(["Mine.md", "Theirs.md"]);
+    expect(server.dropbox.paths()).toEqual(["Home/Other.md", "Work/Mine.md", "Work/Theirs.md"]);
+
+    await more("location-details-open");
+    await expect(h.page.getByTestId("location-details")).toContainText(
+      "Dropbox/Apps/Boojy Notes/Work",
+    );
+    await h.page.keyboard.press("Escape");
+    await more("sync-disconnect");
+    await expect(row).not.toContainText("tester@example.com");
+    expect(h.vault.list()).toEqual(["Mine.md", "Theirs.md"]);
+    expect(h.pageErrors).toEqual([]);
+  });
+
+  test("a sign-in Dropbox forgot marks the location's name, and signing in again clears it", async () => {
+    h = await launchApp({ "Note.md": "a\n" });
+    await connect();
+    await synced();
+    const label = h.page.getByTestId("vault-label");
+    await label.click();
+    await expect(h.page.getByRole("menu").getByText(/^Synced \d/)).toBeVisible();
+    await h.page.keyboard.press("Escape");
+    await expect(h.page.getByTestId("vault-sync-trouble")).toHaveCount(0);
+    server.signOut();
+    h.vault.write("Note.md", "b\n");
+    await expect(h.page.getByTestId("vault-sync-trouble")).toBeVisible({ timeout: 20_000 });
+    await expect(label).toHaveAccessibleName(/Sync needs attention/);
+    await expect(h.page.getByText(/signed out of Dropbox/)).toBeVisible();
+    await press("Sign in again");
+    await synced();
+    await expect(h.page.getByTestId("vault-sync-trouble")).toHaveCount(0);
+    expect(server.dropbox.read("Note.md")).toBe("b\n");
+  });
+
+  test("the keyboard alone connects, choosing a folder", async () => {
+    h = await launchApp({}, { firstRun: true });
+    await server.dropbox.createFolder("Work");
+    await server.dropbox.macWrite("Work/Theirs.md", "theirs\n");
+    await browserSignsIn();
+    // Tab walks the surface that is open and never leaves it.
+    const reach = async (name: string | RegExp) => {
+      const button = h.page.getByRole("dialog").getByRole("button", { name });
+      await expect(button).toBeVisible();
+      await expect(async () => {
+        await h.page.keyboard.press("Tab");
+        await expect(button).toBeFocused({ timeout: 50 });
+      }).toPass({ timeout: 10_000 });
+      await h.page.keyboard.press("Enter");
+    };
+    await reach(SYNC);
+    await reach(/^Work/);
+    await expect(dialog()).toContainText("Apps/Boojy Notes/Work");
+    await reach("Connect and sync");
+    await synced();
+    expect(h.vault.read("Theirs.md")).toBe("theirs\n");
+    // With the screens gone the keyboard is the note's.
+    await expect(h.page.locator("[role=dialog]")).toHaveCount(0);
+    expect(await h.page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  });
+
+  test("a location removed forgets its Dropbox; its notes stay on both sides", async () => {
+    h = await launchApp({ "Mine.md": "mine\n" }, { otherVaults: { Other: { "Other.md": "o\n" } } });
+    await connect();
+    await synced();
+    await h.page.getByTestId("vault-label").click();
+    await h.page.getByTestId("vault-menu-manage").click();
+    const kept = () => fs.readdirSync(path.join(h.userData, "sync"));
+    expect(kept()).toHaveLength(1);
+    const row = h.page.locator(`[data-location-path="${h.vault.dir.replaceAll("\\", "\\\\")}"]`);
+    await row.getByRole("button", { name: /options$/ }).click();
+    await h.page.getByTestId("location-remove").click();
+    await expect(h.page.getByText("nothing in Dropbox changes", { exact: false })).toBeVisible();
+    await press("Remove and switch");
+    await expect(row).toHaveCount(0);
+    await expect.poll(kept).toEqual([]);
+    expect(h.vault.list()).toEqual(["Mine.md"]);
+    expect(server.dropbox.paths()).toEqual(["Mine.md"]);
+  });
 });

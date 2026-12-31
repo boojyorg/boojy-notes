@@ -13,10 +13,19 @@ import { Z } from "../../constants/zIndex";
 import { atScale } from "../../utils/uiScale";
 import { fontWeight } from "../../tokens/typography";
 import { SCRIM, dialogSurface } from "./SettingsPrimitives";
-import { CloseIcon } from "../Icons";
+import { BackIcon, CloseIcon } from "../Icons";
 import { ChromeButton as ChromeButtonJsx } from "../EditorChrome";
 
 const ChromeButton = ChromeButtonJsx as unknown as ComponentType<Record<string, unknown>>;
+
+/** Back, alone in a step's header, over the pane's own left edge. */
+export const BackInTitle = ({ onBack }: { onBack: () => void }) => (
+  <span style={{ display: "inline-flex", marginLeft: -12 }}>
+    <ChromeButton label="Back" onClick={onBack}>
+      <BackIcon />
+    </ChromeButton>
+  </span>
+);
 
 interface DialogShellProps {
   /** For a shell that stays mounted and renders nothing while closed (Settings). */

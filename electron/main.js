@@ -291,7 +291,10 @@ app.on("second-instance", (_event, argv, workingDirectory) => {
 
 // ─── Register all IPC modules ───
 
-const sync = registerSync(getMainWindow);
+const sync = registerSync(getMainWindow, () => {
+  const { vaults } = loadConfig();
+  return Array.isArray(vaults) ? vaults : [];
+});
 
 // The one place a storage location is opened: its watch, then its sync.
 function restartWatcher() {
@@ -338,7 +341,7 @@ registerOSTrashIPC(getNotesDir, {
 registerFolderIPC(getNotesDir, { suppressTree: claimTree }, (channel) =>
   getMainWindow()?.webContents.send(channel),
 );
-registerSettingsIPC(getMainWindow, restartWatcher);
+registerSettingsIPC(getMainWindow, restartWatcher, sync);
 registerSpellingIPC();
 setupAutoUpdater(getMainWindow);
 

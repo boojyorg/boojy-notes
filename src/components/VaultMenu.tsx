@@ -21,11 +21,15 @@ export interface VaultMenuEntry {
   current: boolean;
   exists: boolean;
   cloud: boolean;
+  /** Synced with Dropbox by the app itself. */
+  sync?: object | null;
 }
 
 interface VaultMenuProps {
   anchor: MenuAnchor;
   vaults: VaultMenuEntry[];
+  /** How the open one's own Dropbox sync stands, in a few words; absent where there is none. */
+  syncLine?: string;
   view: VaultView;
   setView: (next: VaultView) => void;
   onSwitch: (path: string) => void;
@@ -39,6 +43,7 @@ interface VaultMenuProps {
 export default function VaultMenu({
   anchor,
   vaults,
+  syncLine,
   view,
   setView,
   onSwitch,
@@ -53,9 +58,12 @@ export default function VaultMenu({
           testId: `vault-menu-vault:${v.path}`,
           label: v.name,
           role: "menuitemradio",
-          icon: <VaultIcon cloud={v.cloud} missing={!v.exists} />,
+          icon: (
+            <VaultIcon cloud={v.cloud || !!(v.current ? syncLine : v.sync)} missing={!v.exists} />
+          ),
           checked: v.current,
           disabled: !v.exists && !v.current,
+          detail: v.current ? syncLine : undefined,
           hint: v.exists ? undefined : "Not found",
           action: () => {
             onClose();
@@ -92,7 +100,7 @@ export default function VaultMenu({
         },
       },
     ],
-    [vaults, view, setView, onSwitch, onManage, onClose],
+    [vaults, syncLine, view, setView, onSwitch, onManage, onClose],
   );
 
   return (

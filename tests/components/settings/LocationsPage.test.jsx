@@ -14,7 +14,7 @@ vi.mock("../../../src/hooks/useTheme", () => ({
         hover: "#ECECEC",
       },
       ACCENT: { primary: "#8FC1C6", text: "#2A737D" },
-      SEMANTIC: { error: "#C62D2D" },
+      SEMANTIC: { error: "#C62D2D", warning: "#8A5A00" },
       modalShadow: "none",
       button: { bg: "transparent", border: "#DCDCDC" },
       overlay: (alpha) => `rgba(0,0,0,${alpha})`,
@@ -244,11 +244,128 @@ describe("LocationsPage", () => {
     expect(getByRole("button", { name: "Add location" })).toBeInTheDocument();
 
     add(utils, "location-add-dropbox");
-    addVault.mockResolvedValueOnce(true);
+    addVault.mockResolvedValueOnce("open");
     // At once, before it has looked: the picker opens where it would anyway.
     fireEvent.click(getByRole("button", { name: "Choose folder" }));
     await waitFor(() => expect(queryByRole("group")).toBeNull());
     expect(addVault).toHaveBeenLastCalledWith(undefined);
     delete window.electronAPI;
+  });
+});
+
+// Dropbox sync by the app itself: each location its own.
+describe("a location Boojy Notes syncs", () => {
+  afterEach(cleanup);
+  const status = (over = {}) => ({
+    state: "synced",
+    folder: "Work",
+    account: "tester@example.com",
+    lastSynced: Date.now(),
+    problems: [],
+    progress: null,
+    trying: false,
+    unreachable: false,
+    kept: [],
+    ...over,
+  });
+  const syncing = (over) => ({
+    status: status(over),
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    syncNow: vi.fn(),
+    signInAgain: vi.fn(),
+    answerHeld: vi.fn(),
+  });
+  const more = ({ getByRole }, name) => {
+    fireEvent.click(getByRole("button", { name: `${name} options` }));
+    return within(getByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((el) => el.textContent);
+  };
+  const confirm = vi.fn(async () => true);
+
+  it("says whose Dropbox and how it stands: the open one's live, a closed one's as last known", () => {
+    const vaults = VAULTS.map((v) =>
+      v.name === "Uni"
+        ? { ...v, sync: { dropbox: "Uni", account: "other@example.com", lastSynced: null } }
+        : v,
+    );
+    const { getAllByTestId } = renderTab({ vaults, sync: syncing(), confirm });
+    const [notes, old, uni] = getAllByTestId("settings-location-row");
+    expect(notes).toHaveTextContent("tester@example.com");
+    expect(notes).toHaveTextContent(/Last synced: ./);
+    expect(old).not.toHaveTextContent("example.com");
+    expect(uni).toHaveTextContent("other@example.com");
+  });
+
+  it("holds sync's actions on the open one alone, before the location's own", () => {
+    const sync = syncing();
+    const utils = renderTab({ sync, confirm });
+    expect(more(utils, "Notes").slice(0, 3)).toEqual(["Sync now", "Disconnect Dropbox", "Rename…"]);
+    fireEvent.click(utils.getByTestId("sync-now"));
+    expect(sync.syncNow).toHaveBeenCalledOnce();
+    expect(more(utils, "Uni")[0]).toBe("Switch to");
+    utils.unmount();
+    const off = syncing({ state: "off", folder: null, account: null, lastSynced: null });
+    const unconnected = renderTab({ sync: off, confirm });
+    expect(more(unconnected, "Notes")[0]).toBe("Sync with Dropbox…");
+    fireEvent.click(unconnected.getByTestId("sync-connect"));
+    expect(off.connect).toHaveBeenCalledOnce();
+    // An app that offers none says nothing of it.
+    unconnected.unmount();
+    expect(more(renderTab(), "Notes")[0]).toBe("Rename…");
+  });
+
+  it("asks before what a question's answer removes, in this computer's words", async () => {
+    const problems = [{ kind: "all-deleted", count: 2, notes: 2, set: "x" }];
+    const sync = syncing({ state: "problem", problems });
+    const utils = renderTab({ sync, confirm });
+    expect(utils.getByRole("alert")).toHaveTextContent(
+      "Dropbox no longer has 2 notes it synced with this computer.",
+    );
+    expect(more(utils, "Notes").slice(0, 2)).toEqual([
+      "Put back in Dropbox",
+      "Remove from this computer",
+    ]);
+    fireEvent.click(utils.getByTestId("sync-remove"));
+    await waitFor(() =>
+      expect(sync.answerHeld).toHaveBeenCalledWith({ allDeleted: { remove: "x" } }),
+    );
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Remove 2 notes from this computer?" }),
+    );
+  });
+
+  it("adds one from Dropbox: the folder its app has here, or a sign-in when there is none new", async () => {
+    const at = "/Users/tyr/Dropbox/Apps/Boojy Notes";
+    const detectDropbox = vi.fn(async () => [{ root: "/Users/tyr/Dropbox", notesDir: at }]);
+    window.electronAPI = { detectDropbox, dropbox: {} };
+    const [switchVault, addDropbox] = [vi.fn(), vi.fn()];
+    const utils = renderTab({ sync: syncing(), confirm, switchVault, addDropbox });
+    fireEvent.click(utils.getByRole("button", { name: "Add location" }));
+    fireEvent.click(utils.getByTestId("location-add-dropbox"));
+    fireEvent.click(await utils.findByTestId("dropbox-use-folder"));
+    expect(switchVault).toHaveBeenCalledExactlyOnceWith(at);
+    expect(addDropbox).not.toHaveBeenCalled();
+    utils.unmount();
+
+    const vaults = [...VAULTS, { ...VAULTS[2], path: at, name: "Boojy Notes" }];
+    const listed = renderTab({ vaults, sync: syncing(), confirm, addDropbox });
+    fireEvent.click(listed.getByRole("button", { name: "Add location" }));
+    fireEvent.click(listed.getByTestId("location-add-dropbox"));
+    await waitFor(() => expect(addDropbox).toHaveBeenCalledOnce());
+    expect(listed.queryByTestId("dropbox-use-folder")).toBeNull();
+    delete window.electronAPI;
+  });
+
+  it("details its Dropbox too", () => {
+    const facts = vaultFacts(VAULTS[0], syncing());
+    expect(facts.map(([name]) => name)).toEqual([
+      "Name",
+      "Dropbox account",
+      "Dropbox folder",
+      "On this computer",
+      "Last synced",
+    ]);
   });
 });

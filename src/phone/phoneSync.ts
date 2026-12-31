@@ -1,5 +1,6 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import type { TakenFolder } from "../sync/syncFolder";
 import {
   createSyncWorker,
   type SyncDevice,
@@ -59,5 +60,5 @@ export const phoneDevice: SyncDevice = {
 export const createPhoneSync = (
   files: SyncFiles,
   local: SyncStore,
-  options?: { taken?: string[] },
+  options?: { taken?: () => Promise<TakenFolder[]> },
 ) => createSyncWorker(files, local, phoneDevice, options);

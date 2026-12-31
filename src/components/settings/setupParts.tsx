@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import dropboxGlyph from "/assets/dropbox-glyph.svg";
-import { useTheme } from "../../hooks/useTheme";
+import { type Theme, useTheme } from "../../hooks/useTheme";
 import { isPhone } from "../../utils/platform";
 import { ChevronRightIcon } from "../Icons";
 
@@ -10,6 +10,51 @@ import { ChevronRightIcon } from "../Icons";
 export const DropboxGlyph = ({ size }: { size: number }) => (
   <img src={dropboxGlyph} alt="" width={size} height={size} draggable="false" />
 );
+
+/** Setup's width: the two choices and the default path with its button, each on one line. */
+export const SETUP_WIDTH = 440;
+/** The frame of a desktop step: setup's, and a connect's. */
+export const SETUP_PADDING = "16px 28px 28px";
+
+/** A desktop step's words, under its heading. */
+export const stepText = ({ TEXT }: Theme) =>
+  ({
+    margin: 0,
+    fontSize: 14,
+    lineHeight: "20px",
+    textWrap: "balance",
+    color: TEXT.secondary,
+  }) as const;
+
+/** The head of a desktop step to do with Dropbox. It can hold the focus, and is no control. */
+export function StepHead({
+  ref,
+  children,
+}: {
+  ref?: Ref<HTMLHeadingElement>;
+  children: ReactNode;
+}) {
+  const { theme } = useTheme();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+      <DropboxGlyph size={36} />
+      <h1
+        ref={ref}
+        tabIndex={-1}
+        style={{
+          margin: "0 0 12px",
+          fontSize: 20,
+          lineHeight: "28px",
+          fontWeight: 600,
+          color: theme.TEXT.primary,
+          outline: "none",
+        }}
+      >
+        {children}
+      </h1>
+    </div>
+  );
+}
 
 /** A choice's glyph, a finger's size on the phone. */
 export const CHOICE_GLYPH = isPhone ? 26 : 22;
@@ -26,7 +71,7 @@ export function Choice({
 }: {
   icon: ReactNode;
   label: string;
-  detail: string;
+  detail: ReactNode;
   autoFocus?: boolean;
   /** Shown but not to be had; `detail` says why. */
   disabled?: boolean;

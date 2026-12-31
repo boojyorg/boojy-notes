@@ -1,18 +1,39 @@
 import type { MenuItem } from "../components/Menu";
+import { THIS_DEVICE } from "../constants/setupCopy";
 import type { HeldAnswer, HeldAnswers } from "../sync/engine";
 import {
-  describeProblem,
+  describeProblem as describe,
   failureMeaning,
   heldFiles,
   some,
   type SyncProblem,
   SyncProblemError,
+  them,
 } from "../sync/syncStatus";
-import { versionOf } from "../utils/conflictCopy";
-import { clock, versionTime } from "../utils/versionTime";
-import { isListed } from "./listedNotes";
-import type { LocationRow } from "./locations";
-import type { PhoneSync } from "./useSyncStatus";
+import { syncFolderPath } from "../sync/syncFolder";
+import type { VaultEntry } from "../types/global";
+import { versionOf } from "./conflictCopy";
+import { clock, versionTime } from "./versionTime";
+import { isListed } from "../phone/listedNotes";
+import { isPhone } from "./platform";
+import type { Sync } from "../hooks/useSyncStatus";
+
+const Device = THIS_DEVICE[0].toUpperCase() + THIS_DEVICE.slice(1);
+/** A problem in this device's words (`syncStatus.ts`). */
+export const describeProblem = (problem: SyncProblem) => describe(problem, THIS_DEVICE);
+
+/** What a location's row says its sync by: its Dropbox folder (null with none), and when it last synced. */
+interface Connection {
+  dropbox: string | null;
+  lastSynced: number | null;
+}
+
+/** The Dropbox a location syncs with: the open one's as it is now, another's as last known. */
+export const connectionOf = (v: Pick<VaultEntry, "current" | "sync">, sync?: Sync | null) => {
+  if (!v.current || !sync) return v.sync ?? null;
+  const { folder, account, lastSynced } = sync.status;
+  return folder === null ? null : { dropbox: folder, account, lastSynced };
+};
 
 /** `09:42` (or `9:42 AM`, by the phone's language) today, `16 Oct` before. */
 export function syncedAt(ms: number, now = new Date()) {
@@ -23,7 +44,7 @@ export function syncedAt(ms: number, now = new Date()) {
 }
 
 /** "34 of 180" while a pass works through more than one file: a first sync takes minutes. */
-export function syncCount({ state, progress }: PhoneSync["status"]) {
+export function syncCount({ state, progress }: Sync["status"]) {
   return state === "syncing" && progress && progress.total > 1
     ? `${progress.done} of ${progress.total}`
     : null;
@@ -35,8 +56,8 @@ export function syncCount({ state, progress }: PhoneSync["status"]) {
  * (trouble in full, no network, a sync under way). `live` is the open one's alone.
  */
 export function rowStatus(
-  { dropbox, lastSynced }: LocationRow,
-  live?: PhoneSync["status"],
+  { dropbox, lastSynced }: Connection,
+  live?: Sync["status"],
 ): { lines: string[]; warn: boolean } {
   if (dropbox === null) return { lines: [SYNC_OFF_LINE], warn: false };
   if (live?.state === "problem") {
@@ -62,7 +83,7 @@ const wantsSignIn = (problems: SyncProblem[]) =>
  * Under a problem's own words in Settings: that a try is on, or how the last
  * one ended and where the next is. A question's words name its place themselves.
  */
-function whatNow({ problems, trying, unreachable }: PhoneSync["status"]): string[] {
+function whatNow({ problems, trying, unreachable }: Sync["status"]): string[] {
   if (trying) return [TRYING];
   const signIn = wantsSignIn(problems);
   const retry = !problems.some(isQuestion) && problems.some((p) => describeProblem(p).action);
@@ -73,7 +94,7 @@ function whatNow({ problems, trying, unreachable }: PhoneSync["status"]): string
 }
 
 /** The one thing to do about sync's state while Dropbox is connected; none while it is not. */
-export function syncAction(sync: PhoneSync): MenuItem | null {
+export function syncAction(sync: Sync): MenuItem | null {
   const { state, problems } = sync.status;
   if (state === "off") return null;
   const signIn = wantsSignIn(problems);
@@ -90,10 +111,10 @@ export function syncAction(sync: PhoneSync): MenuItem | null {
  * which would only ask once more.
  */
 export function heldActions(
-  sync: PhoneSync,
+  sync: Sync,
   /** Asks before the removal, saying where from and how much; resolves true to go on. */
   confirmRemove: (
-    from: "phone" | "dropbox",
+    from: "here" | "dropbox",
     held: { count: number; notes: number },
   ) => Promise<boolean>,
 ): MenuItem[] {
@@ -106,16 +127,16 @@ export function heldActions(
       sync.answerHeld(here ? { allDeleted: say } : { allMissing: say });
     return [
       {
-        label: here ? "Put back in Dropbox" : "Bring back to this phone",
+        label: here ? "Put back in Dropbox" : `Bring back to ${THIS_DEVICE}`,
         testId: "sync-keep",
         action: () => answer("keep"),
       },
       {
-        label: here ? "Remove from this phone" : "Delete from Dropbox",
+        label: here ? `Remove from ${THIS_DEVICE}` : "Delete from Dropbox",
         testId: "sync-remove",
         danger: true,
         action: async () => {
-          if (await confirmRemove(here ? "phone" : "dropbox", problem)) answer({ remove: set });
+          if (await confirmRemove(here ? "here" : "dropbox", problem)) answer({ remove: set });
         },
       },
     ];
@@ -123,18 +144,58 @@ export function heldActions(
   return [];
 }
 
+/** How much of what leaves this device can come back. */
+const heldRestore = ({ count, notes }: { count: number; notes: number }) =>
+  count === notes
+    ? `You can restore ${them(count)} from Recently Deleted for 30 days.`
+    : `Notes can be restored from Recently Deleted for 30 days; pictures and other files ${isPhone ? "can't" : "go to the system Trash"}.`;
+
+/** The question before files go from one side, for the app's confirm dialog. */
+export interface HeldPrompt {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger: boolean;
+}
+
+/** What letting go of files the other side no longer has asks first. */
+export function removeHeldPrompt(
+  from: "here" | "dropbox",
+  held: { count: number; notes: number },
+): HeldPrompt {
+  const { count } = held;
+  if (from === "dropbox") {
+    return {
+      title: `Delete ${heldFiles(held)} from Dropbox?`,
+      message: `${Device} no longer has ${them(count)}. ${count === 1 ? "It" : "They"} will also go from your ${isPhone ? "computer" : "phone"} and any other device that syncs with this folder.`,
+      confirmLabel: "Delete",
+      danger: true,
+    };
+  }
+  return {
+    title: `Remove ${heldFiles(held)} from ${THIS_DEVICE}?`,
+    message: `Dropbox no longer has ${them(count)}. ${heldRestore(held)}`,
+    confirmLabel: "Remove",
+    danger: true,
+  };
+}
+
 /**
  * What a sign-in that failed says, a first (`connect to`) or a later one
  * (`sign in to`): what is known, in plain words. The error's own are logged.
  */
 export function signInFailed(error: unknown, doing: "connect to" | "sign in to"): string {
+  // The Dropbox app's own folder, which only a computer has (electron/sync/desktopSync.ts).
+  if ((error as Error)?.name === "InsideDropboxError") {
+    return "The Dropbox app already syncs this folder, so there is nothing to set up here.";
+  }
   if (error instanceof SyncProblemError) return describeProblem(error.problem).text;
   const meaning = failureMeaning(error);
   if ("offline" in meaning) {
     return `Couldn't ${doing} Dropbox: it can't be reached at the moment. Check your internet connection, then try again.`;
   }
   if ("problem" in meaning && meaning.problem.kind === "phone-full") {
-    return `Couldn't ${doing} Dropbox: this phone is out of storage. Free up space, then try again.`;
+    return `Couldn't ${doing} Dropbox: ${THIS_DEVICE} is out of storage. Free up space, then try again.`;
   }
   return `Couldn't ${doing} Dropbox. Please try again.`;
 }
@@ -144,10 +205,10 @@ export function answerTaken({ allDeleted, allMissing }: HeldAnswers): string {
   if (allDeleted) {
     return allDeleted === "keep"
       ? "Putting them back in Dropbox…"
-      : "Removing them from this phone…";
+      : `Removing them from ${THIS_DEVICE}…`;
   }
   return allMissing === "keep"
-    ? "Bringing them back to this phone…"
+    ? `Bringing them back to ${THIS_DEVICE}…`
     : "Deleting them from Dropbox…";
 }
 
@@ -175,7 +236,7 @@ function foldersOf(paths: string[]): string {
  * them. Search finds notes alone: it is offered for those, and any other file
  * is told by its folder.
  */
-export function keptBoth(kept: PhoneSync["status"]["kept"]): {
+export function keptBoth(kept: Sync["status"]["kept"]): {
   text: string;
   search?: { label: string; words: string };
 } {
@@ -196,7 +257,9 @@ export function keptBoth(kept: PhoneSync["status"]["kept"]): {
   const said = `Kept ${twice ? "every version" : "both versions"} of ${what}`;
   if (others.length) {
     return {
-      text: `${said}. The app doesn't list the files in ${foldersOf(others)}; once synced, they are in Dropbox.`,
+      text: isPhone
+        ? `${said}. The app doesn't list the files in ${foldersOf(others)}; once synced, they are in Dropbox.`
+        : `${said}. Look for the files in ${foldersOf(others)}.`,
       search: notes.length ? { label: one ? "Show note" : "Show note copies", words } : undefined,
     };
   }
@@ -204,8 +267,55 @@ export function keptBoth(kept: PhoneSync["status"]["kept"]): {
   return { text: said, search: { label, words } };
 }
 
+/**
+ * All that is known of a location, name and value, for its details. What
+ * isn't known is said to be, or left out: never guessed.
+ */
+export function locationFacts(
+  name: string,
+  /** Where its notes are on this device. */
+  here: string,
+  synced: (Connection & { account: Sync["status"]["account"] }) | null,
+  now = Date.now(),
+): [string, string][] {
+  const facts: [string, string][] = [["Name", name]];
+  const on: [string, string] = [`On ${THIS_DEVICE}`, here];
+  if (!synced || synced.dropbox === null) return [...facts, on];
+  const { dropbox, account, lastSynced } = synced;
+  const email = account === false ? "Email not verified yet" : (account ?? "Not known yet");
+  facts.push(["Dropbox account", email], ["Dropbox folder", syncFolderPath(dropbox)], on);
+  if (lastSynced !== null) facts.push(["Last synced", versionTime(lastSynced, now)]);
+  return facts;
+}
+
+/**
+ * How sync stands, to send to whoever helps: this app and what went wrong by
+ * kind and number. Never a note's name or words, a folder's, or whose account
+ * it is; an error's own message can hold a path, so it is left out too.
+ */
+export function syncReport(
+  { state, problems, lastSynced, progress, trying, unreachable, kept }: Sync["status"],
+  app: { version: string; system: string },
+): string {
+  const count = (p: SyncProblem) => ("count" in p ? ` (${heldFiles(p)})` : "");
+  const kinds = problems.map((p) => p.kind + count(p));
+  const times = [...new Set(kinds)].map((kind) => {
+    const n = kinds.filter((k) => k === kind).length;
+    return n > 1 ? `${kind} ×${n}` : kind;
+  });
+  return [
+    `Boojy Notes ${app.version}, ${app.system}`,
+    `Sync: ${state}${trying ? ", trying again" : ""}${unreachable ? ", Dropbox out of reach" : ""}`,
+    `Problems: ${times.join(", ") || "none"}`,
+    `Last synced: ${lastSynced === null ? "never" : new Date(lastSynced).toISOString()}`,
+    ...(progress ? [`Progress: ${progress.done} of ${progress.total}`] : []),
+    `Kept in two versions: ${kept.length}`,
+    `Copied: ${new Date().toISOString()}`,
+  ].join("\n");
+}
+
 /** Where the notes are, said where nothing syncs them. */
-export const SYNC_OFF_LINE = "On this phone only";
+export const SYNC_OFF_LINE = `On ${THIS_DEVICE} only`;
 const SIGN_IN = "Sign in again";
 const TRY = "Try again";
 const TRYING = "Trying again…";
@@ -217,7 +327,7 @@ export const UNREACHABLE = "Can't reach Dropbox at the moment.";
  * folder to put back first): the fix is the person's, and Settings says which
  * and what to do.
  */
-export const syncNeedsSettings = ({ state, problems }: PhoneSync["status"]) =>
+export const syncNeedsSettings = ({ state, problems }: Sync["status"]) =>
   state === "problem" &&
   problems.every((p) => p.kind === "folder-missing" || describeProblem(p).action === undefined);
 
@@ -226,7 +336,7 @@ export const syncNeedsSettings = ({ state, problems }: PhoneSync["status"]) =>
  * state, or what the row's tap will do about it. Short enough for the menu's
  * fixed width (HomeMenu), so it never has to be cut.
  */
-export function syncLine(status: PhoneSync["status"]): string {
+export function syncLine(status: Sync["status"]): string {
   const { state, problems, lastSynced } = status;
   if (state === "off") return SYNC_OFF_LINE;
   if (state === "problem") {

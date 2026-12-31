@@ -21,9 +21,9 @@
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
   stops uploads alone. `engine.test.ts`.
-- **Desktop sync** (`electron/sync/`, the open location's; no screen): **a download is an
-  ordinary outside edit, never claimed**; compared and written in one step (`vaultStore`).
-  Refused in a folder Dropbox's app syncs. `dropbox-sync.spec.ts`.
+- **Desktop sync** (`electron/sync/`; the open location's, behind `BOOJY_DROPBOX`): **a
+  download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
+  Refused in a folder Dropbox's app syncs; Remove forgets it. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
@@ -75,13 +75,13 @@ mid-write is lost. `write-in-flight.spec.ts`.
   a new last segment, keeps a moved one's, answers the path.
 - Rename, move: one `renameSync` after a flush, no undo; delete waits.
 - **A missing vault is never recreated**; writes refuse.
-- **Storage locations**: `open-vault` takes only a listed, present path.
-  Dropbox's only starts the picker (`pickerStart`). **One added opens once edits are saved.**
+- **Storage locations**: `open-vault` takes only a present path, listed or
+  Boojy's own in Dropbox's folder. **One added opens once edits are saved.**
   Remove never touches the folder; **Rename is a label (`vaultLabels`)**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none, edited in place (`outsideNotes.ts`), never indexed, kept in
   history or listed (`vaultNotes()`). `open-with.spec.ts`, `outside-notes.spec.ts`.
-- **Files that are not notes** are re-read on focus. `trash-file` refuses a note.
+- **Files not notes** are re-read on focus. `trash-file` refuses a note.
   `vault-switcher.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
   are kept by path**, each change applied to the file as is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no

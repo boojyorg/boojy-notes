@@ -22,6 +22,8 @@ export type VaultEntry = {
   exists: boolean;
   /** Inside a cloud-synced folder (iCloud Drive, Dropbox, Google Drive, OneDrive). */
   cloud: boolean;
+  /** The Dropbox folder Boojy Notes syncs it with, as last known; null with none (syncIPC.ts). */
+  sync?: { dropbox: string; account: string | false | null; lastSynced: number | null } | null;
 };
 
 const CLOUD_MARKERS = [

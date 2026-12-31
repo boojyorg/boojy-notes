@@ -153,14 +153,30 @@ const listVaults = (current) => {
 // a first run never made is not a vault to come back to.
 const keepIfPresent = (vaults, dir) => (fs.existsSync(dir) ? rememberVault(vaults, dir) : vaults);
 
-function registerSettingsIPC(getMainWindow, restartWatcher) {
-  // Dropbox's folders, looked for only when the user asks for Dropbox. What was
-  // found is where a picker may open (`near`): the folder itself always comes
-  // from the picker, so finding one opens and lists nothing.
+/** What a location's Dropbox sync has to do with the list (electron/sync/syncIPC.ts); a test may have none. */
+const NO_SYNC = { connectionOf: async () => null, forget: async () => {} };
+
+function registerSettingsIPC(getMainWindow, restartWatcher, sync = NO_SYNC) {
+  // Each with the Dropbox it syncs with, as it was last known; the window has
+  // the open one's as it is now.
+  const listed = (current) =>
+    Promise.all(
+      listVaults(current).map(async (v) => {
+        const known = await sync.connectionOf(v.path).catch(() => null);
+        if (!known) return { ...v, sync: null };
+        const { folder, email, lastSynced } = known;
+        return { ...v, sync: { dropbox: folder, account: email, lastSynced } };
+      }),
+    );
+  // Dropbox's folders, looked for only when the user asks for Dropbox: finding
+  // one opens and lists nothing. What was found is where a picker may open
+  // (`near`), and Boojy's own folder in it may be opened as it is.
   let offered = [];
+  let boojyFolders = [];
   ipcMain.handle("detect-dropbox", async () => {
     const found = await detectDropboxFolders();
     offered = found.map(({ root, notesDir }) => notesDir ?? root);
+    boojyFolders = found.flatMap(({ notesDir }) => notesDir ?? []);
     return found;
   });
   // Since Electron 43 a dialog with no path opens in Downloads; open beside
@@ -188,12 +204,14 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
     return dir;
   };
 
-  ipcMain.handle("list-vaults", () => listVaults(getNotesDir()));
+  ipcMain.handle("list-vaults", () => listed(getNotesDir()));
 
-  // Only a vault already in the list: the renderer never names a new path,
-  // which comes from the native picker alone. A missing one is refused, never made.
+  // Only a vault already in the list, or the Boojy folder this process found
+  // in Dropbox's: the renderer never names a new path, which else comes from
+  // the native picker alone. A missing one is refused, never made.
   ipcMain.handle("open-vault", (_event, dir) => {
-    if (typeof dir !== "string" || !isKnownVault(loadConfig().vaults, dir)) return null;
+    if (typeof dir !== "string") return null;
+    if (!isKnownVault(loadConfig().vaults, dir) && !boojyFolders.includes(dir)) return null;
     if (!fs.existsSync(dir)) return null;
     return openVault(dir);
   });
@@ -215,7 +233,7 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
     saveConfig({ ...cfg, vaults });
     // As the list spells it: a folder chosen again keeps its entry.
     const dir = vaults.find((v) => same(v, result.filePaths[0]));
-    return { dir, vaults: listVaults(current) };
+    return { dir, vaults: await listed(current) };
   });
 
   // Show in Finder for any listed location, the open one included.
@@ -231,23 +249,28 @@ function registerSettingsIPC(getMainWindow, restartWatcher) {
   ipcMain.handle("rename-vault", (_event, dir, name) => {
     const cfg = loadConfig();
     const current = getNotesDir();
-    const listed = typeof dir === "string" && (isKnownVault(cfg.vaults, dir) || same(dir, current));
-    if (listed) saveConfig({ ...cfg, vaultLabels: labelVault(cfg.vaultLabels, dir, name) });
-    return listVaults(current);
+    const ours = typeof dir === "string" && (isKnownVault(cfg.vaults, dir) || same(dir, current));
+    if (ours) saveConfig({ ...cfg, vaultLabels: labelVault(cfg.vaultLabels, dir, name) });
+    return listed(current);
   });
 
-  // Settings' Remove location…: the folder and its notes are not touched.
-  ipcMain.handle("forget-vault", (_event, dir) => {
+  // Settings' Remove location…: the folder and its notes are not touched. Its
+  // Dropbox sign-in goes, so one added again starts afresh.
+  ipcMain.handle("forget-vault", async (_event, dir) => {
     const cfg = loadConfig();
     const current = getNotesDir();
-    if (typeof dir === "string")
+    if (typeof dir === "string") {
       saveConfig({
         ...cfg,
         vaults: forgetVault(cfg.vaults, dir, current),
         // The open vault is never forgotten, so it keeps its name too.
         vaultLabels: same(dir, current) ? cfg.vaultLabels : unlabelVault(cfg.vaultLabels, dir),
       });
-    return listVaults(current);
+      if (isKnownVault(cfg.vaults, dir) && !same(dir, current)) {
+        await sync.forget(dir).catch((error) => console.error("[sync] not forgotten:", error));
+      }
+    }
+    return listed(current);
   });
 
   // First-run setup (the renderer's SetupDialog): whether to show it, and

@@ -94,11 +94,11 @@ vi.mock("@capacitor/app", () => ({
 }));
 const start = vi.hoisted(() => vi.fn(async () => {}));
 /** The Dropbox folders sync was told the other locations hold. */
-const syncTaken = vi.hoisted(() => [] as string[]);
+const syncTaken = vi.hoisted(() => ({ ask: async () => [] as { folder: string }[] }));
 vi.mock("../../src/phone/phoneSync", async (original) => ({
   ...(await original<typeof import("../../src/phone/phoneSync")>()),
-  createPhoneSync: (_files: unknown, _store: unknown, opts: { taken?: string[] }) => ({
-    taken: syncTaken.splice(0, syncTaken.length, ...(opts?.taken ?? [])),
+  createPhoneSync: (_files: unknown, _store: unknown, opts: { taken: typeof syncTaken.ask }) => ({
+    taken: (syncTaken.ask = opts.taken),
     start: () => start(),
     localChanged() {},
     status: { status: () => null, subscribe: () => () => {} },
@@ -807,9 +807,9 @@ describe("where a start keeps the notes", () => {
       // Two locations over one Dropbox folder would each take the other's notes for its own.
       it("tells sync which Dropbox folders the other locations sync with", async () => {
         await two({ "locations/work/state/binding.json": JSON.stringify({ folder: "Team" }) });
-        expect(syncTaken).toEqual(["Team"]);
+        expect(await syncTaken.ask()).toMatchObject([{ folder: "Team" }]);
         await two();
-        expect(syncTaken).toEqual([]);
+        expect(await syncTaken.ask()).toEqual([]);
       });
 
       // A list that couldn't be read opens the first location alone: written back, the rest are lost.

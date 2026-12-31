@@ -8,7 +8,7 @@ import { PAGE_PADDING } from "./pageParts";
 import { DropboxGlyph } from "../components/settings/setupParts";
 import { Step } from "./stepParts";
 import type { PhoneStorage } from "./usePhoneStorage";
-import type { PhoneSync } from "./useSyncStatus";
+import type { Sync } from "../hooks/useSyncStatus";
 
 /**
  * A first run that chose Dropbox, from the app's first frame until the connect
@@ -17,13 +17,7 @@ import type { PhoneSync } from "./useSyncStatus";
  * left or failed, it goes and Home is there. Back while it waits leaves the
  * notes on the phone alone.
  */
-export default function FirstConnect({
-  sync,
-  storage,
-}: {
-  sync: PhoneSync;
-  storage: PhoneStorage;
-}) {
+export default function FirstConnect({ sync, storage }: { sync: Sync; storage: PhoneStorage }) {
   const { theme } = useTheme();
   const pageRef = useRef<HTMLDivElement>(null);
   const asking = !!(sync.choosing || sync.confirming);

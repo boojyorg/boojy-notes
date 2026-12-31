@@ -16,18 +16,20 @@ import type { DropboxFolder } from "../../electron/dropboxFolders";
 import type { VaultEntry } from "../../electron/vaults";
 import type { HeldAnswers } from "../sync/engine";
 import type { FolderContents } from "../sync/syncFolder";
-import type { SyncStatus } from "../sync/syncStatus";
+import type { SyncProblem, SyncStatus } from "../sync/syncStatus";
 import type { Note } from "./notes";
 
 export type { DropboxFolder, OtherFile, SpellingState, UntouchedNote, VaultEntry };
 
 /** How a call to Dropbox sync ended; `reason` is the error's name (`SignInCancelled`, `InsideDropboxError`). */
-export type SyncOutcome = { ok: true } | { ok: false; reason: string; message: string };
+export type SyncOutcome =
+  | { ok: true }
+  | { ok: false; reason: string; message: string; problem?: SyncProblem };
 
 /** What a connect asks the window, answered by `dropbox.answer(id, …)`; null leaves the connect. */
 export type SyncQuestion =
   /** Which folder in Apps/Boojy Notes: one of these, "" for all of it, or a new name. */
-  | { id: number; kind: "folder"; folders: string[] }
+  | { id: number; kind: "folder"; folders: string[]; taken: string[] }
   /** "connect" or "other-account"; what the two folders hold follows (`onContents`). */
   | { id: number; kind: "confirm"; account: string | null; folder: string };
 
@@ -64,7 +66,7 @@ declare global {
       /** Dropbox's folders on this computer, looked for on each call; opens and saves nothing. */
       detectDropbox: () => Promise<DropboxFolder[]>;
       listVaults: () => Promise<VaultEntry[]>;
-      /** Only a vault already listed and present; null otherwise. */
+      /** Only a vault already listed, or Boojy's folder `detectDropbox` found, and present; null otherwise. */
       openVault: (dir: string) => Promise<string | null>;
       forgetVault: (dir: string) => Promise<VaultEntry[]>;
       /** The vault's name in the app alone (empty clears it); the folder keeps its own. */
@@ -281,12 +283,14 @@ declare global {
       getAutoUpdate: () => Promise<boolean>;
       onUpdateStatus: (callback: (status: UpdateStatus) => void) => Unsubscribe;
 
-      /** Dropbox sync for the open storage location (electron/sync/). No screen offers it yet. */
-      dropbox: {
+      /** Dropbox sync for the open storage location (electron/sync/), where the app offers it. */
+      dropbox?: {
         status: () => Promise<SyncStatus>;
         onStatus: (callback: (status: SyncStatus) => void) => Unsubscribe;
         connect: () => Promise<SyncOutcome>;
         leaveConnect: () => Promise<void>;
+        /** Dropbox's sign-in page again, while one is waited for. */
+        openPage: () => Promise<void>;
         onQuestion: (callback: (question: SyncQuestion) => void) => Unsubscribe;
         onContents: (
           callback: (found: { id: number; contents: FolderContents }) => void,
@@ -317,8 +321,8 @@ declare global {
       selectWordAt: (x: number, y: number) => Promise<void>;
       /** The address the page loads a vault file from, given its vault path (src/utils/attachmentUrl.js). */
       attachmentAddress: (rel: string) => string;
-      /** Sync's state and Dropbox's connection, for Home's folder row (src/phone/useSyncStatus.ts). */
-      sync: import("../phone/useSyncStatus").PhoneSyncAPI;
+      /** Sync's state and Dropbox's connection, for Home's folder row (src/hooks/useSyncStatus.ts). */
+      sync: import("../hooks/useSyncStatus").SyncAPI;
       /** The phone's storage locations (src/phone/locations.ts); opening or adding one starts the app again. */
       locations: {
         /** The list as the start found it, for the first frame; `list` reads it as it is now. */

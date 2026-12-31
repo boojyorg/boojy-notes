@@ -35,7 +35,9 @@ export function splitLocation(dir: string): { parent: string; name: string } {
  * app goes instead. Not the danger colour: nothing is deleted.
  */
 export function removeLocationPrompt(vault: StorageLocation, next?: StorageLocation | null) {
-  const stays = `The folder and its notes stay in ${locationPath(vault.path)}.`;
+  const stays = `The folder and its notes stay in ${locationPath(vault.path)}.${
+    vault.sync ? " It stops syncing, and nothing in Dropbox changes." : ""
+  }`;
   if (next) {
     return {
       title: `Remove "${vault.name}" from Boojy Notes?`,

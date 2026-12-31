@@ -2,6 +2,7 @@ import path from "node:path";
 import { app, type BrowserWindow, ipcMain, net, powerMonitor, safeStorage, shell } from "electron";
 import type { HeldAnswers } from "../../src/sync/engine";
 import type { ConnectAnswer, ConnectQuestions } from "../../src/sync/syncFolder";
+import type { SyncProblem } from "../../src/sync/syncStatus";
 import { FOLDER_STYLES_FILE } from "../../src/utils/folderStyles.js";
 import { PINS_FILE } from "../../src/utils/pinned.js";
 import { detectDropboxFolders } from "../dropboxFolders.js";
@@ -9,7 +10,7 @@ import { folderStylesChanged } from "../folderStyles.js";
 import { pinsChanged } from "../pinned.js";
 import { createDesktopSync } from "./desktopSync";
 import { dropboxFetch } from "./dropboxFetch";
-import { signInPage } from "./signInPage";
+import { createSignInPage } from "./signInPage";
 
 /** How long quitting waits for the last words to be sent. */
 const QUIT_SETTLE_MS = 5000;
@@ -22,11 +23,17 @@ const COMPUTER: Record<string, string> = { darwin: "Mac", win32: "Windows", linu
  * (`sync-question`), which answers each by its number; a new connect, a
  * cancel or a page loading afresh leaves the one before.
  */
-export function registerSync(getMainWindow: () => BrowserWindow | null) {
+export function registerSync(
+  getMainWindow: () => BrowserWindow | null,
+  /** Every storage location in the list, by its folder. */
+  locations: () => string[],
+) {
   const tell = (channel: string, payload: unknown) =>
     getMainWindow()?.webContents.send(channel, payload);
 
+  const { signInPage, openAgain } = createSignInPage((url) => shell.openExternal(url));
   const sync = createDesktopSync({
+    locations,
     stateDir: path.join(app.getPath("userData"), "sync"),
     sealer: {
       available: () =>
@@ -43,7 +50,7 @@ export function registerSync(getMainWindow: () => BrowserWindow | null) {
         // Never in an installed app: the sign-in would go wherever it says.
         app.isPackaged ? undefined : process.env.BOOJY_TEST_DROPBOX,
       ),
-      signInPage: signInPage((url) => shell.openExternal(url)),
+      signInPage,
     },
     trash: (file) => shell.trashItem(file),
     dropboxFolders: async () => (await detectDropboxFolders()).map(({ root }) => root),
@@ -71,8 +78,8 @@ export function registerSync(getMainWindow: () => BrowserWindow | null) {
       tell("sync-question", { id, ...body });
     });
   const questions = (leave: AbortSignal): ConnectQuestions => ({
-    folder: async (folders) => {
-      const answer = await question(leave, { kind: "folder", folders });
+    folder: async (folders, taken) => {
+      const answer = await question(leave, { kind: "folder", folders, taken });
       return typeof answer === "string" ? answer : null;
     },
     confirm: async ({ account, folder, contents }) => {
@@ -91,8 +98,8 @@ export function registerSync(getMainWindow: () => BrowserWindow | null) {
       await work();
       return { ok: true };
     } catch (error) {
-      const { name, message } = error as Error;
-      return { ok: false, reason: name, message };
+      const { name, message, problem } = error as Error & { problem?: SyncProblem };
+      return { ok: false, reason: name, message, problem };
     }
   };
 
@@ -105,6 +112,7 @@ export function registerSync(getMainWindow: () => BrowserWindow | null) {
   });
   const leave = () => connecting?.abort();
   ipcMain.handle("sync-leave-connect", leave);
+  ipcMain.handle("sync-open-page", openAgain);
   ipcMain.handle("sync-answer", (_event, id: number, answer: unknown) => waiting.get(id)?.(answer));
   ipcMain.handle("sync-disconnect", () => outcome(() => sync.disconnect()));
   ipcMain.handle("sync-sign-in-again", () => outcome(() => sync.signInAgain()));
@@ -123,9 +131,12 @@ export function registerSync(getMainWindow: () => BrowserWindow | null) {
 
   return {
     open: (dir: string) => {
-      leave();
+      // The same one again is setup making its folder, part-way through its connect.
+      if (!sync.isOpen(dir)) leave();
       return sync.open(dir);
     },
+    connectionOf: sync.connectionOf,
+    forget: sync.forget,
     localChanged: sync.localChanged,
     noteRestored: sync.noteRestored,
     leaveConnect: leave,

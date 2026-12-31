@@ -185,21 +185,26 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getAutoUpdate: () => ipcRenderer.invoke("get-auto-update"),
   onUpdateStatus: subscribe("update-status"),
 
-  // Dropbox sync for the open storage location (electron/sync/). No screen
-  // offers it yet.
-  dropbox: {
-    status: () => ipcRenderer.invoke("sync-status"),
-    onStatus: subscribe("sync-status-changed"),
-    connect: () => ipcRenderer.invoke("sync-connect"),
-    leaveConnect: () => ipcRenderer.invoke("sync-leave-connect"),
-    onQuestion: subscribe("sync-question"),
-    onContents: subscribe("sync-contents"),
-    answer: (id, answer) => ipcRenderer.invoke("sync-answer", id, answer),
-    disconnect: () => ipcRenderer.invoke("sync-disconnect"),
-    signInAgain: () => ipcRenderer.invoke("sync-sign-in-again"),
-    syncNow: () => ipcRenderer.invoke("sync-now"),
-    answerHeld: (answers) => ipcRenderer.invoke("sync-answer-held", answers),
-  },
+  // Dropbox sync for the open storage location (electron/sync/). Its being
+  // here is what has the window offer it. Not everyone's yet: to try it, start
+  // the app with BOOJY_DROPBOX=1.
+  dropbox:
+    process.env.BOOJY_DROPBOX === "1"
+      ? {
+          status: () => ipcRenderer.invoke("sync-status"),
+          onStatus: subscribe("sync-status-changed"),
+          connect: () => ipcRenderer.invoke("sync-connect"),
+          leaveConnect: () => ipcRenderer.invoke("sync-leave-connect"),
+          openPage: () => ipcRenderer.invoke("sync-open-page"),
+          onQuestion: subscribe("sync-question"),
+          onContents: subscribe("sync-contents"),
+          answer: (id, answer) => ipcRenderer.invoke("sync-answer", id, answer),
+          disconnect: () => ipcRenderer.invoke("sync-disconnect"),
+          signInAgain: () => ipcRenderer.invoke("sync-sign-in-again"),
+          syncNow: () => ipcRenderer.invoke("sync-now"),
+          answerHeld: (answers) => ipcRenderer.invoke("sync-answer-held", answers),
+        }
+      : undefined,
 
   // Window
   setWindowTitle: (title) => ipcRenderer.send("set-window-title", title),
