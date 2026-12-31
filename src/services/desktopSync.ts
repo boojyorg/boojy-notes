@@ -34,7 +34,6 @@ export function createDesktopSyncAPI(bridge: Bridge): SyncAPI {
   );
 
   return {
-    paged: true,
     status: () => latest,
     subscribe(listener) {
       listeners.add(listener);

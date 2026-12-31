@@ -36,6 +36,9 @@ const sync = (over: Partial<Sync> = {}): Sync => ({
   status: OFF,
   choosing: null,
   confirming: null,
+  // A question is only ever asked by a connect under way.
+  joining: !!(over.choosing || over.confirming),
+  leaveConnect: vi.fn(),
   syncNow: vi.fn(),
   answerHeld: vi.fn(),
   signInAgain: vi.fn(async () => {}),

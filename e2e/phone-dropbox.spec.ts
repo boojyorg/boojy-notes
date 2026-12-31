@@ -624,6 +624,34 @@ for (const [name, onPhone, inDropbox, says, does] of cases) {
   });
 }
 
+test("a connect from Locations waits on a page of its own, which Back leaves, never on Locations", async ({
+  page,
+}) => {
+  const dropbox = await fakeDropbox(page, ["Personal"]);
+  await openPhone(page, FILES);
+  await openLocations(page);
+  await startConnect(page);
+  // Back from the browser, with Dropbox slow to say who it is.
+  const release = dropbox.hold("users/get_current_account");
+  await dropbox.signIn(ALEX);
+  await expect.poll(() => dropbox.calls).toContain("users/get_current_account");
+  await expect(waiting(page)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape"); // Android's Back
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Locations" })).toBeVisible();
+  await expect(main(page)).toContainText("On this phone only");
+  release();
+
+  // Begun again, the questions come over the wait, and the answer ends at Locations.
+  await startConnect(page);
+  await expect(waiting(page)).toBeVisible();
+  await dropbox.signIn(ALEX, 2);
+  await page.getByText("Personal", { exact: true }).click();
+  await confirm(page).getByRole("button", { name: "Connect" }).click();
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(main(page)).toContainText(ALEX.email);
+});
+
 test("a connect can be left while the folders are still being looked at", async ({ page }) => {
   const dropbox = await fakeDropbox(page);
   await openPhone(page, FILES);

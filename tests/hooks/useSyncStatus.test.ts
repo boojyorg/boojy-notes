@@ -710,13 +710,15 @@ describe("a first run that chose Dropbox", () => {
     expect(onConnectLeft).toHaveBeenCalledOnce();
   });
 
-  it("a connect from Settings never puts that page up", async () => {
+  it("a connect from Settings has that page up too", async () => {
     const { sync } = fakeSync(status("off"));
     sync.connect.mockImplementation(() => new Promise(() => {}));
     api = { sync };
     const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
     await act(async () => void result.current?.connect());
     expect(sync.connect).toHaveBeenCalledOnce();
+    expect(result.current?.joining).toBe(true);
+    await act(async () => result.current?.leaveConnect());
     expect(result.current?.joining).toBe(false);
   });
 });
