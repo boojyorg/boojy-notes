@@ -25,28 +25,49 @@ import { expect, test } from "@playwright/test";
 const THEIRS = "Start.\n\nTheirs, from Dropbox.\n";
 const copyOf = (name: string) => `${copyTitle(name)}.md`;
 
-/** The next whole-vault read finds `text` in `file`. */
-async function editJustBeforeReread(h: AppHandle, file: string, text: string) {
+/**
+ * The next whole-vault read waits for `edit()`, then finds `text` in `file`:
+ * what is typed once it has `begun` is typed before the outside edit, and a
+ * save that falls due meanwhile waits for that edit, whatever the machine's speed.
+ */
+async function editDuringReread(h: AppHandle, file: string, text: string) {
   await h.app.evaluate(
     ({ ipcMain }, { file, text }) => {
       type Handler = (...args: unknown[]) => unknown;
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
         ._invokeHandlers;
       const read = handlers.get("read-all-notes")!;
-      const g = globalThis as unknown as { reread: Promise<void> };
-      g.reread = new Promise((done) => {
-        handlers.set("read-all-notes", async (...args) => {
-          handlers.set("read-all-notes", read);
-          process.getBuiltinModule("node:fs").writeFileSync(file, text);
-          const notes = await read(...args);
-          done();
-          return notes;
-        });
+      const write = handlers.get("write-note")!;
+      const begun = Promise.withResolvers<void>();
+      const typed = Promise.withResolvers<void>();
+      const edited = Promise.withResolvers<void>();
+      const edit = () => {
+        typed.resolve();
+        return edited.promise;
+      };
+      Object.assign(globalThis, { reread: { begun: begun.promise, edit } });
+      handlers.set("read-all-notes", async (...args) => {
+        handlers.set("read-all-notes", read);
+        begun.resolve();
+        await typed.promise;
+        process.getBuiltinModule("node:fs").writeFileSync(file, text);
+        const notes = await read(...args);
+        handlers.set("write-note", write);
+        edited.resolve();
+        return notes;
+      });
+      handlers.set("write-note", async (...args) => {
+        await edited.promise;
+        return write(...args);
       });
     },
     { file, text },
   );
-  return () => h.app.evaluate(() => (globalThis as unknown as { reread: Promise<void> }).reread);
+  type Reread = { reread: { begun: Promise<void>; edit: () => Promise<void> } };
+  return {
+    begun: () => h.app.evaluate(() => (globalThis as unknown as Reread).reread.begun),
+    edit: () => h.app.evaluate(() => (globalThis as unknown as Reread).reread.edit()),
+  };
 }
 
 /**
@@ -113,11 +134,11 @@ test("A1: another note deleted outside, the open one edited outside, then the ap
   const h = await launchApp({ "Essay.md": "Start.\n", "Other.md": "Other.\n" });
   try {
     await h.openNote("Essay");
-    const reread = await editJustBeforeReread(h, h.vault.file("Essay.md"), THEIRS);
+    const reread = await editDuringReread(h, h.vault.file("Essay.md"), THEIRS);
     fs.unlinkSync(h.vault.file("Other.md"));
-    await sleep(150);
+    await reread.begun();
     await typeAtEnd(h.page, " mine");
-    await reread();
+    await reread.edit();
     await sleep(40); // the window has the answer; the watcher waits 300 ms for Essay
     await h.page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await sleep(SETTLE_MS * 2);
@@ -147,12 +168,13 @@ test("A3: the same after an earlier save this session, when Version History woul
   try {
     await h.openNote("Essay");
     await typeAtEnd(h.page, " saved");
+    await expect.poll(() => h.vault.read("Essay.md")).toBe("Start. saved\n");
     await sleep(SETTLE_MS);
-    const reread = await editJustBeforeReread(h, h.vault.file("Essay.md"), THEIRS);
+    const reread = await editDuringReread(h, h.vault.file("Essay.md"), THEIRS);
     fs.unlinkSync(h.vault.file("Other.md"));
-    await sleep(150);
+    await reread.begun();
     await typeAtEnd(h.page, " mine");
-    await reread();
+    await reread.edit();
     await sleep(40);
     await h.page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await sleep(SETTLE_MS * 2);
