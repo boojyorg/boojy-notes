@@ -317,22 +317,54 @@ test("at a larger interface size the line still lies in the gap, in Dark too", a
   }
 });
 
+/**
+ * A settle is over in 150 ms, less than a slow machine takes to answer after
+ * the release, so each is recorded as it starts: the pin that moves, and where
+ * every pin is drawn at that moment.
+ */
+type Settle = { pin: string; tops: Record<string, number> };
+
+async function recordSettles(page: Page) {
+  await page.evaluate(() => {
+    const seen: Settle[] = [];
+    Object.assign(window, { __settles: seen });
+    const nameOf = (el: Element) => (el as HTMLElement).innerText.trim();
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = real.call(this, frames, options);
+      if (this.matches("[data-pinned-id]")) {
+        const all = [...document.querySelectorAll("[data-pinned-id]")];
+        const tops = all.map((el) => [nameOf(el), el.getBoundingClientRect().y]);
+        seen.push({ pin: nameOf(this), tops: Object.fromEntries(tops) });
+      }
+      return animation;
+    };
+  });
+}
+/** The settles started since last asked. */
+const settles = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __settles: Settle[] }).__settles.splice(0));
+
 test("with motion on, a new pin opens its own room and the rows settle; nothing moved before the release", async () => {
   const h = await launchApp(FILES, { motion: true });
   try {
     await pinNotes(h.page, ["Alpha", "Beta"]);
     const rootAt = (await box(root(h.page))).y;
     const b = await box(pinRow(h.page, "Beta"));
-    const pitch = b.y - (await box(pinRow(h.page, "Alpha"))).y;
+    const a = await box(pinRow(h.page, "Alpha"));
+    const pitch = b.y - a.y;
+    await recordSettles(h.page);
     await carry(h.page, treeNote(h.page, "Gamma"), await above(pinRow(h.page, "Beta")));
     await sleep(250);
     expect((await box(root(h.page))).y).toBe(rootAt);
     expect((await box(pinRow(h.page, "Beta"))).y).toBe(b.y);
+    expect(await settles(h.page)).toEqual([]);
     await h.page.mouse.up();
-    // Settling: the new row is growing, so Beta is not yet a whole row down.
-    expect(await pinRow(h.page, "Gamma").evaluate((e) => e.getAnimations().length)).toBeGreaterThan(
-      0,
-    );
+    // The new row alone moves, growing from nothing: Beta starts from its old place.
+    const [grown, ...others] = await settles(h.page);
+    expect(others).toEqual([]);
+    expect(grown.pin).toBe("Gamma");
+    expect(Math.abs(grown.tops.Beta - b.y)).toBeLessThan(1);
     await expect.poll(async () => (await box(pinRow(h.page, "Beta"))).y).toBe(b.y + pitch);
     await expect.poll(async () => (await box(root(h.page))).y).toBe(rootAt + pitch);
     expect(await order(h.page)).toEqual(["Alpha", "Gamma", "Beta"]);
@@ -341,9 +373,12 @@ test("with motion on, a new pin opens its own room and the rows settle; nothing 
     await carry(h.page, treeNote(h.page, "Beta"), await above(pinRow(h.page, "Alpha")));
     await h.page.mouse.up();
     expect(await order(h.page)).toEqual(["Beta", "Alpha", "Gamma"]);
-    expect(await pinRow(h.page, "Alpha").evaluate((e) => e.getAnimations().length)).toBeGreaterThan(
-      0,
-    );
+    const travelled = await settles(h.page);
+    expect(travelled.map((s) => s.pin)).toEqual(["Beta", "Alpha", "Gamma"]);
+    // Each starts from where it was: Alpha, Gamma, Beta, a row apart.
+    const was = { Alpha: a.y, Gamma: b.y, Beta: b.y + pitch };
+    for (const { pin, tops } of travelled)
+      expect(Math.abs(tops[pin] - was[pin as keyof typeof was])).toBeLessThan(1);
     await expect.poll(async () => (await box(root(h.page))).y).toBe(rootAt + pitch);
   } finally {
     await h.close();
