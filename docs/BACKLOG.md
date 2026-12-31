@@ -654,7 +654,7 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
   syncing while saying it is up to date, so Boojy may need to notice a synced vault gone quiet.
 - **Sync on the web** (Dropbox or the second route through an https sign-in): separately
   scoped, not part of 1.0. The engine is browser-capable as written (plain `fetch`,
-  `crypto.subtle`); what a device adds is a `SyncDevice` (`src/phone/phoneSync.ts` is Android's). Until the web app, the
+  `crypto.subtle`); what a device adds is a `SyncDevice` (`src/phone/phoneSync.ts` is Android's, `electron/sync/` the desktop's). Until the web app, the
   dev build's one `localStorage` blob (`useAppPersistence.js`) stays: it lets `pnpm dev:web`
   survive a reload.
 - **The phone, the rest.** Mobile shell: Capacitor (#353), because the editor keeps the

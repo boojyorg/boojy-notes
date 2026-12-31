@@ -358,6 +358,11 @@ export function describeProblem(problem: SyncProblem): {
         action: "retry",
       };
     case "case":
+      if (new Set(problem.paths.map((p) => p.normalize("NFC"))).size === 1) {
+        return {
+          text: `Two files are named “${problem.paths[0]}”, with the accents stored differently, so they can't both sync. Rename one on dropbox.com.`,
+        };
+      }
       return {
         text: `${problem.paths.map((p) => `“${p}”`).join(" and ")} differ only in capitals, so Dropbox can't keep both. Rename one.`,
       };
@@ -370,6 +375,14 @@ export function describeProblem(problem: SyncProblem): {
     case "unavailable":
       return {
         text: `Dropbox won't let this phone download “${problem.path}”, so it may be missing or out of date here. Check it on dropbox.com.`,
+      };
+    case "blocked":
+      return {
+        text: `Boojy Notes can't open or change “${problem.path}”. Another app may be using it, or its permissions may not allow it.`,
+      };
+    case "unholdable":
+      return {
+        text: `“${problem.path}” has a name this computer can't use, so it is only in Dropbox. Rename it on another device or on dropbox.com.`,
       };
     case "all-deleted":
       // No action here: the choice is two, one of them a removal, and the location's menu holds both.

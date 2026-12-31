@@ -59,9 +59,10 @@ let attachmentsChangedTimer = null;
 
 /**
  * Start (or restart) the file watcher on the notes directory.
- * Sends `file-changed` / `file-deleted` events to the renderer.
+ * Sends `file-changed` / `file-deleted` events to the renderer. `onAny` hears
+ * of every path that changed, whoever changed it (sync).
  */
-function startWatcher(getNotesDir, getMainWindow) {
+function startWatcher(getNotesDir, getMainWindow, onAny = () => {}) {
   // A missing vault is not made here: see `getNotesDir` in settingsManager.
   const notesDir = getNotesDir();
 
@@ -105,6 +106,8 @@ function startWatcher(getNotesDir, getMainWindow) {
     return;
   }
   watcher.on("error", (error) => trace("M", "watcher error", String(error)));
+
+  watcher.on("all", (_event, filePath) => onAny(filePath));
 
   if (traceEnabled) {
     watcher.on("all", (event, filePath) => {

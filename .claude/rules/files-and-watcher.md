@@ -11,30 +11,27 @@
 - **Phone notes in a picked folder**: saves journalled, newest per path, **copied in
   by Android** (`largeWrites.test.ts`); one cut short reads as its save (`cutShort.test.ts`), **finished only in its own folder**, else
   a copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
-  **calls bounded by bytes, a failed read no deletion** (`readEach`,
-  `folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
+  **calls bounded by bytes, a failed read no deletion** (`folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **Typing whose save fails is kept in app storage**
   (`unsaved.ts`), put back at the next start, never over other text; until kept, no
   restart. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
   `moveToFolder.test.ts`.
-- Phone Recents: edit times by hash. `editTimes.test.ts`.
-- Phone locations open by restart; none share. `locations.test.ts`.
+- Phone: Recents' edit times by hash; locations open by restart, none share.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
-  stops uploads alone. Report proven progress. `engine.test.ts`, `syncStatus.test.ts`.
-- Desktop claims saves, not sync.
-- Undo Move to new note trashes an unchanged file.
+  stops uploads alone. `engine.test.ts`.
+- **Desktop sync** (`electron/sync/`, the open location's; no screen): **a download is an
+  ordinary outside edit, never claimed**; compared and written in one step (`vaultStore`).
+  Refused in a folder Dropbox's app syncs. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
 
 **One watch per vault** (`treeWatcher.ts`).
-`watcher-scale.spec.ts`.
 
 - **`write-note` echoes match bytes, however late**. A changed or gone file ends it.
-- **An unlink the app causes** is claimed once. A
-  Trash move's end looks again (`unlinkDone`).
+- **An unlink the app causes** is claimed once; a Trash move's end looks again.
 - A folder rename, removal or copy is the one timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
 - **A sync folder**: a version renamed over a note is an outside edit, a conflicted copy its

@@ -20,6 +20,8 @@ export function onFolderStylesChanged(listener: () => void) {
   changed = listener;
 }
 
+export const folderStylesChanged = () => changed();
+
 export const readFolderStyles = (notesDir: string): FolderStyles =>
   parseFolderStyles(readVaultFile(notesDir, FOLDER_STYLES_FILE));
 

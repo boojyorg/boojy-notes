@@ -753,8 +753,9 @@ function keepSeenSoon(ms = 3000) {
  * the events those operations cause are recognised as the app's own:
  * `claimWrite(path, body)` after a write, `claimUnlink(path)` before an
  * unlink or rename-away the app makes (`releaseUnlinkClaim` when it fails).
+ * `noteRestored` tells sync of a note put back from Recently Deleted.
  */
-function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
+function registerNoteFileIPC(getMainWindow, getNotesDir, watcher, noteRestored = async () => {}) {
   ipcMain.handle("get-notes-dir", () => getNotesDir());
 
   ipcMain.handle("read-all-notes", () => {
@@ -1133,7 +1134,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     }),
   );
 
-  ipcMain.handle("restore-deleted-note", (_event, id) => {
+  ipcMain.handle("restore-deleted-note", async (_event, id) => {
     if (typeof id !== "string") return null;
     const found = history.deletedText(id);
     if (!found) return null;
@@ -1143,7 +1144,10 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher) {
     if (!target || !target.endsWith(".md")) return null;
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const finalPath = ensureUniqueFilePath(target);
-    writeFileAtomic(finalPath, found.text);
+    // Before the file is there: a pass that finds it must know it is no leftover.
+    await noteRestored(path.relative(notesDir, finalPath).split(path.sep).join("/"));
+    // Free when it was asked for: a file that has come since is not written over.
+    writeFileAtomic(finalPath, found.text, { replacing: null });
     watcher.claimWrite(finalPath, found.text);
     _idIndex[id] = path.relative(notesDir, finalPath);
     saveIndex(notesDir);

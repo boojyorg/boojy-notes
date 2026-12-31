@@ -66,7 +66,7 @@ src/
 ├── constants/          # themes.js (the only colour authority), layout.js, slash commands, z-index
 ├── tokens/  styles/    # motion, rhythm, type; shared style fragments
 └── types/              # notes.ts (Block/Note/NoteData), global.d.ts (window.electronAPI)
-electron/               # main process: IPC, file I/O, watcher, OS trash, folders, menu
+electron/               # main process: IPC, file I/O, watcher, OS trash, folders, menu; sync/ (Dropbox)
 android/                # the Capacitor Android project (dev/android/run.mjs builds it)
 tests/  e2e/            # unit tests + preservation corpus; Playwright (e2e/electron/ = real app)
 dev/                    # dev-only tooling (?tweak, wordmarks.sh); never bundled
