@@ -14,11 +14,13 @@ import { PAGE_PADDING, PageHead } from "./pageParts";
 export default function ChooseSyncFolder({
   folders,
   taken,
+  account,
   onAnswer,
 }: {
   folders: string[];
   /** The Dropbox folders this phone's other locations sync with: shown, never offered. */
   taken: string[];
+  account: string | null;
   onAnswer: (folder: string | null) => void;
 }) {
   const { theme } = useTheme();
@@ -43,7 +45,7 @@ export default function ChooseSyncFolder({
       }}
     >
       <PageHead title="Dropbox folder" onBack={() => onAnswer(null)} />
-      <FolderChoices folders={folders} taken={taken} onAnswer={onAnswer} />
+      <FolderChoices folders={folders} taken={taken} account={account} onAnswer={onAnswer} />
     </div>
   );
 }

@@ -13,11 +13,9 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   SETTLE_MS,
   type AppHandle,
-  answerPicker,
   appGround,
   dropboxSays,
   launchApp,
-  pickerStarts,
   sleep,
   waitForFile,
 } from "./harness";
@@ -177,45 +175,38 @@ const dropboxStep = async (h: AppHandle) => {
 };
 const configFile = (h: AppHandle) => path.join(h.userData, "config.json");
 
-test("Sync with Dropbox shows each account's folder; only the picker chooses, and a folder inside can be it", async () => {
+test("Sync with Dropbox offers each account's folder; one press uses it, and nothing before that", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
     const mine = dropboxFolder(h, "Dropbox (Personal)");
     const work = dropboxFolder(h, "Dropbox (Acme)");
-    const inside = path.join(mine.dir, "Phone");
-    fs.mkdirSync(inside);
-    fs.writeFileSync(path.join(inside, "From the phone.md"), "Hello from the phone.\n");
+    fs.writeFileSync(path.join(mine.dir, "From the phone.md"), "Hello from the phone.\n");
     dropboxSays(h, { personal: mine.root, business: work.root });
 
-    const guide = await dropboxStep(h);
-    const rows = guide.getByRole("list", { name: "Dropbox folders" }).getByRole("listitem");
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText(mine.dir);
-    await expect(rows.nth(1)).toContainText(work.dir);
-
-    // Found, shown, and a picker left: nothing is chosen, saved or made.
-    await answerPicker(h, null);
-    await rows.nth(0).getByRole("button").click();
-    await expect.poll(() => pickerStarts(h)).toEqual([mine.dir]);
+    const step = await dropboxStep(h);
+    const folders = step.getByTestId("dropbox-use-folder");
+    await expect(folders).toHaveCount(2);
+    await expect(folders.nth(0)).toContainText("Dropbox (Personal)");
+    await expect(folders.nth(1)).toContainText("Dropbox (Acme)");
     await sleep(SETTLE_MS);
-    await expect(guide).toBeVisible();
     expect(fs.existsSync(configFile(h))).toBe(false);
     expect(fs.existsSync(path.join(h.documents, "Boojy"))).toBe(false);
 
     // Back, and in again: it looks again and still chooses nothing.
-    await guide.getByRole("button", { name: "Back" }).click();
+    await step.getByRole("button", { name: "Back" }).click();
     const welcome = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
     await expect(welcome.getByTestId("notes-folder-path")).toHaveText(/Boojy[\\/]Notes$/);
     await dropboxStep(h);
 
-    await answerPicker(h, inside);
-    await rows.nth(0).getByRole("button").click();
-    await expect(guide).toHaveCount(0);
+    await folders.nth(0).click();
+    await expect(step).toHaveCount(0);
     await expect(h.page.getByRole("treeitem").filter({ hasText: "From the phone" })).toBeVisible();
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
     expect(fs.existsSync(path.join(h.documents, "Boojy"))).toBe(false);
-    expect(config(h.userData)).toEqual({ notesDir: inside, setupDone: true, vaults: [inside] });
-    expect(fs.readdirSync(inside).filter((f) => f.endsWith(".md"))).toEqual(["From the phone.md"]);
+    expect(config(h.userData)).toEqual({ notesDir: mine.dir, setupDone: true, vaults: [mine.dir] });
+    expect(fs.readdirSync(mine.dir).filter((f) => f.endsWith(".md"))).toEqual([
+      "From the phone.md",
+    ]);
     expect(fs.readdirSync(work.dir)).toEqual([]);
     expect(h.pageErrors).toEqual([]);
   } finally {
@@ -230,12 +221,12 @@ test("on a slow machine the caret waits for the chosen folder's draft, and typin
     fs.writeFileSync(path.join(dir, "From the phone.md"), "Hello from the phone.\n");
     dropboxSays(h, { personal: root });
     const guide = await dropboxStep(h);
-    await expect(guide.getByRole("status")).toContainText(dir);
-    await answerPicker(h, dir);
+    const use = guide.getByTestId("dropbox-use-folder");
+    await expect(use).toBeVisible();
     // Slowed, setup ends before the draft that replaces the empty app's is drawn.
     const cdp = await h.page.context().newCDPSession(h.page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
-    await guide.getByRole("button", { name: "Choose folder" }).click();
+    await use.click();
     await expect(guide).toHaveCount(0);
     await expect(h.page.getByRole("textbox", { name: "Note title" })).toBeFocused();
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -295,58 +286,23 @@ for (const how of ["start", "dismiss"] as const) {
   });
 }
 
-test("Escape on the Dropbox step is Back: setup goes on, and the choice has the focus", async () => {
+test("Escape on the Dropbox step is Back, and the keyboard alone uses the folder", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
-    const guide = await dropboxStep(h);
-    await expect(guide.getByRole("button", { name: "Choose folder" })).toBeFocused();
+    const { root, dir } = dropboxFolder(h, "Dropbox");
+    dropboxSays(h, { personal: root });
+    const step = await dropboxStep(h);
+    await expect(step.getByTestId("dropbox-use-folder")).toBeFocused();
     await h.page.keyboard.press("Escape");
-    await expect(guide).toHaveCount(0);
+    await expect(step).toHaveCount(0);
     await expect(h.page.getByRole("button", { name: DROPBOX })).toBeFocused();
     expect(fs.existsSync(configFile(h))).toBe(false);
 
-    // The keyboard alone: in again, and out to the picker.
     await h.page.keyboard.press("Enter");
-    await expect(guide.getByRole("status")).toContainText(/No Dropbox folder found/);
-    await answerPicker(h, null);
+    await expect(step.getByTestId("dropbox-use-folder")).toBeFocused();
     await h.page.keyboard.press("Enter");
-    // Nothing was found, so it starts where any choice does.
-    await expect.poll(() => pickerStarts(h)).toEqual([path.join(h.documents, "Boojy")]);
-    await expect(guide).toBeVisible();
-    expect(h.pageErrors).toEqual([]);
-  } finally {
-    await h.close();
-  }
-});
-
-test("with no Dropbox, a stale one or no notes folder in it, the picker still chooses", async () => {
-  const h = await launchApp({}, { firstRun: true });
-  try {
-    const none = /No Dropbox folder found/;
-    const guide = await dropboxStep(h);
-    await expect(guide.getByRole("status")).toContainText(none);
-    await guide.getByRole("button", { name: "Back" }).click();
-
-    dropboxSays(h, { personal: path.join(h.root, "Gone") });
-    await dropboxStep(h);
-    await expect(guide.getByRole("status")).toContainText(none);
-    await guide.getByRole("button", { name: "Back" }).click();
-
-    // Apps in another language: Dropbox's own folder is where the picker opens.
-    const translated = dropboxFolder(h, "Dropbox", ["Anwendungen", "Boojy Notes"]);
-    dropboxSays(h, { personal: translated.root });
-    await dropboxStep(h);
-    await expect(guide.getByRole("status")).toContainText("No Boojy Notes folder seen in Apps");
-    await answerPicker(h, null);
-    const choose = guide.getByRole("button", { name: "Choose folder" });
-    await choose.click();
-    await expect.poll(() => pickerStarts(h)).toEqual([translated.root]);
-    expect(fs.existsSync(path.join(translated.root, "Apps"))).toBe(false);
-
-    await answerPicker(h, translated.dir);
-    await choose.click();
-    await expect(guide).toHaveCount(0);
-    await expect.poll(() => config(h.userData).notesDir).toBe(translated.dir);
+    await expect(step).toHaveCount(0);
+    await expect.poll(() => config(h.userData).notesDir).toBe(dir);
     expect(h.pageErrors).toEqual([]);
   } finally {
     await h.close();
@@ -373,8 +329,9 @@ test("a Dropbox on the computer changes nothing until it is asked for, at any st
 test("× on the Dropbox step starts on this device, in the default folder", async () => {
   const h = await launchApp({}, { firstRun: true });
   try {
-    await h.page.getByRole("button", { name: DROPBOX }).click();
-    const guide = h.page.getByRole("dialog", { name: "Sync with Dropbox" });
+    const { root } = dropboxFolder(h, "Dropbox");
+    dropboxSays(h, { personal: root });
+    const guide = await dropboxStep(h);
     await guide.getByRole("button", { name: "Close" }).click();
     await expect(guide).toHaveCount(0);
     await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);

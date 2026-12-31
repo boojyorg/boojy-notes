@@ -225,32 +225,6 @@ describe("LocationsPage", () => {
     add(renderTab({ addVault }), "location-add-here");
     expect(addVault).toHaveBeenCalledExactlyOnceWith();
   });
-
-  it("Dropbox looks only when chosen, stays for a picker left, and Cancel goes back", async () => {
-    const at = "/Users/tyr/Dropbox/Apps/Boojy Notes";
-    const detectDropbox = vi.fn(async () => [{ root: "/Users/tyr/Dropbox", notesDir: at }]);
-    window.electronAPI = { detectDropbox };
-    const addVault = vi.fn(async () => false);
-    const utils = renderTab({ addVault });
-    const { getByRole, findByText, queryByRole } = utils;
-    expect(detectDropbox).not.toHaveBeenCalled();
-    add(utils, "location-add-dropbox");
-    await findByText(at);
-    fireEvent.click(getByRole("button", { name: "Choose folder" }));
-    expect(addVault).toHaveBeenLastCalledWith(at);
-    await Promise.resolve();
-    expect(getByRole("group", { name: "Add Dropbox folder" })).toBeInTheDocument();
-    fireEvent.click(getByRole("button", { name: "Cancel" }));
-    expect(getByRole("button", { name: "Add location" })).toBeInTheDocument();
-
-    add(utils, "location-add-dropbox");
-    addVault.mockResolvedValueOnce("open");
-    // At once, before it has looked: the picker opens where it would anyway.
-    fireEvent.click(getByRole("button", { name: "Choose folder" }));
-    await waitFor(() => expect(queryByRole("group")).toBeNull());
-    expect(addVault).toHaveBeenLastCalledWith(undefined);
-    delete window.electronAPI;
-  });
 });
 
 // Dropbox sync by the app itself: each location its own.
@@ -338,12 +312,21 @@ describe("a location Boojy Notes syncs", () => {
 
   it("adds one from Dropbox: the folder its app has here, or a sign-in when there is none new", async () => {
     const at = "/Users/tyr/Dropbox/Apps/Boojy Notes";
-    const detectDropbox = vi.fn(async () => [{ root: "/Users/tyr/Dropbox", notesDir: at }]);
-    window.electronAPI = { detectDropbox, dropbox: {} };
+    const detectDropbox = vi.fn(async () => [at]);
+    window.electronAPI = { detectDropbox };
     const [switchVault, addDropbox] = [vi.fn(), vi.fn()];
     const utils = renderTab({ sync: syncing(), confirm, switchVault, addDropbox });
-    fireEvent.click(utils.getByRole("button", { name: "Add location" }));
-    fireEvent.click(utils.getByTestId("location-add-dropbox"));
+    const begin = () => {
+      fireEvent.click(utils.getByRole("button", { name: "Add location" }));
+      fireEvent.click(utils.getByTestId("location-add-dropbox"));
+    };
+    begin();
+    expect(detectDropbox).toHaveBeenCalledOnce();
+    await utils.findByTestId("dropbox-use-folder");
+    fireEvent.click(utils.getByRole("button", { name: "Cancel" }));
+    expect(utils.queryByTestId("dropbox-use-folder")).toBeNull();
+    expect(switchVault).not.toHaveBeenCalled();
+    begin();
     fireEvent.click(await utils.findByTestId("dropbox-use-folder"));
     expect(switchVault).toHaveBeenCalledExactlyOnceWith(at);
     expect(addDropbox).not.toHaveBeenCalled();

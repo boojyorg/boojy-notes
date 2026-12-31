@@ -12,14 +12,13 @@ import type { UntouchedNote } from "../../electron/osTrash";
 import type { Version } from "../../electron/history";
 import type { SpellingState } from "../../electron/spelling";
 import type { FolderStyleChoice, FolderStyleList } from "../utils/folderStyles";
-import type { DropboxFolder } from "../../electron/dropboxFolders";
 import type { VaultEntry } from "../../electron/vaults";
 import type { HeldAnswers } from "../sync/engine";
 import type { FolderContents } from "../sync/syncFolder";
 import type { SyncProblem, SyncStatus } from "../sync/syncStatus";
 import type { Note } from "./notes";
 
-export type { DropboxFolder, OtherFile, SpellingState, UntouchedNote, VaultEntry };
+export type { OtherFile, SpellingState, UntouchedNote, VaultEntry };
 
 /** How a call to Dropbox sync ended; `reason` is the error's name (`SignInCancelled`, `InsideDropboxError`). */
 export type SyncOutcome =
@@ -29,7 +28,7 @@ export type SyncOutcome =
 /** What a connect asks the window, answered by `dropbox.answer(id, …)`; null leaves the connect. */
 export type SyncQuestion =
   /** Which folder in Apps/Boojy Notes: one of these, "" for all of it, or a new name. */
-  | { id: number; kind: "folder"; folders: string[]; taken: string[] }
+  | { id: number; kind: "folder"; folders: string[]; taken: string[]; account: string | null }
   /** "connect" or "other-account"; what the two folders hold follows (`onContents`). */
   | { id: number; kind: "confirm"; account: string | null; folder: string };
 
@@ -61,18 +60,18 @@ declare global {
     electronAPI?: {
       // Files / vault
       getNotesDir: () => Promise<string>;
-      /** The picker, opened at `near` when `detectDropbox` answered with it; null when left. */
-      chooseNotesDir: (near?: string) => Promise<string | null>;
-      /** Dropbox's folders on this computer, looked for on each call; opens and saves nothing. */
-      detectDropbox: () => Promise<DropboxFolder[]>;
+      /** The picker; null when left. */
+      chooseNotesDir: () => Promise<string | null>;
+      /** Boojy's folders in Dropbox's own on this computer, looked for on each call; opens and saves nothing. */
+      detectDropbox: () => Promise<string[]>;
       listVaults: () => Promise<VaultEntry[]>;
       /** Only a vault already listed, or Boojy's folder `detectDropbox` found, and present; null otherwise. */
       openVault: (dir: string) => Promise<string | null>;
       forgetVault: (dir: string) => Promise<VaultEntry[]>;
       /** The vault's name in the app alone (empty clears it); the folder keeps its own. */
       renameVault: (dir: string, name: string) => Promise<VaultEntry[]>;
-      /** The picker (`near` as above), then the list gains the folder (`dir`), not yet open. Null when left. */
-      addVault: (near?: string) => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
+      /** The picker (worded for a Dropbox sync with `forDropbox`), then the list gains the folder (`dir`), not yet open. Null when left. */
+      addVault: (forDropbox?: boolean) => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
       revealVault: (dir: string) => Promise<void>;
       /** First-run setup: `firstRun` only on a launch that has never had a folder. */
       getSetupState: () => Promise<{ firstRun: boolean }>;
@@ -283,8 +282,8 @@ declare global {
       getAutoUpdate: () => Promise<boolean>;
       onUpdateStatus: (callback: (status: UpdateStatus) => void) => Unsubscribe;
 
-      /** Dropbox sync for the open storage location (electron/sync/), where the app offers it. */
-      dropbox?: {
+      /** Dropbox sync for the open storage location (electron/sync/). */
+      dropbox: {
         status: () => Promise<SyncStatus>;
         onStatus: (callback: (status: SyncStatus) => void) => Unsubscribe;
         connect: () => Promise<SyncOutcome>;

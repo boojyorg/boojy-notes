@@ -206,9 +206,13 @@ for (const [width, height, scale] of [
         return r;
       };
       const button = await inside(restore(page));
-      // The name ends before the ···.
-      const name = await inside(shown(page));
-      expect(name.x + name.width).toBeLessThanOrEqual((await more(page).boundingBox())!.x + 1);
+      // The name ends before the ···, once the row has fitted it: a row just shown
+      // is measured in its first frame, before that frame is painted.
+      await expect(async () => {
+        const name = await inside(shown(page));
+        expect(name.width).toBeGreaterThan(0);
+        expect(name.x + name.width).toBeLessThanOrEqual((await more(page).boundingBox())!.x + 1);
+      }).toPass({ timeout: 2000 });
       expect(button.height).toBeGreaterThanOrEqual(40);
       const cut = await bar(page).evaluate((el) =>
         [el, ...el.querySelectorAll("*")].some(

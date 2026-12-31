@@ -1,13 +1,12 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { THIS_COMPUTER, USE_DROPBOX } from "../../constants/setupCopy";
+import { THIS_COMPUTER } from "../../constants/setupCopy";
 import type { Sync } from "../../hooks/useSyncStatus";
 import { useTheme } from "../../hooks/useTheme";
 import { locationPath, type StorageLocation as VaultEntry } from "../../utils/storageLocations";
 import { connectionOf, type HeldPrompt, locationFacts, rowStatus } from "../../utils/syncWords";
 import { CloseIcon, InfoIcon, PencilIcon, RevealIcon, SwitchIcon } from "../Icons";
 import type { MenuItem } from "../Menu";
-import { DropboxChoice, findBoojyFolders, syncsItself } from "./DropboxChoice";
-import { DropboxFolders } from "./DropboxFolders";
+import { DropboxChoice, findBoojyFolders } from "./DropboxChoice";
 import { AddLocation, LocationItem } from "./LocationItem";
 import { BreakablePath, SHOW_IN_FOLDER_LABEL, SmallButton } from "./SettingsPrimitives";
 import { SyncLines, syncItems } from "./syncItems";
@@ -31,7 +30,7 @@ export interface LocationsPageProps {
   vaults?: VaultEntry[];
   switchVault?: (dir: string) => void;
   /** The picker, opened at `near` when that was found; answers whether a folder was added. */
-  addVault?: (near?: string) => Promise<boolean>;
+  addVault?: () => void;
   forgetVault?: (vault: VaultEntry) => void;
   renameVault?: (dir: string, name: string) => Promise<void> | void;
   revealVault?: (dir: string) => void;
@@ -121,12 +120,8 @@ export default function LocationsPage({
   const [editing, setEditing] = useState<string | null>(null);
   /** Add location's Dropbox, with the Boojy folders found in Dropbox's own that aren't listed yet. */
   const [dropbox, setDropbox] = useState<string[] | null>(null);
-  const chooseDropbox = async (near?: string) => {
-    if (await addVault?.(near)) setDropbox(null);
-  };
   const looking = useRef(false);
   const startDropbox = async () => {
-    if (!syncsItself()) return setDropbox([]);
     if (looking.current) return;
     looking.current = true;
     const found = await findBoojyFolders();
@@ -261,33 +256,21 @@ export default function LocationsPage({
         })}
       </div>
       {dropbox ? (
-        <div
-          role="group"
-          aria-label={dropbox.length ? USE_DROPBOX : "Add Dropbox folder"}
-          style={{ borderTop: `1px solid ${BG.divider}`, paddingTop: 16 }}
-        >
-          {dropbox.length ? (
-            <>
-              <DropboxChoice
-                folders={dropbox}
-                onUse={(dir) => {
-                  setDropbox(null);
-                  switchVault?.(dir);
-                }}
-                onSignIn={() => {
-                  setDropbox(null);
-                  addDropbox?.();
-                }}
-              />
-              <SmallButton style={{ marginTop: 12 }} onClick={() => setDropbox(null)}>
-                Cancel
-              </SmallButton>
-            </>
-          ) : (
-            <DropboxFolders onChoose={chooseDropbox}>
-              <SmallButton onClick={() => setDropbox(null)}>Cancel</SmallButton>
-            </DropboxFolders>
-          )}
+        <div style={{ borderTop: `1px solid ${BG.divider}`, paddingTop: 16 }}>
+          <DropboxChoice
+            folders={dropbox}
+            onUse={(dir) => {
+              setDropbox(null);
+              switchVault?.(dir);
+            }}
+            onSignIn={() => {
+              setDropbox(null);
+              addDropbox?.();
+            }}
+          />
+          <SmallButton style={{ marginTop: 12 }} onClick={() => setDropbox(null)}>
+            Cancel
+          </SmallButton>
         </div>
       ) : (
         <AddLocation here={HERE} onHere={() => addVault?.()} onDropbox={startDropbox} />

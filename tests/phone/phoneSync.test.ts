@@ -731,9 +731,23 @@ describe("connecting", () => {
     const choose = vi.fn(async () => "Work");
     const { files, attempt } = await connect(memoryFiles(), undefined, choose);
     await attempt;
-    expect(choose).toHaveBeenCalledWith(["Personal", "Work"], []);
+    expect(choose).toHaveBeenCalledWith(["Personal", "Work"], [], "alex@example.com");
     expect(await readBinding(files)).toEqual({ folder: "Work", accountId: "dbid:A" });
     expect(remotes.at(-1)?.root).toBe("/Work");
+  });
+
+  // Another app's settings and the pictures' store are no one's notes.
+  it("offers no hidden folder and no attachments, and asks nothing when there are only those", async () => {
+    appFolders = [".obsidian", "attachments", "Personal"];
+    const choose = vi.fn(async () => "Personal");
+    await (await connect(memoryFiles(), undefined, choose)).attempt;
+    expect(choose).toHaveBeenCalledWith(["Personal"], [], "alex@example.com");
+    appFolders = [".obsidian", "attachments"];
+    choose.mockClear();
+    const only = await connect(memoryFiles(), undefined, choose);
+    await only.attempt;
+    expect(choose).not.toHaveBeenCalled();
+    expect((await readBinding(only.files))?.folder).toBe("");
   });
 
   it("takes the app folder itself when that is the choice", async () => {
@@ -756,7 +770,7 @@ describe("connecting", () => {
 
   it("refuses a name that is no single folder, connecting nothing", async () => {
     appFolders = ["Personal"];
-    for (const name of ["a/b", "a\\b", "..", "   "]) {
+    for (const name of ["a/b", "a\\b", "..", "   ", ".obsidian", "Attachments"]) {
       const { files, sync, attempt } = await connect(memoryFiles(), undefined, async () => name);
       await expect(attempt).rejects.toThrow(/folder name/);
       expect(await readBinding(files)).toBeNull();
@@ -773,7 +787,7 @@ describe("connecting", () => {
       const choose = vi.fn(async () => "Journal");
       const { files, attempt } = await connect(memoryFiles(), undefined, choose, TEAM);
       await attempt;
-      expect(choose).toHaveBeenCalledWith([], ["Team"]);
+      expect(choose).toHaveBeenCalledWith([], ["Team"], "alex@example.com");
       expect((await readBinding(files))?.folder).toBe("Journal");
     });
 
@@ -783,7 +797,7 @@ describe("connecting", () => {
       appFolders = ["Team"];
       const { files, attempt } = await connect(memoryFiles(), undefined, choose, elsewhere);
       await attempt;
-      expect(choose).toHaveBeenCalledWith(["Team"], []);
+      expect(choose).toHaveBeenCalledWith(["Team"], [], "alex@example.com");
       expect((await readBinding(files))?.folder).toBe("Team");
     });
 

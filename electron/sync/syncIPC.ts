@@ -78,8 +78,8 @@ export function registerSync(
       tell("sync-question", { id, ...body });
     });
   const questions = (leave: AbortSignal): ConnectQuestions => ({
-    folder: async (folders, taken) => {
-      const answer = await question(leave, { kind: "folder", folders, taken });
+    folder: async (folders, taken, account) => {
+      const answer = await question(leave, { kind: "folder", folders, taken, account });
       return typeof answer === "string" ? answer : null;
     },
     confirm: async ({ account, folder, contents }) => {

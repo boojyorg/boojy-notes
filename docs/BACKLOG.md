@@ -113,8 +113,7 @@ None open.
 **With v0.26.0 — Test Mum's setup with disposable notes**
 
 - [ ] Install and update on Mum's laptop and Pixel. Use a separate test folder in her own
-  Dropbox account. Keep it available offline through Dropbox on Windows and connect
-  Boojy Notes on the Pixel directly to the same folder.
+  Dropbox account, and connect Boojy Notes to it on both, in whichever order.
 - [ ] Create, edit, rename, move and delete disposable notes from each device. Check the
   other device after each change, then restart both and check again.
 - [ ] Go offline on both devices, make different edits to the same note and reconnect.
@@ -124,6 +123,9 @@ None open.
 
 **v0.27 — Let daily use decide what to fix**
 
+- Before it is released: try the computer's Dropbox sync with a real account, then daily for
+  about a week; boojy.org's privacy page says the Dropbox key stays "on your phone", and must
+  say the computer too.
 - Spend two weeks using both setups daily, with disposable notes on Mum's devices.
   Prioritise lost edits, confusing steps, recurring requests for help and sync delays
   that interrupt either person's writing. Defer unrelated features.
@@ -643,13 +645,14 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
 
 ### Platforms, sync and accounts
 
-- **Sync: Dropbox, the first provider** (decided 2026-10-15). On desktop the vault sits
-  in `Dropbox/Apps/Boojy Notes/<vault>/` and Dropbox's own app syncs it (app-folder permission
-  only). **Being added (2026-12-31, before the trial): the desktop's own Dropbox sign-in and
-  sync**, so either device can be set up first, with or without Dropbox's app. The folder route
-  stays, and two syncs never share a folder. The phone connects directly with Boojy's sync engine
-  (`src/sync`: local, Dropbox and the last-synced record compared; a clash keeps both, an edit
-  beats a delete, the phone never deletes a folder). In Tyr's daily use since 2026-10-17. A
+- **Sync: Dropbox, the first provider** (decided 2026-10-15). The computer and the phone each
+  sign in and sync with Boojy's engine (`src/sync`: local, Dropbox and the last-synced record
+  compared; a clash keeps both, an edit beats a delete, the phone never
+  deletes a folder), in either order, with or without
+  Dropbox's own app (app-folder permission only). A folder Dropbox's app keeps
+  (`Dropbox/Apps/Boojy Notes/<vault>/`) can be used as it is instead, and two syncs never share
+  a folder. The computer syncs while the app is open. The phone in Tyr's daily use since
+  2026-10-17; the computer not yet tried with a real Dropbox (2026-12-31). A
   second provider is a 1.0 decision (Open decisions). Found live: Dropbox's Mac app can stop
   syncing while saying it is up to date, so Boojy may need to notice a synced vault gone quiet.
 - **Sync on the web** (Dropbox or the second route through an https sign-in): separately

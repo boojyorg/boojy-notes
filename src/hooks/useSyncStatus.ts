@@ -100,6 +100,7 @@ export function useSyncStatus({
     folders: string[];
     /** Another location's: shown, never offered. */
     taken: string[];
+    account: string | null;
     answer: (folder: string | null) => void;
   } | null>(null);
   /** A connect waiting for its last word: that page shows what it will do, and answers once. */
@@ -220,11 +221,12 @@ export function useSyncStatus({
       try {
         await api.connect(
           {
-            folder: (folders, taken) =>
+            folder: (folders, taken, account) =>
               new Promise((resolve) =>
                 setChoosing({
                   folders,
                   taken,
+                  account,
                   answer: (folder) => {
                     setChoosing(null);
                     if (folder === null) unconnected();

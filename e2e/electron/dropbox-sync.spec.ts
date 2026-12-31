@@ -26,13 +26,11 @@ let h: AppHandle;
 test.beforeEach(async () => {
   server = await dropboxServer();
   process.env.BOOJY_TEST_DROPBOX = server.url;
-  process.env.BOOJY_DROPBOX = "1";
 });
 test.afterEach(async () => {
   await h?.close();
   server.close();
   delete process.env.BOOJY_TEST_DROPBOX;
-  delete process.env.BOOJY_DROPBOX;
 });
 
 /** The person's browser: signs in at once and is sent back. */

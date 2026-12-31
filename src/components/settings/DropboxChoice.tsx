@@ -15,11 +15,8 @@ export async function findBoojyFolders(): Promise<string[]> {
   const nothing = new Promise<null>((resolve) => setTimeout(() => resolve(null), LOOK_MS));
   const look = Promise.resolve(window.electronAPI?.detectDropbox?.()).catch(() => null);
   const found = await Promise.race([look, nothing]);
-  return (found ?? []).flatMap(({ notesDir }) => notesDir ?? []);
+  return found ?? [];
 }
-
-/** The desktop syncs by itself (electron/sync/), so Dropbox is a sign-in, not only a folder to pick. */
-export const syncsItself = () => !!window.electronAPI?.dropbox;
 
 /**
  * Dropbox's own app is here with the notes in it: use them as they are, or
@@ -37,7 +34,7 @@ export function DropboxChoice({
 }) {
   return (
     <div role="group" aria-label={USE_DROPBOX} style={{ display: "grid", gap: 10, flexShrink: 0 }}>
-      {folders.map((dir) => (
+      {folders.map((dir, i) => (
         <Choice
           key={dir}
           icon={<VaultIcon size={CHOICE_GLYPH} />}
@@ -51,6 +48,7 @@ export function DropboxChoice({
             </>
           }
           testId="dropbox-use-folder"
+          autoFocus={i === 0}
           onClick={() => onUse(dir)}
         />
       ))}

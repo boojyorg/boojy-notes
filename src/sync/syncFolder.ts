@@ -16,6 +16,8 @@ export type ChooseFolder = (
   folders: string[],
   /** Those this device's other storage locations sync with, in the account signed in: never offered. */
   taken: string[],
+  /** The email of the account signed in; null when Dropbox has none it has verified. */
+  account: string | null,
 ) => Promise<string | null>;
 
 /** A Dropbox folder another storage location on this device syncs with. */
@@ -54,6 +56,10 @@ export interface ConnectQuestions {
   confirm: (plan: ConnectPlan) => Promise<ConnectAnswer>;
 }
 
+/** Whether a folder in Dropbox can be a location's: not an app's hidden one, nor the pictures' store. */
+export const holdsNotes = (folder: string) =>
+  !folder.startsWith(".") && folder.toLowerCase() !== "attachments";
+
 /**
  * The folder a choice names: the one Dropbox holds under that name (it
  * ignores case), else a new one, which the first pass makes. Throws for a
@@ -62,7 +68,7 @@ export interface ConnectQuestions {
 export function folderChosen(choice: string, folders: string[]) {
   if (choice === "") return "";
   const name = choice.trim();
-  if (!name || /[/\\]/.test(name) || /^\.+$/.test(name)) {
+  if (!name || /[/\\]/.test(name) || !holdsNotes(name)) {
     throw new Error("That folder name can't be used");
   }
   return folders.find((f) => f.toLowerCase() === name.toLowerCase()) ?? name;

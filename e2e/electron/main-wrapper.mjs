@@ -4,7 +4,7 @@
 // built app unchanged. Launched by the Playwright harness, never by users.
 import os from "node:os";
 import path from "node:path";
-import { app } from "electron";
+import { app, shell } from "electron";
 
 const userData = process.env.BOOJY_TEST_USERDATA;
 if (!userData) throw new Error("BOOJY_TEST_USERDATA must point at a temp directory");
@@ -20,5 +20,9 @@ const home = path.join(path.dirname(userData), "home");
 os.homedir = () => home;
 process.env.APPDATA = home;
 process.env.LOCALAPPDATA = home;
+
+// No test opens the browser of whoever runs it; one that looks for a page puts
+// its own here.
+shell.openExternal = async () => {};
 
 await import("../../dist-electron/main.js");

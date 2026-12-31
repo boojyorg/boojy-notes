@@ -21,9 +21,8 @@
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
   stops uploads alone. `engine.test.ts`.
-- **Desktop sync** (`electron/sync/`; the open location's, behind `BOOJY_DROPBOX`): **a
-  download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
-  Refused in a folder Dropbox's app syncs; Remove forgets it. `dropbox-sync.spec.ts`.
+- **Desktop sync** (`electron/sync/`): **a download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
+  Refused in a folder Dropbox's app syncs (so its picker starts in Documents); Remove forgets it. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation

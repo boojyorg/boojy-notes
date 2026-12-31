@@ -49,8 +49,9 @@ describe("ConnectDialog", () => {
 
   it("asks which folder, and then waits on Dropbox, no longer on the browser", () => {
     const answer = vi.fn();
-    const choosing = { folders: ["Personal"], taken: [], answer };
+    const choosing = { folders: ["Personal"], taken: [], account: "a@example.com", answer };
     const { rerender } = render(drawn(connecting({ choosing })));
+    expect(screen.getByText("a@example.com")).toBeTruthy();
     fireEvent.click(screen.getByText("Personal"));
     expect(answer).toHaveBeenCalledWith("Personal");
     rerender(drawn(connecting()));
@@ -60,7 +61,9 @@ describe("ConnectDialog", () => {
   });
 
   it("Escape in the new folder's name closes the field, not the connect", () => {
-    const sync = connecting({ choosing: { folders: ["A"], taken: [], answer: vi.fn() } });
+    const sync = connecting({
+      choosing: { folders: ["A"], taken: [], account: null, answer: vi.fn() },
+    });
     render(drawn(sync));
     fireEvent.click(screen.getByText("New folder…"));
     fireEvent.keyDown(screen.getByLabelText("New folder's name"), { key: "Escape" });
