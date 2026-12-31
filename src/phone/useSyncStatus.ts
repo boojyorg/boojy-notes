@@ -4,7 +4,7 @@ import { getAPI } from "../services/apiProvider";
 import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
 import { type ConnectStart, connectToBegin, takeConnect } from "./startConnect";
-import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "./syncFolder";
+import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "../sync/syncFolder";
 import { answerTaken, keptBoth, signInFailed, UNREACHABLE } from "./syncWords";
 
 /** Sync as the app sees it (install.ts hands it over on the phone). */
@@ -31,7 +31,7 @@ export const SYNCING_SHOWS_AFTER_MS = 600;
 const TOAST_KEY = "sync";
 /** Apart from sync's own news, which would take it away unread. */
 const KEPT_KEY = "sync-kept";
-/** Dropbox's page closed without an answer (phoneSync.ts): nothing to say. */
+/** Dropbox's page closed without an answer (syncWorker.ts): nothing to say. */
 const cancelled = (error: unknown) => (error as Error)?.name === "SignInCancelled";
 
 /** After a connect: that it is made, kept apart from whether anything has synced. */

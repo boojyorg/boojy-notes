@@ -61,7 +61,7 @@ src/
 ├── hooks/              # app hooks; editor/ holds keyboard, paste, drag, slash commands
 ├── services/           # getAPI(): the Electron, phone or web API
 ├── phone/              # the Android app: vault on the phone's storage, sync, screens, key bar
-├── sync/               # the sync engine (local, Dropbox, last-synced record) and its status
+├── sync/               # the sync engine (local, Dropbox, last-synced record), its worker and status
 ├── utils/              # markdown.js (the converters), storage, search, platform, …
 ├── constants/          # themes.js (the only colour authority), layout.js, slash commands, z-index
 ├── tokens/  styles/    # motion, rhythm, type; shared style fragments

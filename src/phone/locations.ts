@@ -1,7 +1,7 @@
 import type { SyncStatus } from "../sync/syncStatus";
 import { versionTime } from "../utils/versionTime";
 import type { FileOps, PrivateFiles } from "./files";
-import { syncFolderName, syncFolderPath } from "./syncFolder";
+import { syncFolderName, syncFolderPath } from "../sync/syncFolder";
 
 /**
  * The phone's storage locations: each a set of notes with its own vault,

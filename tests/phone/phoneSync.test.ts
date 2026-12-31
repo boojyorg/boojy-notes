@@ -97,15 +97,15 @@ import { App } from "@capacitor/app";
 import { DropboxHttpError } from "../../src/sync/dropboxClient";
 import { CursorResetError } from "../../src/sync/types";
 import { FAILING_AFTER } from "../../src/sync/syncStatus";
+import { createPhoneSync } from "../../src/phone/phoneSync";
 import {
-  createPhoneSync,
   forgetLastSynced,
   LOOK_MS,
   readBinding,
   readConnection,
   readSecrets,
-} from "../../src/phone/phoneSync";
-import type { ConnectPlan, ConnectQuestions } from "../../src/phone/syncFolder";
+} from "../../src/sync/syncWorker";
+import type { ConnectPlan, ConnectQuestions } from "../../src/sync/syncFolder";
 
 const done = (again = false): PassResult => ({ again, attention: [], log: [] });
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));

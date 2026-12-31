@@ -632,7 +632,7 @@ describe("interruptions: the app killed at each point", () => {
     expect(env.phone.paths()).toEqual(env.dropbox.paths());
   });
 
-  // A reconnect starts from no record (phoneSync.ts): everything is kept,
+  // A reconnect starts from no record (syncWorker.ts): everything is kept,
   // and a note deleted while disconnected comes back, by design.
   it("merges from no record, losing nothing: a note deleted meanwhile comes back", async () => {
     const env = await started({ "A.md": "alpha", "B.md": "beta" });
