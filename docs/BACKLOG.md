@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-12-26 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2026-12-31 (what
 is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
 2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
@@ -110,7 +110,36 @@ None open.
 
 ## Beta priorities up to v0.27
 
-**With v0.26.0 — Test Mum's setup with disposable notes**
+The goal: Mum starts fresh on a Windows 11 laptop and a Pixel, with Tyr's help, in under 15
+minutes. In this order (Tyr, 2026-12-31).
+
+**1. Before v0.27 is released**
+
+- [ ] Real Dropbox, on the Pixel with a disposable account that may be emptied, filled and
+  revoked: a large delete online and offline, access removed, a full Dropbox, changing accounts,
+  and an account whose email is unverified. Never the review account: its whole app folder
+  syncs. All of these passed on 2026-12-31 on an Android emulator against a stand-in Dropbox.
+- [ ] The computer with real Dropbox: a change arriving in a note that is open. Connecting,
+  merging, pictures, renames, deletes, a clash, quitting mid-edit and disconnecting passed on a
+  Mac (2026-12-31).
+- [ ] A v0.27 candidate on Tyr's own Windows PC, not the VM. Install nothing there before it:
+  the PC has one true first launch. Time the whole setup with disposable notes, sync both ways
+  with the Pixel, and check the unsigned installer's warning, Windows' display scaling,
+  Narrator, High Contrast, keyboard-only setup, and updating from an older version.
+- [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
+  the release.
+
+Not checked by hand, automated tests only: Settings, Locations and setup on Windows and Linux;
+the name of a second version made on Windows or a Mac; notices at 200% on the Pixel; TalkBack.
+
+**2. Release v0.27**
+
+**3. A week of Tyr's own use, on the Mac and the Pixel**
+
+- [ ] Use the released version daily and fix what gets in the way before Mum starts.
+- [ ] Early in the week, check that Mum's account can install the app from Google Play.
+
+**4. Mum's trial**
 
 - [ ] Install and update on Mum's laptop and Pixel. Use a separate test folder in her own
   Dropbox account, and connect Boojy Notes to it on both, in whichever order.
@@ -120,21 +149,12 @@ None open.
   Verify both versions survive and Mum can tell when sync is pending, finished or needs
   attention. Check that she can still write while Dropbox is disconnected.
 - [ ] Restore a note from an independent backup. Have Mum recover a deleted note herself.
-
-**v0.27 — Let daily use decide what to fix**
-
-- Before it is released: try the computer's Dropbox sync with a real account, then daily for
-  about a week; boojy.org's privacy page says the Dropbox key stays "on your phone", and must
-  say the computer too.
-- Spend two weeks using both setups daily, with disposable notes on Mum's devices.
+- [ ] Spend two weeks using both setups daily, with disposable notes on Mum's devices.
   Prioritise lost edits, confusing steps, recurring requests for help and sync delays
   that interrupt either person's writing. Defer unrelated features.
-- Check the sync feedback on a Pixel with a throwaway Dropbox: answering a large delete online
-  and offline, a full Dropbox, the app disconnected on dropbox.com, and one note edited on both
-  devices.
-- Move Mum to real notes only once the deletion safeguard has shipped, the Windows and
-  recovery checks above pass, and the trial shows no unexplained loss or overwrites.
-  The goal is for her to switch devices and keep writing without routine help.
+- [ ] Move Mum to real notes only once the checks above pass and the trial shows no unexplained
+  loss or overwrites. The goal is for her to switch devices and keep writing without routine
+  help.
 
 ## Public Beta: requirements
 
@@ -281,7 +301,8 @@ none blocks a stage.
 
 ### Everyday polish (Tyr, 2026-12-20)
 
-Through v0.27, pick from these ideas only when daily use reveals a problem they solve.
+Until Mum's trial is over, pick from these only when daily use reveals a problem they solve;
+Android sharing from Chrome, quick capture, widgets and background sync wait for it too.
 Keep the app fast, understated and recognisable. Avoid redesigns and refactors. Keep
 customisation minimal and leave out gamification. The order reflects Tyr's preferences.
 
@@ -289,18 +310,18 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
 - **Search that forgives a typo**, in note titles and folder names only. Exact matches stay
   first. Any later filter is a control on screen, never syntax to learn. Building it changes the
   UI rule's "no fuzzy matching".
-- **Folder colours and icons**: 8 colours and 24 Lucide icons (6 × 4). Only the icon is
-  coloured; label and row stay neutral, with Light and Dark variants, selection never
-  colour-only and a reset to the default. Kept in the vault in a file of its own under `.boojy/`
-  (one file per concern, never the pins'); never renames a directory or adds emoji to its name.
-  Not approved: per-note icons, and text or background colour inside notes (no portable Markdown).
-- **Turn selected blocks into a note**, leaving a link in their place.
 - **Lower:** `/date`, `/today` and `/time`; templates made from ordinary notes; moving a
   selection to an existing note. Also lower, and described elsewhere in this file: a paste from
   a spreadsheet, import and export.
 
 ### Other candidates
 
+- **Selecting several notes on the phone**: paused (2026-12-31); revisit after Mum's trial if
+  daily use asks for it.
+- **Combine edits made on two devices** (Tyr, 2026-12-30: after Mum's trial, if clashes are
+  common). Edits in different places become one note; the same words changed twice stay two. It
+  needs the text both sides last shared (sync keeps only its revision and hash) and both
+  originals recoverable. The danger is a wrong merge nobody notices.
 - **Callout contents as real blocks.** Lists, fences and nested callouts inside a callout show
   as text today, kept byte for byte. Not now (2026-11-06): no note in Tyr's vaults nests a
   callout. Taken up when a real note wants one, with a one-day trial first: the preservation
@@ -711,4 +732,4 @@ notes run long); a vim mode; a git interface (a vault kept in git keeps git); mo
 for now; folding headings, toggle blocks and columns (no Markdown form); sketching, audio
 recording, transcription and scanning (a Markdown editor, not a drawing or recording app); date
 groups in the list; merging notes; replacing across every note (one wrong pattern damages them
-all); link preview cards (a YouTube card may return); text search in pictures; custom CSS and plugins; per-note icons; Collapse all folders.
+all); link preview cards (a YouTube card may return); text search in pictures; custom CSS and plugins; per-note icons; text or background colour inside notes (no portable Markdown); Collapse all folders.
