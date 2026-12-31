@@ -358,6 +358,11 @@ export function describeProblem(problem: SyncProblem): {
         action: "retry",
       };
     case "case":
+      if (new Set(problem.paths.map((p) => p.normalize("NFC"))).size === 1) {
+        return {
+          text: `Two files are named “${problem.paths[0]}”, with the accents stored differently, so they can't both sync. Rename one on dropbox.com.`,
+        };
+      }
       return {
         text: `${problem.paths.map((p) => `“${p}”`).join(" and ")} differ only in capitals, so Dropbox can't keep both. Rename one.`,
       };

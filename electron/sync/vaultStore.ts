@@ -3,7 +3,7 @@ import path from "node:path";
 import { contentHash } from "../../src/sync/contentHash";
 import { isIgnored } from "../../src/sync/engine";
 import type { SyncFiles, SyncStore } from "../../src/sync/syncWorker";
-import { LocalFileBlockedError } from "../../src/sync/types";
+import { LocalFileBlockedError, RemoteTooLargeError } from "../../src/sync/types";
 import { VAULT_FILES } from "../../src/sync/vaultFiles";
 import { ChangedWhileWriting, renameWithRetry, writeFileAtomic } from "../atomicWrite.js";
 import { isDeletableOsCruft, isSameEntry } from "../vaultFs.js";
@@ -29,7 +29,17 @@ const RESTORED = "state/restored.json";
 const SETTLED_MS = 2000;
 
 /** The file system's word that this one file can't be touched now, whatever may happen to others. */
-const BLOCKED = new Set(["EACCES", "EPERM", "EBUSY", "EISDIR", "ENOTDIR", "ELOOP", "ETXTBSY"]);
+const BLOCKED = new Set([
+  ...["EACCES", "EPERM", "EBUSY", "EISDIR", "ENOTDIR", "ELOOP", "ETXTBSY", "ENAMETOOLONG"],
+  // A file kept only online, out of reach of the service that keeps it.
+  ...["EIO", "UNKNOWN", "ETIMEDOUT", "EDEADLK"],
+]);
+
+/** Node reads no file of 2 GiB or more whole. Dropbox takes far less in one upload. */
+const MAX_READ = 2n ** 31n - 1n;
+
+/** The longest name, less what `tempPathFor` adds while a file is written. */
+const MAX_NAME = 255 - ".~.tmp".length;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException)?.code ?? "";
 
@@ -38,9 +48,9 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|
 /** Whether this system can have a file or folder at `rel` by exactly that name. */
 export function canHold(rel: string, platform: string = process.platform): boolean {
   return rel.split("/").every((name) => {
-    if (platform !== "win32") return Buffer.byteLength(name, "utf8") <= 255;
+    if (platform !== "win32") return Buffer.byteLength(name, "utf8") <= MAX_NAME;
     return (
-      name.length <= 255 &&
+      name.length <= MAX_NAME &&
       !/[<>:"\\|?*\x00-\x1f]/.test(name) &&
       !/[. ]$/.test(name) &&
       !WINDOWS_DEVICE.test(name.split(".")[0].trimEnd())
@@ -48,12 +58,21 @@ export function canHold(rel: string, platform: string = process.platform): boole
   });
 }
 
+/** Null when there is nothing at `file`. A link whose own file is out of reach is not nothing. */
 const statOf = (file: string) => {
   try {
     return fs.statSync(file, { bigint: true });
   } catch (error) {
-    if (codeOf(error) === "ENOENT") return null;
-    throw error;
+    if (codeOf(error) !== "ENOENT") throw error;
+    if (isLink(file)) throw new LocalFileBlockedError(`link to nothing: ${path.basename(file)}`);
+    return null;
+  }
+};
+const isLink = (file: string) => {
+  try {
+    return fs.lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
   }
 };
 /** Which file, how long, and when changed: the same stamp is the same contents. */
@@ -129,6 +148,7 @@ export function createVaultStore({
       await keep(rel, null);
       return null;
     }
+    if (st.size >= MAX_READ) throw new RemoteTooLargeError(rel);
     const stamp = stampOf(st);
     const known = (await hashes()).get(rel);
     if (known?.stamp === stamp) return known;
@@ -149,6 +169,7 @@ export function createVaultStore({
     present();
     const files: string[] = [];
     const folders: string[] = [];
+    const closed: string[] = [];
     const into = async (dir: string) => {
       // A folder that can't be listed fails the pass: its notes are not gone.
       for (const entry of await fs.promises.readdir(at(dir), { withFileTypes: true })) {
@@ -159,13 +180,15 @@ export function createVaultStore({
           await into(rel);
         } else if (entry.isFile() || (entry.isSymbolicLink() && linksToFile(at(rel)))) {
           files.push(rel);
+        } else if (entry.isSymbolicLink()) {
+          closed.push(rel);
         }
       }
     };
     await into("");
-    return { files, folders };
+    return { files, folders, closed };
   }
-  // A linked folder is left out: it can lead anywhere, itself included.
+  // A linked folder is not followed: it can lead anywhere, itself included.
   const linksToFile = (file: string) => {
     try {
       return fs.statSync(file).isFile();
@@ -248,7 +271,12 @@ export function createVaultStore({
       onFile(rel, async () => {
         const before = await look(rel);
         if (!before || before.hash !== expected || stampAt(at(rel)) !== before.stamp) return false;
-        await trash(at(rel));
+        try {
+          await trash(at(rel));
+        } catch (error) {
+          // The Trash's failures have no code: it is this file's as long as it is there.
+          if (stampAt(at(rel))) throw new LocalFileBlockedError(`not binned: ${rel}: ${error}`);
+        }
         await keep(rel, null);
         return true;
       }),

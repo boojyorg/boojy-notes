@@ -46,7 +46,10 @@ export interface SyncRecord {
   version: 1;
   /** Where Dropbox's change feed continues from; null before the first full listing. */
   cursor: string | null;
-  /** Dropbox's files as of `cursor`, by key. Saved with the cursor, never apart from it. */
+  /**
+   * Dropbox's files as of `cursor`, by key (`byKey`). Saved with the cursor,
+   * never apart from it.
+   */
   remote: Record<string, RemoteFile>;
   remoteFolders: Record<string, string>;
   /** `remote` says when each file was edited. Absent from records written before it did. */
@@ -98,14 +101,16 @@ export async function loadRecord(local: LocalStore): Promise<SyncRecord> {
   return rekeyed(parsed);
 }
 
-/** A record's keys as `keyOf` makes them now: those written before it joined an accent's two spellings. */
+/**
+ * A record's keys as `keyOf` makes them now: those written before it joined an
+ * accent's two spellings. The pictures of Dropbox are keyed anew by each look.
+ */
 function rekeyed(record: SyncRecord): SyncRecord {
-  const keys = <T>(from: Record<string, T>) =>
-    Object.fromEntries(Object.entries(from).map(([key, value]) => [keyOf(key), value]));
-  record.remote = keys(record.remote);
-  record.remoteFolders = keys(record.remoteFolders);
-  record.synced = keys(record.synced);
-  record.syncedFolders = keys(record.syncedFolders);
+  const { synced, syncedFolders } = record;
+  record.synced = Object.fromEntries(Object.values(synced).map((s) => [keyOf(s.path), s]));
+  record.syncedFolders = Object.fromEntries(
+    Object.values(syncedFolders).map((path) => [keyOf(path), path]),
+  );
   if (record.held) record.held = record.held.map(keyOf);
   if (record.heldThere) record.heldThere = record.heldThere.map(keyOf);
   return record;
@@ -117,13 +122,32 @@ export const saveRecord = (local: LocalStore, record: SyncRecord) =>
 /** What a look at Dropbox changes of the record. */
 type Found = Pick<SyncRecord, "cursor" | "remote" | "remoteFolders" | "timed">;
 
-/** One listing entry applied to a picture of Dropbox. */
+/** Dropbox's own key: it takes capitals for one name, but an accent's two spellings for two. */
+const theirKey = (path: string) => path.toLowerCase();
+
+/**
+ * Dropbox's files by the engine's key. Of two whose names differ only in how
+ * an accent is spelled, one has the key and the other a key no path makes, so
+ * neither is lost sight of or taken for the other (`Pass.leaveThere`).
+ */
+function byKey(files: Record<string, RemoteFile>) {
+  const keyed: Record<string, RemoteFile> = {};
+  for (const [theirs, file] of Object.entries(files)) {
+    const key = keyOf(file.path);
+    // The same file told under both spellings is one, as last told.
+    const twin = key in keyed && keyed[key].id !== file.id;
+    keyed[twin ? `${key}\0${theirs}` : key] = file;
+  }
+  return keyed;
+}
+
+/** One listing entry applied to a picture of Dropbox, by its own keys. */
 function apply(
   files: Record<string, RemoteFile>,
   folders: Record<string, string>,
   entry: RemoteEntry,
 ) {
-  const key = keyOf(entry.path);
+  const key = theirKey(entry.path);
   if (entry.kind === "file") {
     files[key] = entry;
     return;
@@ -181,13 +205,19 @@ async function readAll(
   first: () => Promise<ListPage>,
   from: SyncRecord,
 ): Promise<Found> {
-  const files = { ...from.remote };
-  const folders = { ...from.remoteFolders };
+  const files = Object.fromEntries(Object.values(from.remote).map((f) => [theirKey(f.path), f]));
+  const folders = Object.fromEntries(
+    Object.values(from.remoteFolders).map((path) => [theirKey(path), path]),
+  );
   let page = await first();
   for (;;) {
     for (const entry of page.entries) apply(files, folders, entry);
     if (!page.hasMore) break;
     page = await remote.listContinue(page.cursor);
   }
-  return { cursor: page.cursor, remote: files, remoteFolders: folders };
+  return {
+    cursor: page.cursor,
+    remote: byKey(files),
+    remoteFolders: Object.fromEntries(Object.values(folders).map((path) => [keyOf(path), path])),
+  };
 }

@@ -37,7 +37,7 @@ import { VAULT_FILES } from "./vaultFiles";
 
 /** A file left alone until a person acts; the rest of the vault syncs meanwhile. */
 export type Attention =
-  /** Phone names that differ only in case, which Dropbox takes for one. */
+  /** Names that differ only in case, which Dropbox takes for one, or in how an accent is spelled. */
   | { kind: "case"; paths: string[] }
   /** Over Dropbox's single-upload limit. */
   | { kind: "too-large"; path: string }
@@ -193,6 +193,8 @@ class Pass {
   private files = new Map<string, LocalFile>();
   private folders = new Map<string, string>();
   private skip = new Set<string>();
+  /** What the device has but doesn't follow (`LocalStore.list`), by key. */
+  private closed = new Map<string, string>();
   private result: PassResult = { again: false, attention: [], log: [] };
   /** Files recorded since the record was last saved (`saveSoon`). */
   private unsaved = 0;
@@ -250,7 +252,8 @@ class Pass {
     if (this.record.caseMove) await this.finishCaseMove();
     if (scanning) await scanning;
     else await this.scan();
-    this.leaveUnholdable();
+    this.leaveClosed();
+    this.leaveThere();
     await this.followCaseRenames();
     await this.followRemoteRenames();
     await this.sendLocalRenames();
@@ -487,6 +490,8 @@ class Pass {
       this.result.attention.push({ kind: "refused", path });
     } else if (error instanceof RemoteUnavailableError) {
       this.result.attention.push({ kind: "unavailable", path });
+    } else if (error instanceof RemoteTooLargeError) {
+      this.result.attention.push({ kind: "too-large", path });
     } else if (error instanceof LocalFileBlockedError) {
       this.result.attention.push({ kind: "blocked", path });
     } else return false;
@@ -573,7 +578,8 @@ class Pass {
   private async scan() {
     this.files.clear();
     this.folders.clear();
-    const { files, folders } = await this.local.list();
+    const { files, folders, closed = [] } = await this.local.list();
+    this.closed = new Map(closed.map((path) => [keyOf(path), path]));
     const byKey = new Map<string, string[]>();
     for (const path of files) {
       if (isIgnored(path)) continue;
@@ -581,6 +587,7 @@ class Pass {
       byKey.set(key, [...(byKey.get(key) ?? []), path]);
     }
     for (const [key, paths] of byKey) {
+      if (this.skip.has(key)) continue; // set aside by a clash left unfinished
       if (paths.length > 1) {
         this.skip.add(key);
         this.result.attention.push({ kind: "case", paths: paths.sort() });
@@ -598,16 +605,55 @@ class Pass {
     for (const path of folders) if (!isIgnored(path)) this.folders.set(keyOf(path), path);
   }
 
+  /** The closed path that `key` is, or is under. */
+  private closedAt(key: string) {
+    if (!this.closed.size) return undefined;
+    for (let at = key.length; at > 0; at = key.lastIndexOf("/", at - 1)) {
+      const path = this.closed.get(key.slice(0, at));
+      if (path) return path;
+    }
+    return undefined;
+  }
+
   /**
-   * The files Dropbox holds under a name this device can't: left there, and
-   * said. One renamed to such a name keeps its old one here, set aside too,
-   * as it is not deleted.
+   * What is under a closed path is neither missing here nor to be written
+   * through: set aside on both sides, and said where there is something to sync.
    */
-  private leaveUnholdable() {
-    if (!this.local.canHold) return;
+  private leaveClosed() {
+    if (!this.closed.size) return;
+    const met = new Set<string>();
+    for (const key of [...Object.keys(this.record.remote), ...Object.keys(this.record.synced)]) {
+      const path = this.closedAt(key);
+      if (!path || isIgnored(key)) continue;
+      this.skip.add(key);
+      met.add(path);
+    }
+    for (const path of met) this.result.attention.push({ kind: "blocked", path });
+  }
+
+  /**
+   * The files that stay in Dropbox, and are said: those under a name this
+   * device can't have, and two whose names differ only in how an accent is
+   * spelled. One renamed to such a name keeps its old one here, set aside
+   * too, as it is not deleted.
+   */
+  private leaveThere() {
     const left = new Set<string>();
-    for (const [key, there] of Object.entries(this.record.remote)) {
-      if (this.files.has(key) || isIgnored(key) || this.local.canHold(there.path)) continue;
+    const { remote } = this.record;
+    for (const [twin, there] of Object.entries(remote)) {
+      const key = keyOf(there.path);
+      if (twin === key || isIgnored(key)) continue;
+      const said = this.skip.has(key);
+      for (const k of [key, twin]) {
+        this.skip.add(k);
+        left.add(remote[k].id);
+      }
+      const paths = [remote[key].path, there.path];
+      if (!said) this.result.attention.push({ kind: "case", paths });
+    }
+    for (const [key, there] of Object.entries(remote)) {
+      if (this.files.has(key) || this.skip.has(key) || isIgnored(key)) continue;
+      if (this.local.canHold?.(there.path) ?? true) continue;
       this.skip.add(key);
       left.add(there.id);
       this.result.attention.push({ kind: "unholdable", path: there.path });
@@ -1070,7 +1116,15 @@ class Pass {
           await this.save();
           return;
         }
-        await this.local.rename(plan.path, plan.copyPath);
+        try {
+          await this.local.rename(plan.path, plan.copyPath);
+        } catch (error) {
+          // Nothing is done yet: given up, for a pass that can move the note.
+          if (!this.heldBack(error, plan.path)) throw error;
+          this.skip.add(keyOf(plan.path));
+          this.record.plan = null;
+          return this.save();
+        }
       }
       plan.step = 1;
       await this.save();
@@ -1103,7 +1157,14 @@ class Pass {
       plan.step = 2;
       await this.save();
     }
-    const bytes = await this.local.read(plan.copyPath);
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = await this.local.read(plan.copyPath);
+    } catch (error) {
+      // It goes up as any new file, once it can be read.
+      if (!this.heldBack(error, plan.copyPath)) throw error;
+      this.skip.add(keyOf(plan.copyPath));
+    }
     // Said before the copy is sent, which may have to wait: it has its name already.
     if (bytes && (await this.local.exists(plan.path))) {
       this.say.onKept(plan.path, plan.copyPath);
@@ -1171,7 +1232,7 @@ class Pass {
     let changed = false;
     // Deepest first, so a folder is emptied of its folders before it is judged.
     for (const key of [...keys].sort((a, b) => b.length - a.length)) {
-      if (isIgnored(key) || heldFolders.has(key)) continue;
+      if (isIgnored(key) || heldFolders.has(key) || this.closedAt(key)) continue;
       const here = this.folders.get(key);
       const there = remoteFolders[key];
       const known = key in syncedFolders;

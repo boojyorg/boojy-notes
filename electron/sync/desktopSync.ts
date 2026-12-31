@@ -69,6 +69,8 @@ export function createDesktopSync({
     files: SyncFiles;
     online: () => void;
   } | null = null;
+  /** What each location keeps only while the app runs (`createPrivateFiles`), by its key. */
+  const memories = new Map<string, Map<string, Uint8Array>>();
   /** Openings, one after another: the last worker has finished before the next begins. */
   let turn: Promise<void> = Promise.resolve();
 
@@ -76,7 +78,10 @@ export function createDesktopSync({
 
   function begin(dir: string) {
     let online = () => {};
-    const files = createPrivateFiles(path.join(stateDir, vaultKey(dir)), sealer);
+    const key = vaultKey(dir);
+    const memory = memories.get(key) ?? new Map<string, Uint8Array>();
+    memories.set(key, memory);
+    const files = createPrivateFiles(path.join(stateDir, key), sealer, memory);
     const vault = createVaultStore({ notesDir: dir, state: files, trash, onVaultFile });
     const worker = createSyncWorker(files, vault.store, {
       ...device,

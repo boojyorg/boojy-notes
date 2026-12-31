@@ -275,6 +275,10 @@ export function createSyncWorker(
   let noting: Promise<void> = Promise.resolve();
   let begun = false;
   let stopped = false;
+  /** The sign-in under way. A device listens for one at a time, so a new one ends it. */
+  let signingIn: AbortController | null = null;
+  /** The last sign-in has stopped listening. */
+  let signInOver: Promise<void> = Promise.resolve();
   /**
    * What the person said to one side holding none of the synced files, for the
    * next pass alone, whether or not it gets through: an answer left armed
@@ -295,15 +299,48 @@ export function createSyncWorker(
    * browser back. Back in the app with no answer (the page closed) is a
    * cancel: the sign-in kept before is untouched. `otherAccount` has Dropbox
    * ask who it is, where the browser would answer with the same account again.
-   * `leave` ends the wait from the app itself; an answer after it is nobody's.
+   * `asked` ends the wait from the app itself, as does a later sign-in or
+   * `stop`; an answer after it is nobody's.
    */
   async function signIn({
     otherAccount = false,
-    leave,
+    leave: asked,
   }: {
     otherAccount?: boolean;
     leave?: AbortSignal;
   } = {}): Promise<Secrets> {
+    signingIn?.abort();
+    const mine = new AbortController();
+    signingIn = mine;
+    const leave = mine.signal;
+    const end = () => mine.abort();
+    if (asked?.aborted || stopped) end();
+    asked?.addEventListener("abort", end, { once: true });
+    const before = signInOver;
+    let over = () => {};
+    signInOver = new Promise((resolve) => {
+      over = resolve;
+    });
+    // What waits may be a later sign-in's.
+    const forget = () => {
+      if (signingIn === mine) files.remove(PENDING).catch(() => {});
+    };
+    try {
+      await before;
+      if (leave.aborted) throw new SignInCancelled();
+      return await signInOnce(otherAccount, leave, forget);
+    } finally {
+      asked?.removeEventListener("abort", end);
+      if (signingIn === mine) signingIn = null;
+      over();
+    }
+  }
+
+  async function signInOnce(
+    otherAccount: boolean,
+    leave: AbortSignal,
+    forget: () => void,
+  ): Promise<Secrets> {
     const { verifier, challenge } = await createPkce();
     const state = crypto.randomUUID();
     await files.write(PENDING, encode({ verifier, state }));
@@ -332,7 +369,7 @@ export function createSyncWorker(
             fetch: device.fetch,
           });
           // What waits now may be a later sign-in's.
-          if (leave?.aborted) return;
+          if (leave.aborted) return;
           if (!tokens.refreshToken) throw new Error("Dropbox gave no refresh token");
           await files.remove(PENDING);
           log("signed in", tokens.accountId);
@@ -344,13 +381,13 @@ export function createSyncWorker(
         }
       },
       left: () => {
-        files.remove(PENDING).catch(() => {});
+        forget();
         settle.reject(new SignInCancelled());
       },
     });
     done.catch(() => {}); // left, nobody waits for it
     try {
-      if (leave?.aborted) throw new SignInCancelled();
+      if (leave.aborted) throw new SignInCancelled();
       await page.open(
         authorizeUrl({
           clientId: APP_KEY,
@@ -362,7 +399,7 @@ export function createSyncWorker(
       );
       return await untilLeft(done, leave);
     } finally {
-      if (leave?.aborted) files.remove(PENDING).catch(() => {});
+      if (leave.aborted) forget();
       await page.end();
     }
   }
@@ -780,6 +817,8 @@ export function createSyncWorker(
       binding = null;
       clearTimeout(retry);
       clearTimeout(saveTimer);
+      signingIn?.abort();
+      await signInOver;
       await inFlight;
       await noting;
     },

@@ -21,9 +21,13 @@ const PASSING = "state/sign-in.json";
  * has no key store (some Linux desktops) it lasts until the app quits, and
  * the person signs in again.
  */
-export function createPrivateFiles(dir: string, sealer: Sealer): SyncFiles {
+export function createPrivateFiles(
+  dir: string,
+  sealer: Sealer,
+  /** Outlives this: the location may be closed and opened again before the app quits. */
+  memory = new Map<string, Uint8Array>(),
+): SyncFiles {
   const at = (rel: string) => path.join(dir, ...rel.split("/"));
-  const memory = new Map<string, Uint8Array>();
   const inMemory = (rel: string) => rel === PASSING || (rel === SEALED && !sealer.available());
 
   return {

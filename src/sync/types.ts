@@ -122,8 +122,12 @@ export class LocalFileBlockedError extends Error {
 
 /** The device's copy of the vault, plus a place to keep the sync record. */
 export interface LocalStore {
-  /** Every file and folder in the vault (the record itself is not one of them). */
-  list(): Promise<{ files: string[]; folders: string[] }>;
+  /**
+   * Every file and folder in the vault (the record itself is not one of them).
+   * `closed` are those there but not followed (a linked folder, a link whose
+   * file is out of reach): they and all under them are left alone on both sides.
+   */
+  list(): Promise<{ files: string[]; folders: string[]; closed?: string[] }>;
   read(path: string): Promise<Uint8Array | null>;
   /**
    * The content hash of `path` as `list` last found it, or null when it is
@@ -173,6 +177,7 @@ export interface LocalStore {
 /**
  * Dropbox's comparison key for a path. An accented letter has two spellings
  * in Unicode, one character or a letter and its accent; a Mac app may write
- * either, and they name one file.
+ * either, and they name one file. A key's own key is itself: some letters
+ * (`Ϊ́`, `W̊`) join their accent only in lower case, so it is joined after too.
  */
-export const keyOf = (path: string) => path.normalize("NFC").toLowerCase();
+export const keyOf = (path: string) => path.normalize("NFC").toLowerCase().normalize("NFC");

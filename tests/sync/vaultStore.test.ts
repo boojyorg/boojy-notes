@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canHold, createVaultStore } from "../../electron/sync/vaultStore";
 import { contentHash } from "../../src/sync/contentHash";
 import { syncPass } from "../../src/sync/engine";
-import { LocalFileBlockedError } from "../../src/sync/types";
+import { LocalFileBlockedError, RemoteTooLargeError } from "../../src/sync/types";
 import { memoryFiles } from "../phone/memoryFiles";
 import { FakeDropbox, text } from "./fakes";
 
@@ -186,6 +186,78 @@ describe("a pass between the desktop's files and Dropbox", () => {
     expect(dropbox.calls).toEqual(["listContinue"]);
   });
 
+  describe("over links it doesn't follow", () => {
+    const outside = (rel: string) => path.join(root, "outside", rel);
+    const linked = async (dropbox: FakeDropbox) => {
+      const { store } = make();
+      const pass = () => syncPass({ local: store, remote: dropbox, device: "Mac" });
+      put("B.md", "b");
+      fs.mkdirSync(outside("Work"), { recursive: true });
+      return pass;
+    };
+
+    it("leaves a linked folder alone on both sides, also one that took a synced folder's place", async () => {
+      const dropbox = new FakeDropbox();
+      const pass = await linked(dropbox);
+      put("Work/A.md", "a");
+      await pass();
+      fs.rmSync(file("Work"), { recursive: true });
+      fs.writeFileSync(outside("Work/A.md"), "another");
+      fs.symlinkSync(outside("Work"), file("Work"), "junction");
+      await dropbox.macWrite("Work/New.md", "new");
+      for (let i = 0; i < 2; i++) {
+        expect(await pass()).toMatchObject({
+          again: false,
+          attention: [{ kind: "blocked", path: "Work" }],
+        });
+      }
+      expect(dropbox.paths()).toEqual(["B.md", "Work/A.md", "Work/New.md"]);
+      expect(fs.readdirSync(outside("Work"))).toEqual(["A.md"]);
+      expect(fs.readFileSync(outside("Work/A.md"), "utf8")).toBe("another");
+    });
+
+    it("never takes a linked note out of reach for a deleted one", async () => {
+      const dropbox = new FakeDropbox();
+      const pass = await linked(dropbox);
+      fs.writeFileSync(outside("N.md"), "n");
+      fs.symlinkSync(outside("N.md"), file("N.md"));
+      await pass();
+      expect(dropbox.read("N.md")).toBe("n");
+      fs.renameSync(outside("N.md"), outside("unplugged"));
+      expect((await pass()).attention).toEqual([{ kind: "blocked", path: "N.md" }]);
+      expect(dropbox.read("N.md")).toBe("n");
+      await expect(make().store.hash?.("N.md")).rejects.toBeInstanceOf(LocalFileBlockedError);
+      fs.renameSync(outside("unplugged"), outside("N.md"));
+      expect(await pass()).toMatchObject({ attention: [], log: [] });
+    });
+  });
+
+  it("holds back a file the Trash won't take, and one too big to read, alone", async () => {
+    put("A.md", "a");
+    put("Film.mov", "");
+    fs.truncateSync(file("Film.mov"), 2 ** 31);
+    const dropbox = new FakeDropbox();
+    const store = createVaultStore({
+      notesDir: vaultDir,
+      state,
+      trash: async () => {
+        throw new Error("Failed to move item to trash");
+      },
+      onVaultFile: () => {},
+    }).store;
+    const pass = () => syncPass({ local: store, remote: dropbox, device: "Mac" });
+    await expect(store.hash?.("Film.mov")).rejects.toBeInstanceOf(RemoteTooLargeError);
+    await pass();
+    dropbox.macDelete("A.md");
+    await dropbox.macWrite("Later.md", "later");
+    expect((await pass()).attention).toEqual([
+      { kind: "too-large", path: "Film.mov" },
+      { kind: "blocked", path: "A.md" },
+    ]);
+    expect(read("A.md")).toBe("a");
+    expect(read("Later.md")).toBe("later");
+  });
+
   it("keeps both when a note changed here and there", async () => {
     put("A.md", "start");
     const dropbox = new FakeDropbox();
@@ -210,5 +282,8 @@ describe("names", () => {
       expect(win(good), good).toBe(true);
     expect(canHold("What?.md", "darwin")).toBe(true);
     expect(canHold(`${"é".repeat(200)}.md`, "darwin")).toBe(false);
+    // The file is written under a longer name first.
+    expect(canHold("a".repeat(249), "linux")).toBe(true);
+    expect(canHold("a".repeat(250), "linux")).toBe(false);
   });
 });

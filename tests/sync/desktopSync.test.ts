@@ -2,10 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReadableStream } from "node:stream/web";
 import { createDesktopSync, overlap } from "../../electron/sync/desktopSync";
 import { dropboxFetch } from "../../electron/sync/dropboxFetch";
 import { createPrivateFiles, type Sealer } from "../../electron/sync/privateFiles";
 import { SIGN_IN_PORT, signInPage } from "../../electron/sync/signInPage";
+import type { SyncDevice } from "../../src/sync/syncWorker";
 import { dropboxServer } from "../../e2e/electron/dropboxServer";
 
 let root: string;
@@ -115,23 +117,89 @@ describe("reaching Dropbox", () => {
   });
 });
 
+describe("a slow line", () => {
+  afterEach(() => void vi.useRealTimers());
+  const hung = (_: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    });
+  const failsWithin = async (ms: number, work: Promise<unknown>) => {
+    const failed = vi.fn();
+    work.catch(failed);
+    await vi.advanceTimersByTimeAsync(ms);
+    return failed.mock.calls.length === 1;
+  };
+
+  it("gives an upload the time its size needs, and anything else a minute", async () => {
+    vi.useFakeTimers();
+    const send = dropboxFetch(hung as typeof fetch);
+    const upload = send("https://content.dropboxapi.com/2/files/upload", {
+      body: new Uint8Array(100 * 1024 * 1024),
+    });
+    expect(await failsWithin(50 * 60_000, upload)).toBe(false);
+    expect(await failsWithin(10 * 60_000, upload)).toBe(true);
+    expect(await failsWithin(61_000, send("https://api.dropboxapi.com/2/x"))).toBe(true);
+  });
+
+  it("waits for a download as long as more of it arrives, and no longer", async () => {
+    vi.useFakeTimers();
+    let sent = 0;
+    const slow = new Response(
+      new ReadableStream({
+        pull: (to) =>
+          new Promise((resolve) => {
+            if (sent++ === 5) return; // the line goes quiet
+            setTimeout(() => {
+              to.enqueue(new Uint8Array([sent]));
+              resolve();
+            }, 40_000);
+          }),
+      }) as BodyInit,
+    );
+    const send = dropboxFetch((async (_: string, init?: RequestInit) => {
+      const from = slow.body?.getReader();
+      return new Response(
+        new ReadableStream({
+          start: (to) => init?.signal?.addEventListener("abort", () => to.error(new Error("cut"))),
+          pull: async (to) => {
+            const { value } = (await from?.read()) ?? {};
+            to.enqueue(value);
+          },
+        }) as BodyInit,
+      );
+    }) as typeof fetch);
+    const answer = await send("https://content.dropboxapi.com/2/files/download");
+    const reading = answer.arrayBuffer();
+    expect(await failsWithin(190_000, reading)).toBe(false);
+    expect(await failsWithin(100_000, reading)).toBe(true);
+    await expect(reading).rejects.toThrow("Failed to fetch");
+  });
+});
+
+/** Someone who signs in the moment the page opens. */
+const answersAtOnce: SyncDevice["signInPage"] = ({ answered }) => ({
+  redirectUri: "http://localhost/oauth",
+  async open(url) {
+    const state = new URL(url).searchParams.get("state") ?? "";
+    answered(new URLSearchParams({ code: "c", state }));
+  },
+  close() {},
+  async end() {},
+});
+
 describe("one location at a time", () => {
-  const make = (server: { url: string }, dropboxFolders: string[] = []) => {
+  const make = (
+    server: { url: string },
+    dropboxFolders: string[] = [],
+    { keyStore = true, page }: { keyStore?: boolean; page?: SyncDevice["signInPage"] } = {},
+  ) => {
     const sync = createDesktopSync({
       stateDir: path.join(root, "state"),
-      sealer: sealer(),
+      sealer: sealer(keyStore),
       device: {
         name: "Mac",
         fetch: dropboxFetch(fetch, server.url),
-        signInPage: ({ answered }) => ({
-          redirectUri: "http://localhost/oauth",
-          async open(url) {
-            const state = new URL(url).searchParams.get("state") ?? "";
-            answered(new URLSearchParams({ code: "c", state }));
-          },
-          close() {},
-          async end() {},
-        }),
+        signInPage: (on) => page?.(on) ?? answersAtOnce(on),
       },
       trash: async (file) => fs.rmSync(file),
       dropboxFolders: async () => dropboxFolders,
@@ -169,6 +237,52 @@ describe("one location at a time", () => {
       await vi.waitFor(() => expect(fs.readdirSync(a)).toEqual(["New.md"]), { timeout: 8000 });
       expect(fs.readdirSync(b)).toEqual(["B.md"]);
       await sync.open(b);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("stays signed in over a switch and back, where only this run of the app may keep it", async () => {
+    const server = await dropboxServer();
+    const sync = make(server, [], { keyStore: false });
+    try {
+      const a = vault("A", { "A.md": "a" });
+      await sync.open(a);
+      await sync.connect(yes);
+      await settled(sync);
+      await sync.open(vault("B", {}));
+      await sync.open(a);
+      await settled(sync);
+      await sync.open(vault("B", {}));
+    } finally {
+      server.close();
+    }
+  });
+
+  it("signs in again as often as asked: a new try, or another location, ends the last", async () => {
+    const server = await dropboxServer();
+    let answers = true;
+    const opened = vi.fn(async (_: string) => {});
+    const listening = signInPage(opened);
+    const sync = make(server, [], {
+      page: (on) => (answers ? answersAtOnce(on) : listening(on)),
+    });
+    try {
+      await sync.open(vault("A", { "A.md": "a" }));
+      await sync.connect(yes);
+      await settled(sync);
+      answers = false;
+      const tries = [sync.signInAgain(), sync.signInAgain()].map((t) => t.catch((e) => e.name));
+      expect(await tries[0]).toBe("SignInCancelled");
+      await vi.waitFor(() => expect(opened).toHaveBeenCalled());
+      const third = sync.signInAgain().catch((e) => e.name);
+      expect(await tries[1]).toBe("SignInCancelled");
+      await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(2));
+      const url = new URL(opened.mock.calls[1][0]);
+      await sync.open(vault("B", {}));
+      expect(await third).toBe("SignInCancelled");
+      const late = `http://127.0.0.1:${SIGN_IN_PORT}/oauth?code=c&state=${url.searchParams.get("state")}`;
+      await expect(fetch(late)).rejects.toThrow();
     } finally {
       server.close();
     }

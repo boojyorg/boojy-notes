@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isIgnored, syncPass } from "../../src/sync/engine";
-import { LocalFileBlockedError } from "../../src/sync/types";
+import { describeProblem } from "../../src/sync/syncStatus";
+import { keyOf, LocalFileBlockedError } from "../../src/sync/types";
 import { FakeDropbox, FakeLocal } from "./fakes";
 
 /** A computer that has no names with `?`, and where a file can be held by another app. */
@@ -140,4 +141,84 @@ it("the system's own files never sync", () => {
   for (const path of ["Icon\r", "Work/Desktop.ini", "Thumbs.db", ".DS_Store"])
     expect(isIgnored(path), path).toBe(true);
   expect(isIgnored("Icon.md")).toBe(false);
+});
+
+describe("two files in Dropbox whose names differ only in how an accent is spelled", () => {
+  const [one, two] = ["Caf\u00e9.md", "Cafe\u0301.md"];
+  /** The second as Dropbox holds it: a file of its own. */
+  const tell = (remote: FakeDropbox, kind: "file" | "deleted") =>
+    remote.log.push(
+      kind === "deleted"
+        ? { kind, path: two }
+        : { kind, path: two, id: "id:twin", rev: "r-twin", hash: "another" },
+    );
+
+  it("are both left alone and said, and the one deleted there takes nothing here", async () => {
+    const { local, remote, pass } = await setup({ [one]: "mine", "B.md": "b" });
+    tell(remote, "file");
+    const { attention } = await pass();
+    expect(attention).toEqual([{ kind: "case", paths: [one, two] }]);
+    expect(describeProblem(attention[0]).text).toContain("accents stored differently");
+    tell(remote, "deleted");
+    expect(await pass()).toMatchObject({ attention: [], again: false });
+    expect(local.paths()).toEqual(["B.md", one]);
+    expect(local.text(one)).toBe("mine");
+    expect(remote.paths()).toEqual(["B.md", one]);
+  });
+});
+
+describe("a name whose accent joins its letter only in lower case", () => {
+  it.each(["MA\u03aa\u0301OY.md", "W\u030a.md", "T\u0308.md", "H\u0331.md", "J\u030c.md"])(
+    "%s stays synced, pass after pass",
+    async (name) => {
+      const { local, remote, pass } = await setup({ [name]: "text" });
+      for (let i = 0; i < 3; i++) expect((await pass()).log).toEqual([]);
+      expect(local.paths()).toEqual([name]);
+      expect(remote.paths()).toEqual([name]);
+    },
+  );
+
+  it("has one key, which is its own key", () => {
+    const marks = [
+      "",
+      "\u0300",
+      "\u0301",
+      "\u0307",
+      "\u0308",
+      "\u030a",
+      "\u030c",
+      "\u0331",
+      "\u0345",
+    ];
+    const wrong: string[] = [];
+    for (let code = 0x20; code < 0x2fff; code++) {
+      for (const mark of marks) {
+        const key = keyOf(String.fromCharCode(code) + mark);
+        if (keyOf(key) !== key) wrong.push(key);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("a clash over a file another app holds", () => {
+  it("waits for that file, and the rest goes on syncing", async () => {
+    const { local, remote, pass } = await setup({ "A.md": "a", "B.md": "b" });
+    local.type("A.md", "here");
+    await remote.macWrite("A.md", "there");
+    const rename = local.rename.bind(local);
+    local.rename = async () => {
+      throw new LocalFileBlockedError("A.md");
+    };
+    for (let i = 0; i < 2; i++) {
+      local.type("B.md", `b${i}`);
+      expect((await pass()).attention).toEqual([{ kind: "blocked", path: "A.md" }]);
+      expect(remote.read("B.md")).toBe(`b${i}`);
+    }
+    local.rename = rename;
+    await pass();
+    expect(local.paths()).toEqual(["A (Windows version).md", "A.md", "B.md"]);
+    expect(local.text("A.md")).toBe("there");
+    expect(remote.read("A (Windows version).md")).toBe("here");
+  });
 });
