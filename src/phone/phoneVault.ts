@@ -19,7 +19,7 @@ import { createEditTimes } from "./editTimes";
 import type { FileOps } from "./files";
 import { strayWork } from "./journal";
 import { inAttachments, isNote } from "./listedNotes";
-import type { PhoneSyncStore } from "./phoneSync";
+import type { SyncStore } from "../sync/syncWorker";
 import { type KeptNote, type PutBack, type UnsavedNote, unsavedNotes } from "./unsaved";
 
 /**
@@ -1385,7 +1385,7 @@ export function createPhoneVault(
     saveTexts();
   };
 
-  const store: PhoneSyncStore = {
+  const store: SyncStore = {
     list: () =>
       lock(async () => {
         await loadHashes();

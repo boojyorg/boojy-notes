@@ -4,7 +4,7 @@ import { FolderIcon, NewFolderIcon } from "../components/Icons";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
 import { PAGE_PADDING, PageHead, rowStyle } from "./pageParts";
-import { APP_FOLDER, folderChosen, folderClash } from "./syncFolder";
+import { APP_FOLDER, folderChosen, folderClash } from "../sync/syncFolder";
 
 /** Said of what another location on this phone syncs with. */
 const USED = "Used by another location";

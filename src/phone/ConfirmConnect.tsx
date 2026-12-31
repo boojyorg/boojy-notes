@@ -11,7 +11,7 @@ import {
   type ConnectPlan,
   type FolderContents,
   syncFolderPath,
-} from "./syncFolder";
+} from "../sync/syncFolder";
 
 /**
  * What the first sync will do to these two folders, or null when they are both

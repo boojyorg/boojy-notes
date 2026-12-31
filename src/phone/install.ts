@@ -24,8 +24,9 @@ import {
   scopedFiles,
   writeLocations,
 } from "./locations";
-import { createPhoneSync, forgetLastSynced, readConnection } from "./phoneSync";
-import { syncFolderName } from "./syncFolder";
+import { forgetLastSynced, readConnection } from "../sync/syncWorker";
+import { createPhoneSync } from "./phoneSync";
+import { syncFolderName } from "../sync/syncFolder";
 import { createPhoneVault, forgetSync, VAULT } from "./phoneVault";
 import { holdFelt } from "./haptics";
 import { JOURNAL, setJournalAside } from "./journal";

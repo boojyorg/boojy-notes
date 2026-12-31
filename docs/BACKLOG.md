@@ -643,16 +643,18 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
 
 ### Platforms, sync and accounts
 
-- **Sync: Dropbox, the first provider** (decided 2026-10-15). Desktop never talks to Dropbox:
-  the vault sits in `Dropbox/Apps/Boojy Notes/<vault>/` and Dropbox's own app syncs it
-  (app-folder permission only). The phone connects directly with Boojy's sync engine
+- **Sync: Dropbox, the first provider** (decided 2026-10-15). On desktop the vault sits
+  in `Dropbox/Apps/Boojy Notes/<vault>/` and Dropbox's own app syncs it (app-folder permission
+  only). **Being added (2026-12-31, before the trial): the desktop's own Dropbox sign-in and
+  sync**, so either device can be set up first, with or without Dropbox's app. The folder route
+  stays, and two syncs never share a folder. The phone connects directly with Boojy's sync engine
   (`src/sync`: local, Dropbox and the last-synced record compared; a clash keeps both, an edit
   beats a delete, the phone never deletes a folder). In Tyr's daily use since 2026-10-17. A
   second provider is a 1.0 decision (Open decisions). Found live: Dropbox's Mac app can stop
   syncing while saying it is up to date, so Boojy may need to notice a synced vault gone quiet.
 - **Sync on the web** (Dropbox or the second route through an https sign-in): separately
   scoped, not part of 1.0. The engine is browser-capable as written (plain `fetch`,
-  `crypto.subtle`); only `src/phone/phoneSync.ts` is Capacitor-bound. Until the web app, the
+  `crypto.subtle`); what a device adds is a `SyncDevice` (`src/phone/phoneSync.ts` is Android's). Until the web app, the
   dev build's one `localStorage` blob (`useAppPersistence.js`) stays: it lets `pnpm dev:web`
   survive a reload.
 - **The phone, the rest.** Mobile shell: Capacitor (#353), because the editor keeps the

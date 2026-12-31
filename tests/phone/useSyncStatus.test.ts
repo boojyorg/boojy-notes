@@ -8,7 +8,7 @@ let api: Record<string, unknown> = {};
 vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 
 import { startWithConnect } from "../../src/phone/startConnect";
-import type { ConnectQuestions } from "../../src/phone/syncFolder";
+import type { ConnectQuestions } from "../../src/sync/syncFolder";
 import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
 import { versionOf } from "../../src/utils/conflictCopy";
 

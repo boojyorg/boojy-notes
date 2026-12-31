@@ -56,7 +56,7 @@ import HomeMenu from "../phone/HomeMenu";
 import { scrollToTop } from "../phone/scrollToTop";
 import RecentCards from "../phone/RecentCards";
 import { liveRows } from "../phone/locations";
-import { syncFolderName } from "../phone/syncFolder";
+import { syncFolderName } from "../sync/syncFolder";
 import RenameField from "./RenameField";
 import FolderGlyph from "./FolderGlyph";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";

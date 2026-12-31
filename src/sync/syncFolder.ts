@@ -1,5 +1,5 @@
 /**
- * The Dropbox folder the phone's notes sync with: one in Apps/Boojy Notes,
+ * The Dropbox folder a device's notes sync with: one in Apps/Boojy Notes,
  * the only part of a Dropbox the app can reach, or that folder itself,
  * written "". Chosen at a connect and kept in the binding
  * (`state/binding.json`); changing it is a disconnect and a connect.
@@ -65,7 +65,7 @@ export const syncFolderPath = (folder: string) =>
   `Dropbox/Apps/${APP_FOLDER}${folder ? `/${folder}` : ""}`;
 
 /**
- * Whether `folder` is one another storage location on this phone syncs with
+ * Whether `folder` is one another storage location on this device syncs with
  * (`taken`): the same folder, or the app folder itself beside any folder in
  * it. Two locations over one Dropbox folder would each read the other's
  * notes as its own, and delete them.
