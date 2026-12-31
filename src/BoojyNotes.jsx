@@ -470,7 +470,7 @@ export default function BoojyNotes() {
   const phoneStorage = usePhoneStorage({ showToast, settleForRestart });
   // A start that opens on Settings has its page loaded already: no frame of Home first.
   const [PhoneSettingsPage] = useState(() => settingsPageToOpen() ?? PhoneSettings);
-  // A first run that chose Dropbox starts under this, and it alone asks that connect's questions.
+  // A first run that chose Dropbox starts under this; Settings, open, puts up its own.
   const FirstConnectPage = firstConnectPage();
   const [binOpen, setBinOpen] = useState(false);
   const recentlyDeleted = useRecentlyDeleted({
@@ -2179,7 +2179,9 @@ export default function BoojyNotes() {
         </>
       )}
 
-      {FirstConnectPage && sync?.joining && <FirstConnectPage sync={sync} storage={phoneStorage} />}
+      {FirstConnectPage && sync?.joining && !settingsOpen && (
+        <FirstConnectPage sync={sync} storage={phoneStorage} />
+      )}
 
       <React.Suspense fallback={null}>
         {isPhone ? (
