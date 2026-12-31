@@ -131,6 +131,34 @@ test("an outside edit to the open note while edits are pending keeps both: disk 
   }
 });
 
+test("a space typed just before the switch to the conflict copy is kept by the next letter", async () => {
+  // The copy mounts with the space as HTML hides it, at the end of the line:
+  // unless it is shown again, the next letter takes its place ("nineten").
+  const h = await launchApp({ "Alpha.md": "begin\n" });
+  try {
+    await h.openNote("Alpha");
+    await h.page.locator("[data-block-id]").first().click();
+    await h.page.keyboard.press(END_OF_LINE);
+    await h.page.keyboard.type(" nine ");
+    h.vault.write("Alpha.md", "begin\nTheirs, from outside.\n");
+
+    const copyName = copyTitle("Alpha");
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).toHaveText(copyName, {
+      timeout: 5_000,
+    });
+    await h.page.keyboard.type("ten");
+    await waitForFile(h.vault.file(`${copyName}.md`), (t) => t.includes("ten"));
+    await sleep(SETTLE_MS);
+
+    expect(await noteText(h.page)).toBe("begin nine ten");
+    expect(h.vault.read(`${copyName}.md`)).toBe("begin nine ten\n");
+    expect(h.vault.read("Alpha.md")).toBe("begin\nTheirs, from outside.\n");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("an outside write that lands inside the app's own save window is kept, and the local edit goes to a copy", async () => {
   // Regression (2026-09-15, the last-writer race): the app's debounced save
   // never looked at the file before writing it. An outside write inside that

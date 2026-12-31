@@ -27,8 +27,8 @@ Note state is React state and `useHistory`'s keystroke ref, which runs ahead.
 
 - **A text block is painted only on a signal** (mount, a `syncGen` bump, a title-set change),
   from `latestBlock(noteDataRef)`, never from the render, caret restored,
-  a line-end space before it as U+00A0. A bump alone paints nothing; pair it with a commit that
-  publishes at once. `repaint-spaces.spec.ts`.
+  a line-end space before it as U+00A0 (a queued caret's too). A bump needs a commit that
+  publishes at once. `repaint-spaces.spec.ts`, `external-edit.spec.ts`.
 - **A text-only commit never repaints**, so a programmatic text edit edits the DOM and reads it
   back (`domNodeToMarkdown`). `repaint-ownership.spec.ts`.
 
