@@ -153,6 +153,9 @@ const listVaults = (current) => {
 // a first run never made is not a vault to come back to.
 const keepIfPresent = (vaults, dir) => (fs.existsSync(dir) ? rememberVault(vaults, dir) : vaults);
 
+/** The picker's words for a location to sync with Dropbox; a Mac shows only the message, the rest the title. */
+const FOR_DROPBOX = `Choose a folder on this ${process.platform === "darwin" ? "Mac" : "computer"} to sync with Dropbox. A new, empty one is simplest.`;
+
 /** What a location's Dropbox sync has to do with the list (electron/sync/syncIPC.ts); a test may have none. */
 const NO_SYNC = { connectionOf: async () => null, forget: async () => {} };
 
@@ -215,12 +218,15 @@ function registerSettingsIPC(getMainWindow, restartWatcher, sync = NO_SYNC) {
 
   // Settings' Add location: the picker, then the list gains the folder. The
   // window then asks to open it (`open-vault`), its edits written first. Null
-  // when the picker was left.
-  ipcMain.handle("add-vault", async () => {
+  // when the picker was left. One to sync with Dropbox (`forDropbox`) starts in
+  // Documents: beside the folder in use may be inside Dropbox's own, which
+  // can't be synced twice.
+  ipcMain.handle("add-vault", async (_event, forDropbox) => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
-      title: "Add Storage Location",
-      defaultPath: pickerStart(),
+      ...(forDropbox === true
+        ? { title: FOR_DROPBOX, message: FOR_DROPBOX, defaultPath: app.getPath("documents") }
+        : { title: "Add Storage Location", defaultPath: pickerStart() }),
     });
     if (result.canceled || !result.filePaths[0]) return null;
     const cfg = loadConfig();

@@ -1130,10 +1130,10 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
   // them behind, so the location is only listed. Answers "open", "listed", or
   // false when the picker was left.
   const addVault = useCallback(
-    async () => {
+    async (forDropbox = false) => {
       const api = getAPI();
       if (typeof api?.addVault !== "function") return false;
-      const added = await api.addVault();
+      const added = await api.addVault(forDropbox);
       if (!added) return false;
       setVaults(added.vaults);
       if (added.vaults.some((v) => v.current && v.path === added.dir)) return "open";

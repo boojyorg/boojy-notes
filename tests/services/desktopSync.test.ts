@@ -82,11 +82,17 @@ describe("the window's half of the desktop's sync", () => {
         return "connect";
       },
     });
-    question.send({ id: 1, kind: "folder", folders: ["Work"], taken: ["Team"] });
+    question.send({
+      id: 1,
+      kind: "folder",
+      folders: ["Work"],
+      taken: ["Team"],
+      account: "a@example.com",
+    });
     question.send({ id: 2, kind: "confirm", account: "a@example.com", folder: "Work" });
     contents.send({ id: 2, contents: { here: true, dropbox: null } });
     await tick();
-    expect(folder).toHaveBeenCalledWith(["Work"], ["Team"]);
+    expect(folder).toHaveBeenCalledWith(["Work"], ["Team"], "a@example.com");
     expect(answer.mock.calls).toEqual([
       [1, "Work"],
       [2, "connect"],
@@ -103,7 +109,7 @@ describe("the window's half of the desktop's sync", () => {
     const leave = new AbortController();
     const done = api.connect({ folder, confirm: async () => null }, leave.signal);
     leave.abort();
-    question.send({ id: 1, kind: "folder", folders: [], taken: [] });
+    question.send({ id: 1, kind: "folder", folders: [], taken: [], account: null });
     await expect(done).rejects.toMatchObject({ name: "SignInCancelled" });
     expect(leaveConnect).toHaveBeenCalledOnce();
     expect(folder).not.toHaveBeenCalled();

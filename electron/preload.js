@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   openVault: (dir) => ipcRenderer.invoke("open-vault", dir),
   forgetVault: (dir) => ipcRenderer.invoke("forget-vault", dir),
   renameVault: (dir, name) => ipcRenderer.invoke("rename-vault", dir, name),
-  addVault: () => ipcRenderer.invoke("add-vault"),
+  addVault: (forDropbox) => ipcRenderer.invoke("add-vault", forDropbox),
   revealVault: (dir) => ipcRenderer.invoke("reveal-vault", dir),
   // First-run setup: shown only on a launch that has never had a folder.
   getSetupState: () => ipcRenderer.invoke("get-setup-state"),

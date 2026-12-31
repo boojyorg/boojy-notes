@@ -421,7 +421,9 @@ describe("Settings on the phone", () => {
   describe("a connect asking which Dropbox folder", () => {
     const asking = (answer = vi.fn(), taken: string[] = []) => {
       const { onClose } = show(
-        sync({ choosing: { folders: ["Personal", "Work"], taken, answer } }),
+        sync({
+          choosing: { folders: ["Personal", "Work"], taken, account: "a@example.com", answer },
+        }),
         storageOf(),
       );
       return { answer, onClose };

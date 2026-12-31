@@ -22,11 +22,14 @@ const PRESS = isPhone ? "press" : "settings-button";
 export function FolderChoices({
   folders,
   taken,
+  account,
   onAnswer,
 }: {
   folders: string[];
   /** The Dropbox folders this device's other locations sync with: shown, never offered. */
   taken: string[];
+  /** Whose Dropbox it is, said first: a browser may have been signed in to another. */
+  account: string | null;
   onAnswer: (folder: string) => void;
 }) {
   const { theme } = useTheme();
@@ -80,6 +83,21 @@ export function FolderChoices({
   };
   return (
     <>
+      {account && (
+        <p
+          data-testid="sync-folder-account"
+          style={{
+            margin: "0 2px 14px",
+            fontSize: 14,
+            lineHeight: "20px",
+            textAlign: isPhone ? "left" : "center",
+            overflowWrap: "anywhere",
+            color: TEXT.secondary,
+          }}
+        >
+          {account}
+        </p>
+      )}
       {noneFree && (
         <p style={{ margin: "0 2px 10px", fontSize: SMALL, lineHeight: "20px", color: TEXT.muted }}>
           {`Another location on ${THIS_DEVICE} syncs with all of ${APP_FOLDER}, so no folder in it is free. Disconnect that one first.`}

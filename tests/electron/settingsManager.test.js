@@ -182,6 +182,16 @@ describe("Boojy's folder in Dropbox's", () => {
     expect(fs.existsSync(CONFIG)).toBe(false);
   });
 
+  it("starts one for Dropbox in Documents, saying what to choose", async () => {
+    const { call, startedAt } = setup();
+    saveConfig({ notesDir: near });
+    await call("add-vault", true);
+    expect(startedAt()).toBe(documents);
+    const { title, message } = dialog.showOpenDialog.mock.lastCall[1];
+    expect(message).toMatch(/^Choose a folder on this (Mac|computer) to sync with Dropbox/);
+    expect(title).toBe(message);
+  });
+
   it("finding a folder opens and saves nothing, and lets open-vault take only Boojy's own", async () => {
     fs.mkdirSync(near, { recursive: true });
     const { call, restart } = setup();

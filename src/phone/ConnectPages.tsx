@@ -16,6 +16,7 @@ export default function ConnectPages({
       <ChooseSyncFolder
         folders={choosing.folders}
         taken={choosing.taken}
+        account={choosing.account}
         onAnswer={choosing.answer}
       />
     );

@@ -289,7 +289,7 @@ describe("one location at a time", () => {
       await sync.open(b);
       const folder = vi.fn(async () => "Mine");
       await expect(sync.connect({ ...yes, folder })).rejects.toThrow(/Another storage location/);
-      expect(folder).toHaveBeenCalledWith([], [""]);
+      expect(folder).toHaveBeenCalledWith([], [""], "tester@example.com");
       expect(await sync.connectionOf(b)).toBeNull();
 
       const both = stateOf();

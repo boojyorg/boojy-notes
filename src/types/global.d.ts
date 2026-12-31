@@ -28,7 +28,7 @@ export type SyncOutcome =
 /** What a connect asks the window, answered by `dropbox.answer(id, …)`; null leaves the connect. */
 export type SyncQuestion =
   /** Which folder in Apps/Boojy Notes: one of these, "" for all of it, or a new name. */
-  | { id: number; kind: "folder"; folders: string[]; taken: string[] }
+  | { id: number; kind: "folder"; folders: string[]; taken: string[]; account: string | null }
   /** "connect" or "other-account"; what the two folders hold follows (`onContents`). */
   | { id: number; kind: "confirm"; account: string | null; folder: string };
 
@@ -70,8 +70,8 @@ declare global {
       forgetVault: (dir: string) => Promise<VaultEntry[]>;
       /** The vault's name in the app alone (empty clears it); the folder keeps its own. */
       renameVault: (dir: string, name: string) => Promise<VaultEntry[]>;
-      /** The picker, then the list gains the folder (`dir`), not yet open. Null when left. */
-      addVault: () => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
+      /** The picker (worded for a Dropbox sync with `forDropbox`), then the list gains the folder (`dir`), not yet open. Null when left. */
+      addVault: (forDropbox?: boolean) => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
       revealVault: (dir: string) => Promise<void>;
       /** First-run setup: `firstRun` only on a launch that has never had a folder. */
       getSetupState: () => Promise<{ firstRun: boolean }>;

@@ -54,7 +54,7 @@ export function createDesktopSyncAPI(bridge: Bridge): SyncAPI {
           // A connect that was left: the next one's questions are not its own.
           if (leave?.aborted) return;
           if (question.kind === "folder") {
-            const folder = await ask.folder(question.folders, question.taken);
+            const folder = await ask.folder(question.folders, question.taken, question.account);
             await bridge.answer(question.id, folder);
             return;
           }

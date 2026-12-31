@@ -15,6 +15,7 @@ import {
   type FolderContents,
   folderChosen,
   folderClash,
+  holdsNotes,
   type TakenFolder,
   takenIn,
 } from "./syncFolder";
@@ -748,7 +749,9 @@ export function createSyncWorker(
         }
         // With another location syncing here, the app folder itself is not free to take unasked.
         const used = takenIn(account.id, await taken());
-        const choice = there.length || used.length ? await ask.folder(there, used) : "";
+        const offered = there.filter(holdsNotes);
+        const choice =
+          offered.length || used.length ? await ask.folder(offered, used, account.email) : "";
         if (choice === null) throw new SignInCancelled();
         const folder = folderChosen(choice, there);
         if (folderClash(folder, used)) {

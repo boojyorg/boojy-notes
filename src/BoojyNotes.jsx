@@ -617,7 +617,7 @@ export default function BoojyNotes() {
   );
   // Add location's Dropbox: a folder for it on this computer, then the sign-in.
   const addDropboxLocation = useCallback(async () => {
-    if ((await addVault()) === "open") connectDropbox?.("added");
+    if ((await addVault(true)) === "open") connectDropbox?.("added");
   }, [addVault, connectDropbox]);
   // A file that is not a note, by its vault-relative path: opened in its own
   // app, shown in Finder, or moved to the Trash at once with a toast, as a

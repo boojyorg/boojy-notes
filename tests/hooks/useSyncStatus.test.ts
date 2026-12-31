@@ -378,7 +378,7 @@ describe("connecting and disconnecting from Home", () => {
     api = { sync };
     let chosen: Promise<string | null> | undefined;
     sync.connect.mockImplementationOnce(async (ask: ConnectQuestions) => {
-      chosen = ask.folder(["Personal"]);
+      chosen = ask.folder(["Personal"], [], null);
       await chosen;
     });
     const { result } = renderHook(() => useSyncStatus({ showToast: vi.fn() }));
