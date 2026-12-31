@@ -320,7 +320,8 @@ class Pass {
    *   Pictures left behind are no sign that the notes were meant to go.
    *
    * Or lost most of: more than half the synced notes, and `ASK_FROM_NOTES` at
-   * least. A file moved is not lost (`movedOn`).
+   * least. A file moved is not lost (`movedOn`), nor is the only synced note
+   * when one new note stands in its place.
    */
   private async heldForAnswer(keys: Set<string>) {
     const { synced, remote } = this.record;
@@ -338,6 +339,16 @@ class Pass {
       judged.filter((key) => !this.files.has(key)),
       [...this.files].filter(([key]) => !synced[key]),
     );
+    // The one synced note, named and typed in between two passes, matches
+    // nothing by contents: one gone and one new are the same note. A first note
+    // is written before it is named, so without this it reads as a device emptied.
+    const goneHere = notes.filter((key) => !this.files.has(key));
+    if (notes.length === 1 && goneHere.length === 1) {
+      const newHere = [...this.files.keys()].filter(
+        (key) => isNote(key) && !synced[key] && !remote[key] && !this.skip.has(key),
+      );
+      if (newHere.length === 1) movedHere.add(goneHere[0]);
+    }
     const deleted = await this.hold("all-deleted", "held", {
       judged,
       emptied: !judged.some((key) => remote[key]),

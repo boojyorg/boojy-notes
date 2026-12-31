@@ -989,6 +989,30 @@ describe("interruptions: the app killed at each point", () => {
       expect(env.dropbox.paths()).toEqual([]);
     });
 
+    // A first note goes up as an empty "New note", then is named and typed in at once.
+    it("takes the only synced note, renamed and typed in, for that note", async () => {
+      const env = await started({ "New note.md": "" });
+      env.phone.files.delete("New note.md");
+      env.phone.type("Shopping list.md", "milk");
+      expect((await env.settle()).attention).toEqual([]);
+      expectBoth(env, { "Shopping list.md": "milk" });
+    });
+
+    it("still asks about the only synced note when two new ones stand in its place", async () => {
+      const env = await emptied({ "A.md": "a" });
+      env.phone.type("B.md", "b");
+      env.phone.type("C.md", "c");
+      expect((await env.settle()).attention).toEqual(asking(1));
+      expect(env.dropbox.paths()).toEqual(["A.md", "B.md", "C.md"]);
+    });
+
+    it("still asks about several synced notes when one new one stands in their place", async () => {
+      const env = await emptied();
+      env.phone.type("New.md", "new");
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual([...PATHS, "New.md"].sort());
+    });
+
     it("asks about one note left to delete when the other was edited in Dropbox meanwhile", async () => {
       const env = await emptied({ "A.md": "a", "B.md": "b" });
       await env.dropbox.macWrite("A.md", "a, edited on the Mac");
