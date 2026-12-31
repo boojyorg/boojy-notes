@@ -6,7 +6,8 @@ import { ReadableStream } from "node:stream/web";
 import { createDesktopSync, overlap } from "../../electron/sync/desktopSync";
 import { dropboxFetch } from "../../electron/sync/dropboxFetch";
 import { createPrivateFiles, type Sealer } from "../../electron/sync/privateFiles";
-import { SIGN_IN_PORT, signInPage } from "../../electron/sync/signInPage";
+import { createSignInPage, SIGN_IN_PORT } from "../../electron/sync/signInPage";
+import type { ConnectQuestions } from "../../src/sync/syncFolder";
 import type { SyncDevice } from "../../src/sync/syncWorker";
 import { dropboxServer } from "../../e2e/electron/dropboxServer";
 
@@ -61,7 +62,7 @@ describe("the sign-in's page", () => {
   it("takes only its own sign-in's answer, then listens no more", async () => {
     const answered = vi.fn();
     const opened = vi.fn(async (_: string) => {});
-    const page = signInPage(opened)({ answered, left: vi.fn() });
+    const page = createSignInPage(opened).signInPage({ answered, left: vi.fn() });
     expect(page.redirectUri).toBe(`http://localhost:${SIGN_IN_PORT}/oauth`);
     try {
       await page.open("https://www.dropbox.com/oauth2/authorize?state=mine");
@@ -83,11 +84,11 @@ describe("the sign-in's page", () => {
   it("is cancelled when nobody comes back, and says when its address is taken", async () => {
     vi.useFakeTimers();
     const left = vi.fn();
-    const page = signInPage(async () => {})({ answered: vi.fn(), left });
+    const page = createSignInPage(async () => {}).signInPage({ answered: vi.fn(), left });
     vi.advanceTimersByTime(11 * 60_000);
     vi.useRealTimers();
     expect(left).toHaveBeenCalledOnce();
-    const other = signInPage(async () => {})({ answered: vi.fn(), left: vi.fn() });
+    const other = createSignInPage(async () => {}).signInPage({ answered: vi.fn(), left: vi.fn() });
     try {
       await page.open("https://a.example/?state=1");
       await expect(other.open("https://a.example/?state=2")).rejects.toThrow("EADDRINUSE");
@@ -187,6 +188,24 @@ const answersAtOnce: SyncDevice["signInPage"] = ({ answered }) => ({
   async end() {},
 });
 
+describe("the sign-in page, asked for again", () => {
+  it("opens the same page while the sign-in is waited for, and nothing after", async () => {
+    const opened = vi.fn(async (_: string) => {});
+    const { signInPage, openAgain } = createSignInPage(opened);
+    await openAgain();
+    expect(opened).not.toHaveBeenCalled();
+    const page = signInPage({ answered: vi.fn(), left: vi.fn() });
+    await page.open("https://a.example/?state=1");
+    await openAgain();
+    await page.end();
+    await openAgain();
+    expect(opened.mock.calls).toEqual([
+      ["https://a.example/?state=1"],
+      ["https://a.example/?state=1"],
+    ]);
+  });
+});
+
 describe("one location at a time", () => {
   const make = (
     server: { url: string },
@@ -203,6 +222,7 @@ describe("one location at a time", () => {
       },
       trash: async (file) => fs.rmSync(file),
       dropboxFolders: async () => dropboxFolders,
+      locations: () => listed,
       onStatus: () => {},
       onVaultFile: () => {},
     });
@@ -214,6 +234,11 @@ describe("one location at a time", () => {
     for (const [note, body] of Object.entries(notes)) fs.writeFileSync(path.join(dir, note), body);
     return dir;
   };
+  /** The storage locations in the app's list. */
+  let listed: string[] = [];
+  afterEach(() => {
+    listed = [];
+  });
   const yes = { folder: async () => "", confirm: async () => "connect" as const };
   const settled = (sync: ReturnType<typeof make>) =>
     vi.waitFor(() => expect(sync.status().state).toBe("synced"), { timeout: 8000 });
@@ -242,6 +267,96 @@ describe("one location at a time", () => {
     }
   });
 
+  it("keeps two locations off one Dropbox folder, and forgets a removed one's", async () => {
+    const server = await dropboxServer();
+    const sync = make(server);
+    const stateOf = () => fs.readdirSync(path.join(root, "state"));
+    try {
+      const a = vault("A", { "A.md": "a" });
+      const b = vault("B", { "B.md": "b" });
+      listed = [a, b];
+      await sync.open(a);
+      await sync.connect({ ...yes, folder: async () => "Work" });
+      await settled(sync);
+      expect(await sync.connectionOf(a)).toMatchObject({
+        folder: "",
+        accountId: "dbid:tester",
+        email: "tester@example.com",
+      });
+      // The open one is not another of itself, and one that syncs already is left as it is.
+      await sync.connect({ folder: async () => null, confirm: async () => null });
+
+      await sync.open(b);
+      const folder = vi.fn(async () => "Mine");
+      await expect(sync.connect({ ...yes, folder })).rejects.toThrow(/Another storage location/);
+      expect(folder).toHaveBeenCalledWith([], [""]);
+      expect(await sync.connectionOf(b)).toBeNull();
+
+      const both = stateOf();
+      await sync.forget(b); // open: never
+      expect(stateOf()).toEqual(both);
+      listed = [b];
+      await sync.forget(a);
+      expect(stateOf()).toHaveLength(both.length - 1);
+      expect(await sync.connectionOf(a)).toBeNull();
+      expect(fs.readdirSync(a)).toEqual(["A.md"]);
+      expect(server.dropbox.paths()).toEqual(["A.md"]);
+      await sync.connect(yes);
+      await settled(sync);
+      await sync.open(a);
+    } finally {
+      server.close();
+    }
+  });
+
+  // The first run's folder is only named until its person agrees.
+  it("looks at a folder that isn't made yet as empty, and binds it only once it is", async () => {
+    const server = await dropboxServer();
+    const sync = make(server);
+    try {
+      await server.dropbox.macWrite("Theirs.md", "t");
+      const dir = path.join(root, "Notes");
+      await sync.open(dir);
+      const contents = vi.fn();
+      const seen: ConnectQuestions["confirm"] = async (plan) => {
+        contents(await plan.contents);
+        return "connect";
+      };
+      await expect(sync.connect({ ...yes, confirm: seen })).rejects.toThrow(/isn't there/);
+      expect(contents).toHaveBeenCalledWith({ here: false, dropbox: true });
+      expect(await sync.connectionOf(dir)).toBeNull();
+      expect(fs.existsSync(dir)).toBe(false);
+      await sync.connect({
+        ...yes,
+        confirm: async () => {
+          fs.mkdirSync(dir);
+          return "connect";
+        },
+      });
+      await settled(sync);
+      expect(fs.readdirSync(dir)).toEqual(["Theirs.md"]);
+      await sync.open(vault("B", {}));
+    } finally {
+      server.close();
+    }
+  });
+
+  // Windows often keeps Documents in OneDrive: only Dropbox's own folder is refused.
+  it("syncs a folder another cloud's app keeps on this computer", async () => {
+    const server = await dropboxServer();
+    const sync = make(server, [path.join(root, "Dropbox")]);
+    try {
+      fs.mkdirSync(path.join(root, "OneDrive"));
+      await sync.open(vault("OneDrive/Notes", { "A.md": "a" }));
+      await sync.connect(yes);
+      await settled(sync);
+      expect(server.dropbox.paths()).toEqual(["A.md"]);
+      await sync.open(vault("B", {}));
+    } finally {
+      server.close();
+    }
+  });
+
   it("stays signed in over a switch and back, where only this run of the app may keep it", async () => {
     const server = await dropboxServer();
     const sync = make(server, [], { keyStore: false });
@@ -263,7 +378,7 @@ describe("one location at a time", () => {
     const server = await dropboxServer();
     let answers = true;
     const opened = vi.fn(async (_: string) => {});
-    const listening = signInPage(opened);
+    const listening = createSignInPage(opened).signInPage;
     const sync = make(server, [], {
       page: (on) => (answers ? answersAtOnce(on) : listening(on)),
     });

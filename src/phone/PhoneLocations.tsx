@@ -1,53 +1,16 @@
 import { useRef, useState } from "react";
-import {
-  CloseIcon,
-  InfoIcon,
-  MoveToIcon,
-  PencilIcon,
-  SyncingIcon,
-  SyncOfflineIcon,
-  TrashIcon,
-  VaultIcon,
-} from "../components/Icons";
+import { CloseIcon, InfoIcon, MoveToIcon, PencilIcon } from "../components/Icons";
 import type { MenuItem } from "../components/Menu";
 import { AddLocation, LocationItem } from "../components/settings/LocationItem";
+import { SyncLines, syncItems } from "../components/settings/syncItems";
 import { useTheme } from "../hooks/useTheme";
-import { heldFiles, them } from "../sync/syncStatus";
 import { currentEnterMs } from "../tokens/motion";
 import type { LocationRow } from "./locations";
 import { reopenSettingsAfterRestart } from "./reopenSettings";
 import { connectAfterRestart } from "./startConnect";
-import { heldActions, rowStatus, syncAction } from "./syncWords";
+import { rowStatus } from "../utils/syncWords";
 import type { PhoneStorage } from "./usePhoneStorage";
-import type { PhoneSync } from "./useSyncStatus";
-
-/** How much of what leaves the phone can come back. */
-const heldRestore = ({ count, notes }: { count: number; notes: number }) =>
-  count === notes
-    ? `You can restore ${them(count)} from Recently Deleted for 30 days.`
-    : "Notes can be restored from Recently Deleted for 30 days; pictures and other files can't.";
-
-/** What letting go of files the other side no longer has asks first. */
-export function removeHeldPrompt(
-  from: "phone" | "dropbox",
-  held: { count: number; notes: number },
-) {
-  const { count } = held;
-  if (from === "dropbox") {
-    return {
-      title: `Delete ${heldFiles(held)} from Dropbox?`,
-      message: `This phone no longer has ${them(count)}. ${count === 1 ? "It" : "They"} will also go from your computer and any other device that syncs with this folder.`,
-      confirmLabel: "Delete",
-      danger: true,
-    };
-  }
-  return {
-    title: `Remove ${heldFiles(held)} from this phone?`,
-    message: `Dropbox no longer has ${them(count)}. ${heldRestore(held)}`,
-    confirmLabel: "Remove",
-    danger: true,
-  };
-}
+import type { Sync } from "../hooks/useSyncStatus";
 
 /** What Remove asks first: the folder stays, but notes kept inside the app go with it. */
 export function removePrompt(row: LocationRow) {
@@ -87,7 +50,7 @@ export default function PhoneLocations({
   onDetails,
 }: {
   rows: LocationRow[];
-  sync: PhoneSync | null;
+  sync: Sync | null;
   storage: PhoneStorage;
   confirm: (prompt: ReturnType<typeof removePrompt>) => Promise<boolean>;
   onRename: (row: LocationRow) => void;
@@ -137,41 +100,8 @@ export default function PhoneLocations({
   });
   /** The open location's: sync is its own, and only an open one can sync or move. */
   const openItems = (row: LocationRow): MenuItem[] => {
-    const act = sync ? syncAction(sync) : null;
-    const [keep, remove] = sync
-      ? heldActions(sync, (from, held) => confirm(removeHeldPrompt(from, held)))
-      : [];
-    const answers = keep
-      ? [
-          { ...keep, icon: <VaultIcon cloud /> },
-          { ...remove, icon: <TrashIcon /> },
-        ]
-      : [];
-    // The answers stand in for Try again, which would only ask once more; a
-    // sign-in that has gone must still be mended first, so that row stays.
-    const showAct = act && (!answers.length || act.testId === "sync-sign-in");
     return [
-      ...(!sync
-        ? []
-        : sync.status.state === "off"
-          ? [
-              {
-                label: "Sync with Dropbox…",
-                icon: <VaultIcon cloud />,
-                testId: "sync-connect",
-                action: () => sync.connect(),
-              },
-            ]
-          : [
-              ...(showAct ? [{ ...act, icon: <SyncingIcon /> }] : []),
-              ...answers,
-              {
-                label: "Disconnect Dropbox",
-                icon: <SyncOfflineIcon />,
-                testId: "sync-disconnect",
-                action: () => sync.disconnect(),
-              },
-            ]),
+      ...(sync ? syncItems(sync, confirm) : []),
       { ...details(row), rule: sync !== null },
       rename(row),
       ...(move
@@ -227,19 +157,13 @@ export default function PhoneLocations({
               moreTestId={`location-more-${row.id}`}
               bodyProps={{ "data-testid": `location-${row.id}` }}
             >
-              {account && <span style={{ display: "block" }}>{account}</span>}
-              {lines.length > 0 && (
-                <span
-                  role={row.open && row.dropbox !== null ? (warn ? "alert" : "status") : undefined}
-                  style={{ color: warn ? theme.SEMANTIC.warning : undefined }}
-                >
-                  {lines.map((line) => (
-                    <span key={line} style={{ display: "block" }}>
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              )}
+              <SyncLines
+                account={account}
+                lines={lines}
+                warn={warn}
+                live={row.open && row.dropbox !== null}
+                warning={theme.SEMANTIC.warning}
+              />
             </LocationItem>
           );
         })}

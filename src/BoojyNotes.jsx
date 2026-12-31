@@ -28,6 +28,7 @@ import { paintHandles } from "./hooks/usePanelResize";
 const SettingsModal = React.lazy(() => import("./components/settings/SettingsModal"));
 const PhoneSettings = React.lazy(() => import("./phone/PhoneSettings"));
 const SetupDialog = React.lazy(() => import("./components/settings/SetupDialog"));
+const ConnectDialog = React.lazy(() => import("./components/settings/ConnectDialog"));
 import ContextMenu from "./components/ContextMenu";
 import PathTreeMenu from "./components/PathTreeMenu";
 import FolderStylePicker from "./components/FolderStylePicker";
@@ -73,13 +74,14 @@ import { useRecentlyDeleted } from "./hooks/useRecentlyDeleted";
 import { usePhoneStorage } from "./phone/usePhoneStorage";
 import { settingsPageToOpen } from "./phone/reopenSettings";
 import { firstConnectPage } from "./phone/startConnect";
-import { useSyncStatus } from "./phone/useSyncStatus";
+import { useSyncStatus } from "./hooks/useSyncStatus";
 import { useStartShown } from "./phone/startShown";
 import RecentlyDeletedMenu from "./components/RecentlyDeletedMenu";
 import { useSearchNavigation } from "./hooks/useSearchNavigation";
 import SearchPalette from "./components/SearchPalette";
 import { readRecents, recordRecent } from "./utils/recentNotes";
 import { cloudProvider, removeLocationPrompt } from "./utils/storageLocations";
+import { connectionOf } from "./utils/syncWords";
 import { useTagHandlers } from "./hooks/useTagHandlers";
 import { useWikilinkHandlers } from "./hooks/useWikilinkHandlers";
 import { removeLinkElement, useLinkPicker } from "./hooks/useLinkPicker";
@@ -445,7 +447,8 @@ export default function BoojyNotes() {
     showToast,
   });
   const { undo, redo } = moveToNote;
-  // The phone's sync, shown on Home's folder row; null elsewhere.
+  // Dropbox sync: Home's on the phone, the locations' on the desktop; null
+  // where the app offers none.
   const [searchOpen, setSearchOpen] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const sync = useSyncStatus({
@@ -460,6 +463,9 @@ export default function BoojyNotes() {
       openSearch();
     },
   });
+  // A desktop connect has the screen to itself: what began it stands aside.
+  const connecting = !isPhone && !!(sync?.joining || sync?.choosing || sync?.confirming);
+  const connectDropbox = sync?.connect;
   // Where the phone keeps its notes, for its Settings page.
   const phoneStorage = usePhoneStorage({ showToast, settleForRestart });
   // A start that opens on Settings has its page loaded already: no frame of Home first.
@@ -598,12 +604,21 @@ export default function BoojyNotes() {
     async (vault) => {
       const next = vault.current ? vaults.find((v) => !v.current && v.exists) : null;
       if (vault.current && !next) return;
-      if (!(await requestConfirm(removeLocationPrompt(vault, next)))) return;
+      if (
+        !(await requestConfirm(
+          removeLocationPrompt({ ...vault, sync: connectionOf(vault, sync) }, next),
+        ))
+      )
+        return;
       if (next && !(await changeNotesDir(next.path))) return;
       await forgetVault(vault.path);
     },
-    [vaults, requestConfirm, changeNotesDir, forgetVault],
+    [vaults, sync, requestConfirm, changeNotesDir, forgetVault],
   );
+  // Add location's Dropbox: a folder for it on this computer, then the sign-in.
+  const addDropboxLocation = useCallback(async () => {
+    if ((await addVault()) === "open") connectDropbox?.("added");
+  }, [addVault, connectDropbox]);
   // A file that is not a note, by its vault-relative path: opened in its own
   // app, shown in Finder, or moved to the Trash at once with a toast, as a
   // single note is.
@@ -802,6 +817,14 @@ export default function BoojyNotes() {
       // A chosen folder is a real one: its path can show it from now on.
       if (chosen) setSetupFolderExists(true);
       return chosen;
+    },
+    [changeNotesDir],
+  );
+  const openFolderInSetup = useCallback(
+    async (dir) => {
+      const opened = await changeNotesDir(dir);
+      if (opened) setSetupFolderExists(true);
+      return opened;
     },
     [changeNotesDir],
   );
@@ -2179,15 +2202,35 @@ export default function BoojyNotes() {
             forgetVault={removeVault}
             renameVault={renameVault}
             revealVault={revealVaultAt}
+            sync={sync}
+            confirm={requestConfirm}
+            addDropbox={addDropboxLocation}
+            standsAside={connecting}
           />
         )}
         {firstRun && (
           <SetupDialog
+            open={!connecting}
             notesDir={notesDir}
             folderExists={setupFolderExists}
             onChooseFolder={chooseFolderInSetup}
+            onUseFolder={openFolderInSetup}
+            onSignIn={() => connectDropbox?.("first-run")}
             onReveal={() => revealVaultAt(notesDir)}
             onDone={finishSetup}
+          />
+        )}
+        {connecting && (
+          <ConnectDialog
+            sync={sync}
+            notesDir={notesDir}
+            // The first run's folder is made only once its person has agreed.
+            onAgree={firstRun ? finishSetup : undefined}
+            onClose={() => {
+              sync.leaveConnect();
+              if (firstRun) finishSetup();
+              else setSettingsOpen(false);
+            }}
           />
         )}
       </React.Suspense>

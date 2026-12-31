@@ -76,15 +76,16 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Settings, setup and UI scale
 
-- **Spelling: a Mac's system chooses the language**, so that row opens its settings; elsewhere, a menu. `SpellingRows.test.tsx`.
-- **Settings is one set of rows, desktop and phone** (`rows.tsx`): right, else under. Locations is a page inside (Escape is Back), Updates the footer's menu.
-- **Settings keeps the scale it opened with**, and never takes a transform. A menu inside passes `overSettings` and owns Escape; only scale keys work over it. `interface-size.spec.ts`, `settings-dialog.spec.ts`.
+- **Spelling: a Mac's system chooses the language**, so its row opens settings; else a menu. `SpellingRows.test.tsx`.
+- **Settings is one set of rows, desktop and phone** (`rows.tsx`): right, else under. Locations is a page inside (Escape is Back).
+- **Settings keeps the scale it opened with**, and never takes a transform. A menu inside passes `overSettings` and owns Escape; only scale keys work over it. `interface-size.spec.ts`.
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
   resets Chromium's.
 - **First-run setup** (`SetupDialog`, `PhoneSetup`): one welcome, here or Dropbox; nothing
-  written until a keystroke. Desktop: the picker chooses (`DropboxFolders`). The phone: folder,
-  then one connect (`takeConnect`) over Home (`FirstConnect`), never by Settings; app storage only after a refusal. An added location's ends on Home; left, on Locations. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
+  written until a keystroke. **Desktop: Boojy's folder in Dropbox's is offered first, else a sign-in (`ConnectDialog`); the
+  `dropbox` bridge decides (`syncsItself`)**, `DropboxFolders` without it. The phone: folder,
+  then one connect (`takeConnect`) over Home (`FirstConnect`); app storage only after a refusal. An added location's ends on Home; left, on Locations. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
 
 ## Motion is two clocks
 
@@ -160,7 +161,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
 - **The divider is 1px, hovered 2px**. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
-  popup too): a folder, or the location row (empty space under the rows lights it), only if the drop would move something. A rest opens a closed folder. A pin on a folder is its note; the location row takes none. `sidebar-drag.spec.ts`.
+  popup too): a folder, or the location row (empty space lights it), only if the drop moves something. A rest opens a folder. A pin on a folder is its note; the location row, none. `sidebar-drag.spec.ts`.
 
 ## Search is a palette, not a panel
 

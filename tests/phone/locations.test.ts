@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   detailsOf,
   freeName,
@@ -16,6 +16,11 @@ import { createPhoneVault } from "../../src/phone/phoneVault";
 import type { Note } from "../../src/types/notes";
 import { markdownToBlocks } from "../../src/utils/markdown";
 import { memoryFiles } from "./memoryFiles";
+
+vi.mock("../../src/utils/platform", async (original) => ({
+  ...(await original<typeof import("../../src/utils/platform")>()),
+  isPhone: true,
+}));
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | null) => (b ? new TextDecoder().decode(b) : null);

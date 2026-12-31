@@ -1,26 +1,68 @@
-import { type RefObject, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { version } from "../../../package.json";
 import { TOUCH } from "../../constants/layout";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { useModalEscape } from "../../hooks/useModalEscape";
 import { useTheme } from "../../hooks/useTheme";
+import type { SyncStatus } from "../../sync/syncStatus";
 import { fontWeight } from "../../tokens/typography";
+import { deviceName } from "../../utils/conflictCopy";
 import { isPhone } from "../../utils/platform";
+import { syncReport } from "../../utils/syncWords";
 import { atScale } from "../../utils/uiScale";
 import { CloseIcon } from "../Icons";
-import { dialogSurface, SCRIM } from "./SettingsPrimitives";
+import { dialogSurface, SCRIM, SmallButton } from "./SettingsPrimitives";
 import { ROW_FONT } from "./rows";
+
+/** How long the button says it has copied. */
+const COPIED_MS = 2000;
+
+/** What to send whoever helps with sync: how it stands, and nothing of the notes (`syncReport`). */
+function CopySyncDetails({ status }: { status: SyncStatus }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [said]);
+  const copy = async () => {
+    const system = isPhone ? `Android, ${deviceName()}` : deviceName();
+    try {
+      await navigator.clipboard.writeText(syncReport(status, { version, system }));
+      setSaid("Copied");
+    } catch {
+      setSaid("Couldn't copy");
+    }
+  };
+  return (
+    <div style={{ marginTop: 16 }}>
+      <SmallButton
+        style={isPhone ? { height: TOUCH, fontSize: ROW_FONT - 1 } : undefined}
+        onClick={copy}
+      >
+        <span role="status">{said ?? "Copy sync details"}</span>
+      </SmallButton>
+      <p style={{ margin: "8px 0 0", fontSize: ROW_FONT - 1, color: useTheme().theme.TEXT.muted }}>
+        For asking for help. It has no note names, text or email.
+      </p>
+    </div>
+  );
+}
 
 /**
  * What is known of a storage location, whole, in a small dialog over Settings:
- * for reading only, so an open and a closed one alike. Long paths and
+ * for reading and copying only, so an open and a closed one alike. Long paths and
  * addresses wrap and are never cut. Escape (Android's Back), its × and a press
  * outside close it; the page under it leaves Escape alone meanwhile.
  */
 export default function LocationDetails({
   facts,
+  status,
   onClose,
 }: {
   facts: [string, string][];
+  /** The open location's sync, for its details to be copied; without it, or a Dropbox, there are none. */
+  status?: SyncStatus;
   onClose: () => void;
 }) {
   const { theme } = useTheme();
@@ -108,6 +150,7 @@ export default function LocationDetails({
             </div>
           ))}
         </dl>
+        {status && status.state !== "off" && <CopySyncDetails status={status} />}
       </div>
     </div>
   );

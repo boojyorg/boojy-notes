@@ -3,10 +3,15 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../src/context/ThemeContext";
 import HomeMenu, { ASKED_TURNS_MS, DONE_SHOWS_MS } from "../../src/phone/HomeMenu";
-import { syncLine } from "../../src/phone/syncWords";
-import type { PhoneSync } from "../../src/phone/useSyncStatus";
+import { syncLine } from "../../src/utils/syncWords";
+import type { Sync } from "../../src/hooks/useSyncStatus";
 import type { SyncStatus } from "../../src/sync/syncStatus";
 import { SORT_ALPHA, SORT_RECENT } from "../../src/utils/noteSort";
+
+vi.mock("../../src/utils/platform", async (original) => ({
+  ...(await original<typeof import("../../src/utils/platform")>()),
+  isPhone: true,
+}));
 
 afterEach(() => {
   cleanup();
@@ -24,7 +29,7 @@ const OFF: SyncStatus = {
   kept: [],
 };
 const SYNCED: SyncStatus = { ...OFF, state: "synced", folder: "Personal" };
-const sync = (status: SyncStatus = OFF): PhoneSync => ({
+const sync = (status: SyncStatus = OFF): Sync => ({
   status,
   choosing: null,
   syncNow: vi.fn(),
@@ -35,20 +40,20 @@ const sync = (status: SyncStatus = OFF): PhoneSync => ({
 });
 const ANCHOR = { top: 10, bottom: 54, left: 300, right: 344 };
 
-const menu = (s: PhoneSync | null, sortMode = SORT_RECENT) => {
+const menu = (s: Sync | null, sortMode = SORT_RECENT) => {
   const calls = {
     setSortMode: vi.fn(),
     onNewFolder: vi.fn(),
     onSettings: vi.fn(),
     onClose: vi.fn(),
   };
-  const ui = (next: PhoneSync | null) => (
+  const ui = (next: Sync | null) => (
     <ThemeProvider>
       <HomeMenu anchor={ANCHOR} name="Personal" sync={next} sortMode={sortMode} {...calls} />
     </ThemeProvider>
   );
   const view = render(ui(s));
-  return { ...calls, rerender: (next: PhoneSync | null) => view.rerender(ui(next)) };
+  return { ...calls, rerender: (next: Sync | null) => view.rerender(ui(next)) };
 };
 const rows = (role: string) => screen.getAllByRole(role).map((el) => el.textContent);
 

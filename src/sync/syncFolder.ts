@@ -12,11 +12,26 @@ export const APP_FOLDER = "Boojy Notes";
  * Asked at a connect while Dropbox holds folders there: one of `folders`, ""
  * for the app folder itself, a new name, or null to connect nothing.
  */
-export type ChooseFolder = (folders: string[]) => Promise<string | null>;
+export type ChooseFolder = (
+  folders: string[],
+  /** Those this device's other storage locations sync with, in the account signed in: never offered. */
+  taken: string[],
+) => Promise<string | null>;
+
+/** A Dropbox folder another storage location on this device syncs with. */
+export interface TakenFolder {
+  folder: string;
+  /** Whose Dropbox; unknown in a binding made before accounts were bound. */
+  accountId?: string;
+}
+/** The folders of `others` that are in this account, or may be. */
+export const takenIn = (accountId: string, others: TakenFolder[]) =>
+  others.filter((t) => !t.accountId || t.accountId === accountId).map((t) => t.folder);
 
 /** Whether each side holds any files, in folders too; null where that couldn't be found out. */
 export interface FolderContents {
-  phone: boolean | null;
+  /** The storage location's folder, on this device. */
+  here: boolean | null;
   dropbox: boolean | null;
 }
 

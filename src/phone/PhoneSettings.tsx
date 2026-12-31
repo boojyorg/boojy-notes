@@ -16,7 +16,7 @@ import PhoneLocations, { type removePrompt } from "./PhoneLocations";
 import { PAGE_PADDING, PageHead } from "./pageParts";
 import RenameLocation from "./RenameLocation";
 import type { PhoneStorage } from "./usePhoneStorage";
-import type { PhoneSync } from "./useSyncStatus";
+import type { Sync } from "../hooks/useSyncStatus";
 
 /**
  * Settings on the phone: a page of its own in Home's place, with the
@@ -31,7 +31,7 @@ export default function PhoneSettings({
   onClose,
 }: {
   open: boolean;
-  sync: PhoneSync | null;
+  sync: Sync | null;
   /** Where the notes are kept: its own, not sync's (`usePhoneStorage`). */
   storage: PhoneStorage;
   /** Asks before a removal (the app's confirm dialog). */
@@ -125,7 +125,13 @@ export default function PhoneSettings({
       )}
       {/* A first run's connect has a page of its own (FirstConnect). */}
       {sync && !sync.joining && <ConnectPages sync={sync} storage={storage} />}
-      {shown && <LocationDetails facts={detailsOf(shown)} onClose={() => setDetailed(null)} />}
+      {shown && (
+        <LocationDetails
+          facts={detailsOf(shown)}
+          status={shown.open ? sync?.status : undefined}
+          onClose={() => setDetailed(null)}
+        />
+      )}
       {renaming && (
         <RenameLocation
           name={renaming.name}

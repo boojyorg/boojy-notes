@@ -105,7 +105,7 @@ import {
   readConnection,
   readSecrets,
 } from "../../src/sync/syncWorker";
-import type { ConnectPlan, ConnectQuestions } from "../../src/sync/syncFolder";
+import type { ConnectPlan, ConnectQuestions, TakenFolder } from "../../src/sync/syncFolder";
 
 const done = (again = false): PassResult => ({ again, attention: [], log: [] });
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
@@ -678,10 +678,10 @@ describe("connecting", () => {
     files = memoryFiles(),
     fresh = { refreshToken: "new", accountId: "dbid:A" },
     choose: (folders: string[]) => Promise<string | null> = async () => "Personal",
-    taken: string[] = [],
+    taken: TakenFolder[] = [],
     confirm: ConnectQuestions["confirm"] = async () => "connect",
   ) {
-    const sync = createPhoneSync(files, storeOn(files), { taken });
+    const sync = createPhoneSync(files, storeOn(files), { taken: async () => taken });
     await sync.start();
     passes.mockResolvedValue(done());
     exchangeCode.mockResolvedValue(fresh);
@@ -731,7 +731,7 @@ describe("connecting", () => {
     const choose = vi.fn(async () => "Work");
     const { files, attempt } = await connect(memoryFiles(), undefined, choose);
     await attempt;
-    expect(choose).toHaveBeenCalledWith(["Personal", "Work"]);
+    expect(choose).toHaveBeenCalledWith(["Personal", "Work"], []);
     expect(await readBinding(files)).toEqual({ folder: "Work", accountId: "dbid:A" });
     expect(remotes.at(-1)?.root).toBe("/Work");
   });
@@ -767,18 +767,37 @@ describe("connecting", () => {
 
   // Two locations over one Dropbox folder would each read the other's notes as its own.
   describe("with another storage location on the phone syncing with Dropbox", () => {
+    const TEAM = [{ folder: "Team", accountId: "dbid:A" }];
     // The other's folder may not be in Dropbox yet (its first pass makes it).
     it("asks even when Dropbox holds no folder: the app folder itself is not free to take", async () => {
       const choose = vi.fn(async () => "Journal");
-      const { files, attempt } = await connect(memoryFiles(), undefined, choose, ["Team"]);
+      const { files, attempt } = await connect(memoryFiles(), undefined, choose, TEAM);
       await attempt;
-      expect(choose).toHaveBeenCalledWith([]);
+      expect(choose).toHaveBeenCalledWith([], ["Team"]);
       expect((await readBinding(files))?.folder).toBe("Journal");
+    });
+
+    it("leaves a folder of the same name in another account's Dropbox free", async () => {
+      const elsewhere = [{ folder: "Team", accountId: "dbid:B" }];
+      const choose = vi.fn(async () => "Team");
+      appFolders = ["Team"];
+      const { files, attempt } = await connect(memoryFiles(), undefined, choose, elsewhere);
+      await attempt;
+      expect(choose).toHaveBeenCalledWith(["Team"], []);
+      expect((await readBinding(files))?.folder).toBe("Team");
+    });
+
+    it("takes one whose account isn't known for this one's", async () => {
+      appFolders = ["Team"];
+      const { attempt } = await connect(memoryFiles(), undefined, async () => "Team", [
+        { folder: "Team" },
+      ]);
+      await expect(attempt).rejects.toThrow(/Another storage location/);
     });
 
     it("has no folder free while the other one syncs with the app folder itself", async () => {
       const { files, attempt } = await connect(memoryFiles(), undefined, async () => "Journal", [
-        "",
+        { folder: "", accountId: "dbid:A" },
       ]);
       await expect(attempt).rejects.toThrow(/Another storage location/);
       expect(await readBinding(files)).toBeNull();
@@ -791,14 +810,14 @@ describe("connecting", () => {
           memoryFiles(),
           undefined,
           async () => choice,
-          ["Team"],
+          TEAM,
         );
         await expect(attempt).rejects.toThrow(/Another storage location/);
         expect(await readBinding(files)).toBeNull();
         expect(await readSecrets(files)).toBeNull();
         expect(sync.status.status().state).toBe("off");
       }
-      const free = await connect(memoryFiles(), undefined, async () => "Mine", ["Team"]);
+      const free = await connect(memoryFiles(), undefined, async () => "Mine", TEAM);
       await free.attempt;
       expect((await readBinding(free.files))?.folder).toBe("Mine");
     });
@@ -866,7 +885,7 @@ describe("connecting", () => {
         };
         const { plan, files, attempt } = await planned();
         await expect(attempt).rejects.toMatchObject({ name: "SignInCancelled" });
-        expect(await plan.contents).toEqual({ phone: false, dropbox: true });
+        expect(await plan.contents).toEqual({ here: false, dropbox: true });
         expect(asked).toEqual(["/Personal"]);
         expect(await kept(files)).toEqual([null, null, null, null]);
       });
@@ -877,14 +896,14 @@ describe("connecting", () => {
           throw new TypeError("Failed to fetch");
         };
         const { plan } = await planned();
-        expect(await plan.contents).toEqual({ phone: true, dropbox: null });
+        expect(await plan.contents).toEqual({ here: true, dropbox: null });
       });
 
       it("gives up on a side that never answers", async () => {
         inDropbox = () => new Promise(() => {});
         const { plan } = await planned();
         await vi.advanceTimersByTimeAsync(LOOK_MS);
-        expect(await plan.contents).toEqual({ phone: false, dropbox: null });
+        expect(await plan.contents).toEqual({ here: false, dropbox: null });
       });
     });
 

@@ -321,10 +321,15 @@ export const them = (count: number) => (count === 1 ? "it" : "them");
  * only what the failure proves: never that the notes are safe, or that the
  * rest goes on.
  */
-export function describeProblem(problem: SyncProblem): {
+export function describeProblem(
+  problem: SyncProblem,
+  /** The device, as a sentence names it: `this phone`, `this Mac`. */
+  device = "this phone",
+): {
   text: string;
   action?: "sign-in" | "retry";
 } {
+  const Device = device[0].toUpperCase() + device.slice(1);
   switch (problem.kind) {
     case "signed-out":
       return {
@@ -344,12 +349,12 @@ export function describeProblem(problem: SyncProblem): {
       };
     case "dropbox-full":
       return {
-        text: "Your Dropbox is full, so changes on this phone can't be sent. Free up space in Dropbox, then try again.",
+        text: `Your Dropbox is full, so changes on ${device} can't be sent. Free up space in Dropbox, then try again.`,
         action: "retry",
       };
     case "phone-full":
       return {
-        text: "This phone is out of storage, so changes from Dropbox can't be saved. Free up space, then try again.",
+        text: `${Device} is out of storage, so changes from Dropbox can't be saved. Free up space, then try again.`,
         action: "retry",
       };
     case "failing":
@@ -374,7 +379,7 @@ export function describeProblem(problem: SyncProblem): {
       return { text: `“${problem.path}” has a name Dropbox won't take. Rename it.` };
     case "unavailable":
       return {
-        text: `Dropbox won't let this phone download “${problem.path}”, so it may be missing or out of date here. Check it on dropbox.com.`,
+        text: `Dropbox won't let ${device} download “${problem.path}”, so it may be missing or out of date here. Check it on dropbox.com.`,
       };
     case "blocked":
       return {
@@ -382,16 +387,16 @@ export function describeProblem(problem: SyncProblem): {
       };
     case "unholdable":
       return {
-        text: `“${problem.path}” has a name this computer can't use, so it is only in Dropbox. Rename it on another device or on dropbox.com.`,
+        text: `“${problem.path}” has a name ${device} can't use, so it is only in Dropbox. Rename it on another device or on dropbox.com.`,
       };
     case "all-deleted":
       // No action here: the choice is two, one of them a removal, and the location's menu holds both.
       return {
-        text: `Dropbox no longer has ${heldFiles(problem)} it synced with this phone. ${problem.count === 1 ? "It is still here. Put it" : "They are still here. Put them"} back or remove ${them(problem.count)} from this location's ··· menu in Settings.`,
+        text: `Dropbox no longer has ${heldFiles(problem)} it synced with ${device}. ${problem.count === 1 ? "It is still here. Put it" : "They are still here. Put them"} back or remove ${them(problem.count)} from this location's ··· menu in Settings.`,
       };
     case "all-missing":
       return {
-        text: `This phone no longer has ${heldFiles(problem)} it synced with Dropbox. ${problem.count === 1 ? "It is still in Dropbox. Bring it" : "They are still in Dropbox. Bring them"} back or delete ${them(problem.count)} from this location's ··· menu in Settings.`,
+        text: `${Device} no longer has ${heldFiles(problem)} it synced with Dropbox. ${problem.count === 1 ? "It is still in Dropbox. Bring it" : "They are still in Dropbox. Bring them"} back or delete ${them(problem.count)} from this location's ··· menu in Settings.`,
       };
   }
 }

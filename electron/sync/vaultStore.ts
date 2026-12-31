@@ -334,7 +334,8 @@ export function createVaultStore({
       await removeState(RECORD);
       await removeState(RESTORED);
     },
-    holdsFiles: async () => (await walk()).files.length > 0,
+    // A first run's folder is only named until its connect is agreed to.
+    holdsFiles: async () => fs.existsSync(notesDir) && (await walk()).files.length > 0,
   };
 
   return {

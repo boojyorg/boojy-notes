@@ -37,6 +37,7 @@ import {
   SidebarToggleIcon,
   SortIcon,
   SettingsIcon,
+  SyncProblemIcon,
 } from "./Icons";
 import {
   BTN_GAP,
@@ -57,6 +58,7 @@ import { scrollToTop } from "../phone/scrollToTop";
 import RecentCards from "../phone/RecentCards";
 import { liveRows } from "../phone/locations";
 import { syncFolderName } from "../sync/syncFolder";
+import { syncLine } from "../utils/syncWords";
 import RenameField from "./RenameField";
 import FolderGlyph from "./FolderGlyph";
 import Collapsible, { FOLDER_ANIM_MS, GuidedGroup } from "./Collapsible";
@@ -421,7 +423,8 @@ function SidebarNewNote({ onClick, TEXT }) {
  * handlers never compete with it). No chevron: the sidebar's rows carry none,
  * and the hover and the chip say it opens something.
  */
-function VaultLabel({ name, open, onOpen }) {
+function VaultLabel({ name, trouble, open, onOpen }) {
+  const { theme } = useTheme();
   const tip = useTooltip();
   const ref = useRef(null);
   return (
@@ -431,11 +434,14 @@ function VaultLabel({ name, open, onOpen }) {
       className={open ? "sidebar-vault-label is-open" : "sidebar-vault-label"}
       aria-haspopup="menu"
       aria-expanded={open}
-      aria-label={`Storage location: ${name}`}
+      aria-label={`Storage location: ${name}${trouble ? ". Sync needs attention" : ""}`}
       data-testid="vault-label"
       onClick={(e) => onOpen(e.currentTarget.getBoundingClientRect())}
       style={{
         minWidth: 0,
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
         height: 26,
         // The pill reaches past the name so the name keeps its column.
         margin: "0 0 0 -6px",
@@ -446,13 +452,27 @@ function VaultLabel({ name, open, onOpen }) {
         fontSize: 14,
         fontWeight: 500,
         cursor: "pointer",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
       }}
       {...tip.handlers}
     >
-      {name}
+      <span
+        style={{
+          minWidth: 0,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {name}
+      </span>
+      {trouble && (
+        <span
+          data-testid="vault-sync-trouble"
+          style={{ display: "flex", flexShrink: 0, color: theme.SEMANTIC.warning }}
+        >
+          <SyncProblemIcon size={14} />
+        </span>
+      )}
       {tip.shown && !open && (
         <Tooltip
           label="Switch storage location"
@@ -517,7 +537,8 @@ const Sidebar = memo(function Sidebar({
   onVaultMenuOpen,
   // Desktop: the pinned Recently Deleted row. { open, onToggle }
   recentlyDeleted,
-  // The phone: sync's state, said in Home's menu (useSyncStatus).
+  // Sync's state (useSyncStatus): said in Home's menu on the phone, in the
+  // storage-location menu on the desktop.
   sync = null,
   locations = [],
   loaded = true,
@@ -570,7 +591,7 @@ const Sidebar = memo(function Sidebar({
   const liveLocations = useMemo(() => liveRows(locations, sync?.status), [locations, sync?.status]);
   // The phone's Home menu, under the ··· of its top row: its anchor while open.
   const [homeMenu, setHomeMenu] = useState(null);
-  const syncTrouble = isPhone && sync?.status.state === "problem";
+  const syncTrouble = sync?.status.state === "problem";
   const [vaultView, setVaultView] = useVaultView(notesDir || "web");
   const pinnedCollapsed = usePinnedCollapsed();
   const pinnedTip = useTooltip();
@@ -1381,6 +1402,7 @@ const Sidebar = memo(function Sidebar({
             vaults.length > 0 ? (
               <VaultLabel
                 name={vaultName}
+                trouble={syncTrouble}
                 open={vaultMenu !== null}
                 onOpen={(anchor) => setVaultMenu({ anchor, fromKeyboard: false })}
               />
@@ -1608,6 +1630,7 @@ const Sidebar = memo(function Sidebar({
               anchor={vaultMenu.anchor}
               fromKeyboard={vaultMenu.fromKeyboard}
               vaults={vaults}
+              syncLine={sync && sync.status.state !== "off" ? syncLine(sync.status) : undefined}
               view={vaultView}
               setView={setVaultView}
               onSwitch={(path) => onSwitchVault?.(path)}

@@ -344,8 +344,8 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const listed = locationRows(locations, kept).map((l) =>
     l.open ? { ...l, phone: folder ? folderLabel(folder) : null } : l,
   );
-  const taken = listed.filter((l) => !l.open && l.dropbox !== null).map((l) => l.dropbox as string);
-  sync = createPhoneSync(files, vault.store, { taken });
+  const taken = kept.flatMap((k) => (k.id !== locations.open && k.binding ? [k.binding] : []));
+  sync = createPhoneSync(files, vault.store, { taken: async () => taken });
   // The notes and the folders, read while sync starts.
   const notes = readAhead(vault.api.readAllNotes);
   const folders = readAhead(vault.api.readFolders);

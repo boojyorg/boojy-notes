@@ -11,9 +11,9 @@ import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import { SORT_MODES } from "../components/SortMenu";
 import { useTheme } from "../hooks/useTheme";
 import { atScale, NAV_BAR_H } from "../utils/uiScale";
-import { SYNC_OFF_LINE, syncAction, syncLine, syncNeedsSettings } from "./syncWords";
+import { SYNC_OFF_LINE, syncAction, syncLine, syncNeedsSettings } from "../utils/syncWords";
 import { useSyncedTick } from "./syncTurn";
-import type { PhoneSync } from "./useSyncStatus";
+import type { Sync } from "../hooks/useSyncStatus";
 
 export { DONE_SHOWS_MS } from "./syncTurn";
 /**
@@ -50,7 +50,7 @@ export default function HomeMenu({
   anchor: MenuAnchor;
   /** The open storage location's name. */
   name: string;
-  sync: PhoneSync | null;
+  sync: Sync | null;
   sortMode: string;
   setSortMode: (mode: string) => void;
   onNewFolder: () => void;

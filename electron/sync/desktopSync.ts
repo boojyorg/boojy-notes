@@ -3,11 +3,12 @@ import path from "node:path";
 import {
   createSyncWorker,
   readBinding,
+  readConnection,
   SignInCancelled,
   type SyncDevice,
   type SyncFiles,
 } from "../../src/sync/syncWorker";
-import type { ConnectQuestions } from "../../src/sync/syncFolder";
+import type { ConnectQuestions, TakenFolder } from "../../src/sync/syncFolder";
 import type { HeldAnswers } from "../../src/sync/engine";
 import { createSyncStatus, type SyncStatus } from "../../src/sync/syncStatus";
 import { vaultKey } from "../vaultFs.js";
@@ -49,6 +50,7 @@ export function createDesktopSync({
   device,
   trash,
   dropboxFolders,
+  locations,
   onStatus,
   onVaultFile,
 }: {
@@ -58,6 +60,8 @@ export function createDesktopSync({
   trash: (file: string) => Promise<void>;
   /** Where Dropbox's own app keeps its folders on this computer. */
   dropboxFolders: () => Promise<string[]>;
+  /** Every storage location in the list, by its folder. */
+  locations: () => string[];
   onStatus: (status: SyncStatus) => void;
   onVaultFile: (rel: string) => void;
 }) {
@@ -76,20 +80,36 @@ export function createDesktopSync({
 
   const status = () => open?.worker.status.status() ?? off;
 
-  function begin(dir: string) {
-    let online = () => {};
+  const filesOf = (dir: string) => {
     const key = vaultKey(dir);
     const memory = memories.get(key) ?? new Map<string, Uint8Array>();
     memories.set(key, memory);
-    const files = createPrivateFiles(path.join(stateDir, key), sealer, memory);
+    return createPrivateFiles(path.join(stateDir, key), sealer, memory);
+  };
+  const isOpen = (dir: string) => !!open && vaultKey(open.dir) === vaultKey(dir);
+  /** The Dropbox folders the other locations sync with, looked up at each connect: the list changes. */
+  const taken = async (): Promise<TakenFolder[]> => {
+    const others = locations().filter((dir) => !isOpen(dir));
+    const bound = await Promise.all(others.map((dir) => readBinding(filesOf(dir))));
+    return bound.filter((binding) => binding !== null);
+  };
+
+  function begin(dir: string) {
+    let online = () => {};
+    const files = filesOf(dir);
     const vault = createVaultStore({ notesDir: dir, state: files, trash, onVaultFile });
-    const worker = createSyncWorker(files, vault.store, {
-      ...device,
-      // The app syncs whether or not its window is in front.
-      watch(on) {
-        online = on.online;
+    const worker = createSyncWorker(
+      files,
+      vault.store,
+      {
+        ...device,
+        // The app syncs whether or not its window is in front.
+        watch(on) {
+          online = on.online;
+        },
       },
-    });
+      { taken },
+    );
     const mine = { dir, worker, vault, files, online: () => online() };
     worker.status.subscribe((now) => {
       if (open === mine) onStatus(now);
@@ -104,6 +124,22 @@ export function createDesktopSync({
 
   return {
     status,
+    isOpen,
+    /** What a location syncs with, open or not; null with no Dropbox. */
+    connectionOf: (dir: string) => readConnection(filesOf(dir)),
+    /**
+     * A location left the list: its sign-in and what sync knew of it go too.
+     * The notes stay on both sides, and a connect made later merges them.
+     */
+    async forget(dir: string) {
+      if (isOpen(dir)) return;
+      // Closed a moment ago, its worker may still be ending.
+      await turn;
+      if (isOpen(dir)) return;
+      const key = vaultKey(dir);
+      memories.delete(key);
+      await fs.promises.rm(path.join(stateDir, key), { recursive: true, force: true });
+    },
     /** The location now open. Nothing starts for one with no Dropbox. */
     open(dir: string) {
       const before = open;
@@ -140,7 +176,22 @@ export function createDesktopSync({
       await turn;
       if (open !== mine) throw new SignInCancelled();
       await worker.start();
-      await worker.connect(ask, leave);
+      // A location added again, or another window's page, that syncs already.
+      if (await readBinding(mine.files)) return;
+      await worker.connect(
+        {
+          ...ask,
+          async confirm(plan) {
+            const answer = await ask.confirm(plan);
+            // The first run's folder is made as its person says yes; any other missing one is lost.
+            if (answer === "connect" && !fs.existsSync(dir)) {
+              throw new Error("The notes folder isn't there");
+            }
+            return answer;
+          },
+        },
+        leave,
+      );
     },
     disconnect: () => current().worker.disconnect(),
     signInAgain: () => current().worker.signInAgain(),

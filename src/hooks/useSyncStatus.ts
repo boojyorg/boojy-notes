@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ToastKind, ToastOptions } from "../hooks/useToast";
+import type { ToastKind, ToastOptions } from "./useToast";
 import { getAPI } from "../services/apiProvider";
-import { describeProblem, problemsKey, type SyncStatus } from "../sync/syncStatus";
+import { THIS_DEVICE } from "../constants/setupCopy";
+import { desktopSync } from "../services/desktopSync";
+import { problemsKey, type SyncStatus } from "../sync/syncStatus";
 import type { HeldAnswers } from "../sync/engine";
-import { type ConnectStart, connectToBegin, takeConnect } from "./startConnect";
+import { type ConnectStart, connectToBegin, takeConnect } from "../phone/startConnect";
 import type { ConnectAnswer, ConnectPlan, ConnectQuestions } from "../sync/syncFolder";
-import { answerTaken, keptBoth, signInFailed, UNREACHABLE } from "./syncWords";
+import {
+  answerTaken,
+  describeProblem,
+  keptBoth,
+  signInFailed,
+  UNREACHABLE,
+} from "../utils/syncWords";
 
-/** Sync as the app sees it (install.ts hands it over on the phone). */
-export interface PhoneSyncAPI {
+/** Sync as the app sees it: install.ts hands it over on the phone, `desktopSync` on a computer. */
+export interface SyncAPI {
+  /** Every connect stands under a page of its own, one begun in Settings too. */
+  paged?: boolean;
   status(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   syncNow(): void;
@@ -22,7 +32,9 @@ export interface PhoneSyncAPI {
    * `leave` cancels it while it waits for Dropbox.
    */
   connect(ask: ConnectQuestions, leave?: AbortSignal): Promise<void>;
-  /** Forgets Dropbox; the notes stay on the phone. */
+  /** Dropbox's sign-in page again, while a connect waits for it; where the app can open one. */
+  openPage?(): void;
+  /** Forgets Dropbox; the notes stay on this device. */
   disconnect(): Promise<void>;
 }
 
@@ -44,11 +56,12 @@ const NONE_KEPT: SyncStatus["kept"] = [];
 
 type ShowToast = (message: string, kind?: ToastKind, options?: ToastOptions) => number | undefined;
 
-const syncAPI = (): PhoneSyncAPI | undefined =>
-  (getAPI() as { sync?: PhoneSyncAPI } | undefined)?.sync;
+const syncAPI = (): SyncAPI | undefined =>
+  (getAPI() as { sync?: SyncAPI } | undefined)?.sync ?? desktopSync();
 
 /**
- * Sync's state for Home's folder row, on the phone; null elsewhere. A new
+ * Sync's state, for Home's folder row on the phone and Settings' and the
+ * sidebar's on the desktop; null where there is none. A new
  * problem also says so in a toast, which waits for its ×, so it is seen from
  * the note's screen too; once every problem it told of has gone and the notes
  * are synced, a receipt says so. Being offline is no news. What the person
@@ -67,7 +80,7 @@ export function useSyncStatus({
   dismissToast?: (id: number) => void;
   /** The way to a location's ··· menu, absent while the locations are already on screen. */
   openSettings?: () => void;
-  /** A location added for Dropbox was left unconnected: it stays, on this phone only. */
+  /** A location added for Dropbox was left unconnected: it stays, on this device only. */
   onConnectLeft?: () => void;
   /** Opens Search on these words. */
   findNotes?: (words: string) => void;
@@ -85,6 +98,8 @@ export function useSyncStatus({
   /** A connect waiting to be told the folder: the page it began on asks, and answers once. */
   const [choosing, setChoosing] = useState<{
     folders: string[];
+    /** Another location's: shown, never offered. */
+    taken: string[];
     answer: (folder: string | null) => void;
   } | null>(null);
   /** A connect waiting for its last word: that page shows what it will do, and answers once. */
@@ -92,7 +107,7 @@ export function useSyncStatus({
     plan: ConnectPlan;
     answer: (answer: ConnectAnswer) => void;
   } | null>(null);
-  /** A first run's connect not yet answered: its own page is up, from the first frame. */
+  /** A connect not yet answered that has a page of its own: a first run's is up from the first frame. */
   const [joining, setJoining] = useState(() => !!api && connectToBegin());
   const leave = useRef<AbortController | null>(null);
   /** Ends that page with nothing connected. */
@@ -178,8 +193,8 @@ export function useSyncStatus({
       if (!api) return;
       if (failedToast.current !== undefined) dismissToast?.(failedToast.current);
       failedToast.current = undefined;
-      // Under a page of its own, not from the location's menu.
-      const first = place !== "settings";
+      // Under a page of its own, not (on the phone) from the location's menu.
+      const first = place !== "settings" || !!api.paged;
       const mine = new AbortController();
       if (first) {
         leave.current = mine;
@@ -187,7 +202,11 @@ export function useSyncStatus({
       }
       // With the question's own end, in one render: no page shows between it and Home.
       const over = () => {
-        if (first && leave.current === mine) setJoining(false);
+        if (!first || leave.current !== mine) return;
+        setJoining(false);
+        // Ended with a question still up: a page left by its ×.
+        setChoosing(null);
+        setConfirming(null);
       };
       let left = false;
       /** Not connected: a first run goes on to Home, a location added goes back to the list. */
@@ -201,10 +220,11 @@ export function useSyncStatus({
       try {
         await api.connect(
           {
-            folder: (folders) =>
+            folder: (folders, taken) =>
               new Promise((resolve) =>
                 setChoosing({
                   folders,
+                  taken,
                   answer: (folder) => {
                     setChoosing(null);
                     if (folder === null) unconnected();
@@ -247,7 +267,10 @@ export function useSyncStatus({
     },
     [api, showToast, dismissToast, tellFirstSync],
   );
-  const connect = useCallback(() => connectFrom("settings"), [connectFrom]);
+  const connect = useCallback(
+    (place: ConnectStart | "settings" = "settings") => connectFrom(place),
+    [connectFrom],
+  );
   /** Back, while a start's own connect waits for Dropbox. */
   const leaveConnect = useCallback(() => {
     leftUnconnected.current();
@@ -263,7 +286,9 @@ export function useSyncStatus({
   const disconnect = useCallback(async () => {
     try {
       await api?.disconnect();
-      showToast("Dropbox disconnected. Your notes stay on this phone.", "done", { key: TOAST_KEY });
+      showToast(`Dropbox disconnected. Your notes stay on ${THIS_DEVICE}.`, "done", {
+        key: TOAST_KEY,
+      });
     } catch (error) {
       showToast(`Couldn't disconnect Dropbox: ${(error as Error)?.message ?? error}`, "warning", {
         key: TOAST_KEY,
@@ -339,6 +364,7 @@ export function useSyncStatus({
             confirming,
             joining,
             leaveConnect,
+            openPage: api.openPage,
             syncNow,
             answerHeld,
             signInAgain,
@@ -362,4 +388,4 @@ export function useSyncStatus({
   );
 }
 
-export type PhoneSync = NonNullable<ReturnType<typeof useSyncStatus>>;
+export type Sync = NonNullable<ReturnType<typeof useSyncStatus>>;

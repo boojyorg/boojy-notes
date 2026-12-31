@@ -1,12 +1,16 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { THIS_COMPUTER } from "../../constants/setupCopy";
+import { THIS_COMPUTER, USE_DROPBOX } from "../../constants/setupCopy";
+import type { Sync } from "../../hooks/useSyncStatus";
 import { useTheme } from "../../hooks/useTheme";
 import { locationPath, type StorageLocation as VaultEntry } from "../../utils/storageLocations";
+import { connectionOf, type HeldPrompt, locationFacts, rowStatus } from "../../utils/syncWords";
 import { CloseIcon, InfoIcon, PencilIcon, RevealIcon, SwitchIcon } from "../Icons";
 import type { MenuItem } from "../Menu";
+import { DropboxChoice, findBoojyFolders, syncsItself } from "./DropboxChoice";
 import { DropboxFolders } from "./DropboxFolders";
 import { AddLocation, LocationItem } from "./LocationItem";
 import { BreakablePath, SHOW_IN_FOLDER_LABEL, SmallButton } from "./SettingsPrimitives";
+import { SyncLines, syncItems } from "./syncItems";
 
 /**
  * Settings → Locations on the desktop: one row a location, A–Z (the main
@@ -15,9 +19,13 @@ import { BreakablePath, SHOW_IN_FOLDER_LABEL, SmallButton } from "./SettingsPrim
  * never greyed. Rename is the name in the app alone (electron/vaults.ts); the
  * folder keeps its own. Code calls a location a vault.
  *
+ * One that syncs with Dropbox says whose and how it stands, as the phone's
+ * rows do; the open one's ··· holds sync's own actions (`syncItems`).
+ *
  * Add location's Dropbox looks for Dropbox's folder only when pressed, and
- * shows what it found in the button's place. Either way the folder comes from
- * the system's picker, and the app then switches to it.
+ * shows what it found in the button's place: used as it is, or left for a
+ * sign-in with a folder of its own (`DropboxChoice`). With none found the
+ * sign-in is next at once: a folder from the system's picker, then the browser.
  */
 export interface LocationsPageProps {
   vaults?: VaultEntry[];
@@ -27,6 +35,12 @@ export interface LocationsPageProps {
   forgetVault?: (vault: VaultEntry) => void;
   renameVault?: (dir: string, name: string) => Promise<void> | void;
   revealVault?: (dir: string) => void;
+  /** Dropbox sync for the open location; null where the desktop offers none. */
+  sync?: Sync | null;
+  /** Asks before files go (the app's confirm dialog). */
+  confirm?: (prompt: HeldPrompt) => Promise<boolean>;
+  /** A folder for a new location, then its Dropbox sign-in. */
+  addDropbox?: () => void;
   /** Shows a location's details, over the page. */
   onDetails: (vault: VaultEntry) => void;
 }
@@ -87,11 +101,9 @@ function NameField({
 
 const HERE = `On ${THIS_COMPUTER}`;
 
-/** All the desktop knows of a location. Whether Dropbox has synced it is Dropbox's to say. */
-export const vaultFacts = (v: VaultEntry): [string, string][] => [
-  ["Name", v.name],
-  [HERE, v.exists ? v.path : `${v.path} (not found)`],
-];
+/** All the desktop knows of a location. Whether Dropbox's own app has synced it is that app's to say. */
+export const vaultFacts = (v: VaultEntry, sync?: Sync | null) =>
+  locationFacts(v.name, v.exists ? v.path : `${v.path} (not found)`, connectionOf(v, sync));
 
 export default function LocationsPage({
   vaults = [],
@@ -100,13 +112,28 @@ export default function LocationsPage({
   forgetVault,
   renameVault,
   revealVault,
+  sync = null,
+  confirm,
+  addDropbox,
   onDetails,
 }: LocationsPageProps) {
-  const { TEXT, BG } = useTheme().theme;
+  const { TEXT, BG, SEMANTIC } = useTheme().theme;
   const [editing, setEditing] = useState<string | null>(null);
-  const [dropbox, setDropbox] = useState(false);
-  const addDropbox = async (near?: string) => {
-    if (await addVault?.(near)) setDropbox(false);
+  /** Add location's Dropbox, with the Boojy folders found in Dropbox's own that aren't listed yet. */
+  const [dropbox, setDropbox] = useState<string[] | null>(null);
+  const chooseDropbox = async (near?: string) => {
+    if (await addVault?.(near)) setDropbox(null);
+  };
+  const looking = useRef(false);
+  const startDropbox = async () => {
+    if (!syncsItself()) return setDropbox([]);
+    if (looking.current) return;
+    looking.current = true;
+    const found = await findBoojyFolders();
+    looking.current = false;
+    const fresh = found.filter((dir) => !vaults.some((v) => v.path === dir));
+    if (fresh.length) setDropbox(fresh);
+    else addDropbox?.();
   };
   const moreButtons = useRef(new Map<string, HTMLButtonElement>());
   // After a rename the row may move to its new A–Z place: the keyboard
@@ -131,8 +158,10 @@ export default function LocationsPage({
           },
         ]
       : []),
+    ...(v.current && v.exists && sync && confirm ? syncItems(sync, confirm) : []),
     {
       label: "Rename…",
+      rule: v.current && v.exists && !!sync,
       icon: <PencilIcon />,
       testId: "location-rename",
       action: () => setEditing(v.path),
@@ -176,55 +205,95 @@ export default function LocationsPage({
   return (
     <>
       <div role="list" aria-label="Locations">
-        {vaults.map((v) => (
-          <LocationItem
-            key={v.path}
-            name={v.name}
-            label={`${v.name}, ${v.exists ? locationPath(v.path) : "not found"}${v.current ? ", in use" : ""}`}
-            cloud={v.cloud}
-            missing={!v.exists}
-            ticked={v.current}
-            tickTestId="location-current"
-            onOpen={!v.current && v.exists ? () => switchVault?.(v.path) : undefined}
-            items={itemsFor(v)}
-            moreLabel={`${v.name} options`}
-            moreRef={(el) => {
-              if (el) moreButtons.current.set(v.path, el);
-              else moreButtons.current.delete(v.path);
-            }}
-            field={
-              editing === v.path ? (
-                <NameField v={v} onEnd={(name, byKey) => rename(v, name, byKey)} />
-              ) : undefined
-            }
-            rootProps={{ "data-testid": "settings-location-row", "data-location-path": v.path }}
-          >
-            {editing === v.path ? (
-              "The folder on disk keeps its name."
-            ) : (
-              <>
-                <BreakablePath path={locationPath(v.path)} />
-                {!v.exists && " · Not found"}
-              </>
-            )}
-          </LocationItem>
-        ))}
+        {vaults.map((v) => {
+          const synced = connectionOf(v, sync);
+          const { lines, warn } = synced
+            ? rowStatus(synced, v.current ? sync?.status : undefined)
+            : { lines: [], warn: false };
+          return (
+            <LocationItem
+              key={v.path}
+              name={v.name}
+              label={[
+                v.name,
+                v.exists ? locationPath(v.path) : "not found",
+                ...(synced?.account ? [synced.account] : []),
+                ...lines,
+                ...(v.current ? ["in use"] : []),
+              ].join(", ")}
+              cloud={v.cloud || synced !== null}
+              missing={!v.exists}
+              ticked={v.current}
+              tickTestId="location-current"
+              onOpen={!v.current && v.exists ? () => switchVault?.(v.path) : undefined}
+              items={itemsFor(v)}
+              moreLabel={`${v.name} options`}
+              moreRef={(el) => {
+                if (el) moreButtons.current.set(v.path, el);
+                else moreButtons.current.delete(v.path);
+              }}
+              field={
+                editing === v.path ? (
+                  <NameField v={v} onEnd={(name, byKey) => rename(v, name, byKey)} />
+                ) : undefined
+              }
+              rootProps={{ "data-testid": "settings-location-row", "data-location-path": v.path }}
+            >
+              {editing === v.path ? (
+                "The folder on disk keeps its name."
+              ) : (
+                <>
+                  <BreakablePath path={locationPath(v.path)} />
+                  {!v.exists && " · Not found"}
+                  {synced && (
+                    <SyncLines
+                      account={synced.account}
+                      lines={lines}
+                      warn={warn}
+                      live={v.current}
+                      warning={SEMANTIC.warning}
+                    />
+                  )}
+                </>
+              )}
+            </LocationItem>
+          );
+        })}
       </div>
       {dropbox ? (
         <div
           role="group"
-          aria-label="Add Dropbox folder"
+          aria-label={dropbox.length ? USE_DROPBOX : "Add Dropbox folder"}
           style={{ borderTop: `1px solid ${BG.divider}`, paddingTop: 16 }}
         >
-          <DropboxFolders onChoose={addDropbox}>
-            <SmallButton onClick={() => setDropbox(false)}>Cancel</SmallButton>
-          </DropboxFolders>
+          {dropbox.length ? (
+            <>
+              <DropboxChoice
+                folders={dropbox}
+                onUse={(dir) => {
+                  setDropbox(null);
+                  switchVault?.(dir);
+                }}
+                onSignIn={() => {
+                  setDropbox(null);
+                  addDropbox?.();
+                }}
+              />
+              <SmallButton style={{ marginTop: 12 }} onClick={() => setDropbox(null)}>
+                Cancel
+              </SmallButton>
+            </>
+          ) : (
+            <DropboxFolders onChoose={chooseDropbox}>
+              <SmallButton onClick={() => setDropbox(null)}>Cancel</SmallButton>
+            </DropboxFolders>
+          )}
         </div>
       ) : (
-        <AddLocation here={HERE} onHere={() => addVault?.()} onDropbox={() => setDropbox(true)} />
+        <AddLocation here={HERE} onHere={() => addVault?.()} onDropbox={startDropbox} />
       )}
-      {/* The app writes a file here and hears nothing of it after: it never says "synced". */}
-      {vaults.some((v) => v.current && v.exists && v.cloud) && (
+      {/* Another app's to sync: this one writes a file here and hears nothing of it after. */}
+      {vaults.some((v) => v.current && v.exists && v.cloud && !connectionOf(v, sync)) && (
         <p
           data-testid="saved-here"
           style={{ margin: "12px 0 0", fontSize: 13, lineHeight: "20px", color: TEXT.muted }}

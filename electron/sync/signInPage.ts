@@ -19,9 +19,10 @@ const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Boojy 
 <style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0 24px;text-align:center}</style>
 <p>Go back to Boojy Notes to continue.<br>You can close this tab.</p></html>`;
 
-export const signInPage =
-  (openInBrowser: (url: string) => Promise<void>): SyncDevice["signInPage"] =>
-  ({ answered, left }) => {
+export function createSignInPage(openInBrowser: (url: string) => Promise<void>) {
+  /** The page of the sign-in under way, for a person who closed or lost it. */
+  let current: string | null = null;
+  const signInPage: SyncDevice["signInPage"] = ({ answered, left }) => {
     const leaving = setTimeout(left, LEFT_AFTER_MS);
     // This sign-in's own mark: any page or program here can call the address,
     // and only Dropbox's answer may end the wait.
@@ -52,13 +53,23 @@ export const signInPage =
           // This computer alone, never the network.
           server.listen(SIGN_IN_PORT, "127.0.0.1", resolve);
         });
+        current = url;
         await openInBrowser(url);
       },
       close() {},
       async end() {
         clearTimeout(leaving);
+        current = null;
         server.close();
         server.closeIdleConnections();
       },
     };
   };
+  return {
+    signInPage,
+    /** Opens it again: the same sign-in, still listened for. */
+    async openAgain() {
+      if (current) await openInBrowser(current);
+    },
+  };
+}

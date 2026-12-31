@@ -15,6 +15,8 @@ import {
   type FolderContents,
   folderChosen,
   folderClash,
+  type TakenFolder,
+  takenIn,
 } from "./syncFolder";
 
 /**
@@ -249,7 +251,7 @@ export function createSyncWorker(
   local: SyncStore,
   device: SyncDevice,
   /** The Dropbox folders this device's other storage locations sync with: never this one's. */
-  { taken = [] }: { taken?: string[] } = {},
+  { taken = async () => [] }: { taken?: () => Promise<TakenFolder[]> } = {},
 ) {
   const status = createSyncStatus();
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -699,9 +701,9 @@ export function createSyncWorker(
     const contents: Promise<FolderContents> = Promise.all([
       known(local.holdsFiles()),
       known(there.holdsFiles(() => wanted)),
-    ]).then(([phone, dropbox]) => {
+    ]).then(([here, dropbox]) => {
       clearTimeout(timer);
-      return { phone, dropbox };
+      return { here, dropbox };
     });
     return { contents, leave };
   }
@@ -745,10 +747,11 @@ export function createSyncWorker(
           throw new Error("Dropbox didn't say which account signed in");
         }
         // With another location syncing here, the app folder itself is not free to take unasked.
-        const choice = there.length || taken.length ? await ask.folder(there) : "";
+        const used = takenIn(account.id, await taken());
+        const choice = there.length || used.length ? await ask.folder(there, used) : "";
         if (choice === null) throw new SignInCancelled();
         const folder = folderChosen(choice, there);
-        if (folderClash(folder, taken)) {
+        if (folderClash(folder, used)) {
           throw new Error("Another storage location syncs with that Dropbox folder");
         }
         const { contents, leave: stopLooking } = look(folder, signedIn);

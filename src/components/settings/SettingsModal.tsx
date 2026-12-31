@@ -27,8 +27,13 @@ const SETTINGS_MIN_H = 400;
  */
 export default function SettingsModal({
   isDesktop,
+  standsAside = false,
   ...locations
-}: Omit<LocationsPageProps, "onDetails"> & { isDesktop: boolean }) {
+}: Omit<LocationsPageProps, "onDetails"> & {
+  isDesktop: boolean;
+  /** A Dropbox connect begun here is under way, in a dialog of its own: this is back where it was after. */
+  standsAside?: boolean;
+}) {
   const { settingsOpen, setSettingsOpen, settingsPage, setSettingsPage } = useSettings() as {
     settingsOpen: boolean;
     setSettingsOpen: (open: boolean) => void;
@@ -36,7 +41,8 @@ export default function SettingsModal({
     setSettingsPage: (page: "main" | "locations") => void;
   };
   // The pane keeps the interface size it opened with (`useHeldScale`).
-  const heldScale = useHeldScale(settingsOpen);
+  const open = settingsOpen && !standsAside;
+  const heldScale = useHeldScale(open);
   const vaults = locations.vaults ?? [];
   const onLocations = isDesktop && settingsPage === "locations";
   /** The location whose details are up, by path. */
@@ -60,7 +66,7 @@ export default function SettingsModal({
   const back = () => setSettingsPage("main");
   return (
     <DialogShell
-      open={settingsOpen}
+      open={open}
       label="Settings"
       title={
         onLocations ? (
@@ -111,7 +117,13 @@ export default function SettingsModal({
           <SettingsFooter>{isDesktop && <UpdatesMenu />}</SettingsFooter>
         </>
       )}
-      {shown && <LocationDetails facts={vaultFacts(shown)} onClose={() => setDetailed(null)} />}
+      {shown && (
+        <LocationDetails
+          facts={vaultFacts(shown, locations.sync)}
+          status={shown.current ? locations.sync?.status : undefined}
+          onClose={() => setDetailed(null)}
+        />
+      )}
     </DialogShell>
   );
 }

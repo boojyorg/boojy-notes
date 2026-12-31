@@ -121,4 +121,50 @@ describe("SetupDialog", () => {
     expect(screen.getByRole("button", { name: DROPBOX })).toHaveFocus();
     expect(p.onDone).not.toHaveBeenCalled();
   });
+
+  // The desktop syncs by itself: Dropbox is a sign-in.
+  describe("where the desktop can sync by itself", () => {
+    const AT = "/Users/tyr/Dropbox/Apps/Boojy Notes";
+    const found = (folders) => {
+      window.electronAPI = { dropbox: {}, detectDropbox: vi.fn(async () => folders) };
+      return { ...props(), onSignIn: vi.fn(), onUseFolder: vi.fn(async () => true) };
+    };
+
+    it("signs in at once when Dropbox's own app has no notes here, once however often pressed", async () => {
+      const p = found([{ root: "/Users/tyr/Dropbox", notesDir: null }]);
+      render(<SetupDialog {...p} />);
+      fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
+      fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
+      await waitFor(() => expect(p.onSignIn).toHaveBeenCalledOnce());
+      expect(p.onDone).not.toHaveBeenCalled();
+    });
+
+    it("offers the notes Dropbox's app has here first: one press uses them, with no picker", async () => {
+      const p = found([{ root: "/Users/tyr/Dropbox", notesDir: AT }]);
+      render(<SetupDialog {...p} />);
+      fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
+      const use = await screen.findByRole("button", { name: /^Use your Dropbox folder/ });
+      expect(use).toHaveTextContent("~/Dropbox/Apps/Boojy Notes");
+      expect(use).toHaveTextContent("The Dropbox app keeps it in sync");
+      fireEvent.click(use);
+      await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("start"));
+      expect(p.onUseFolder).toHaveBeenCalledExactlyOnceWith(AT);
+      expect(p.onChooseFolder).not.toHaveBeenCalled();
+      expect(p.onSignIn).not.toHaveBeenCalled();
+    });
+
+    it("signs in instead when asked, and is where it was if that is left", async () => {
+      const p = found([{ root: "/Users/tyr/Dropbox", notesDir: AT }]);
+      const { rerender } = render(<SetupDialog {...p} />);
+      fireEvent.click(screen.getByRole("button", { name: DROPBOX }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Sign in to Dropbox instead/ }));
+      expect(p.onSignIn).toHaveBeenCalledOnce();
+      rerender(<SetupDialog {...p} open={false} />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      rerender(<SetupDialog {...p} open />);
+      expect(screen.getByRole("button", { name: /^Use your Dropbox folder/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("button", { name: LOCAL })).toBeInTheDocument();
+    });
+  });
 });

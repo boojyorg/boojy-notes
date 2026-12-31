@@ -9,8 +9,13 @@ vi.mock("../../src/services/apiProvider", () => ({ getAPI: () => api }));
 
 import { startWithConnect } from "../../src/phone/startConnect";
 import type { ConnectQuestions } from "../../src/sync/syncFolder";
-import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/phone/useSyncStatus";
+import { SYNCING_SHOWS_AFTER_MS, useSyncStatus } from "../../src/hooks/useSyncStatus";
 import { versionOf } from "../../src/utils/conflictCopy";
+
+vi.mock("../../src/utils/platform", async (original) => ({
+  ...(await original<typeof import("../../src/utils/platform")>()),
+  isPhone: true,
+}));
 
 const status = (state: SyncStatus["state"], problems: SyncStatus["problems"] = []): SyncStatus => ({
   state,
@@ -399,7 +404,7 @@ describe("connecting and disconnecting from Home", () => {
       const plan = {
         account: "alex@example.com",
         folder: "",
-        contents: Promise.resolve({ phone: false, dropbox: false }),
+        contents: Promise.resolve({ here: false, dropbox: false }),
       };
       let said: unknown;
       sync.connect.mockImplementationOnce(async (ask: ConnectQuestions) => {

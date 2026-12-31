@@ -4,13 +4,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsProvider } from "../../src/context/SettingsContext";
 import { ThemeProvider } from "../../src/context/ThemeContext";
 import type { LocationRow } from "../../src/phone/locations";
-import { removeHeldPrompt, removePrompt } from "../../src/phone/PhoneLocations";
+import { removePrompt } from "../../src/phone/PhoneLocations";
+import { removeHeldPrompt } from "../../src/utils/syncWords";
 import PhoneSettings from "../../src/phone/PhoneSettings";
 import { connectWasAsked } from "../../src/phone/startConnect";
 import { settingsToReopen } from "../../src/phone/reopenSettings";
 import type { PhoneStorage } from "../../src/phone/usePhoneStorage";
-import type { PhoneSync } from "../../src/phone/useSyncStatus";
+import type { Sync } from "../../src/hooks/useSyncStatus";
 import type { SyncStatus } from "../../src/sync/syncStatus";
+
+vi.mock("../../src/utils/platform", async (original) => ({
+  ...(await original<typeof import("../../src/utils/platform")>()),
+  isPhone: true,
+}));
 
 afterEach(cleanup);
 
@@ -26,7 +32,7 @@ const OFF: SyncStatus = {
   kept: [],
 };
 const SYNCED: SyncStatus = { ...OFF, state: "synced", folder: "Personal" };
-const sync = (over: Partial<PhoneSync> = {}): PhoneSync => ({
+const sync = (over: Partial<Sync> = {}): Sync => ({
   status: OFF,
   choosing: null,
   confirming: null,
@@ -69,11 +75,11 @@ const storageOf = (over: Partial<PhoneStorage> = {}): PhoneStorage => ({
   ...over,
 });
 const show = (
-  s: PhoneSync | null,
+  s: Sync | null,
   storage: PhoneStorage = storageOf(),
   { onClose = vi.fn(), confirm = vi.fn(async () => true) } = {},
 ) => {
-  const page = (shown: PhoneSync | null) => (
+  const page = (shown: Sync | null) => (
     <ThemeProvider>
       <SettingsProvider>
         <PhoneSettings open sync={shown} storage={storage} confirm={confirm} onClose={onClose} />
@@ -85,7 +91,7 @@ const show = (
   const way = screen.queryByTestId("settings-locations");
   if (way) fireEvent.click(way);
   /** Sync has moved on behind the page. */
-  const now = (next: PhoneSync) => rerender(page(next));
+  const now = (next: Sync) => rerender(page(next));
   return { onClose, confirm, now };
 };
 const menuOf = (id: string) => {
@@ -413,10 +419,10 @@ describe("Settings on the phone", () => {
   });
 
   describe("a connect asking which Dropbox folder", () => {
-    const asking = (answer = vi.fn(), locations = [MAIN]) => {
+    const asking = (answer = vi.fn(), taken: string[] = []) => {
       const { onClose } = show(
-        sync({ choosing: { folders: ["Personal", "Work"], answer } }),
-        storageOf({ locations }),
+        sync({ choosing: { folders: ["Personal", "Work"], taken, answer } }),
+        storageOf(),
       );
       return { answer, onClose };
     };
@@ -438,7 +444,7 @@ describe("Settings on the phone", () => {
 
     // Two locations over one Dropbox folder would each take the other's notes for its own.
     it("shows, but never offers, a folder another location on this phone syncs with", () => {
-      const { answer } = asking(vi.fn(), [MAIN, { ...WORK, dropbox: "work" }]);
+      const { answer } = asking(vi.fn(), ["work"]);
       expect(rows()).toEqual([
         "Sync everything Used by another location",
         "Personal",
@@ -454,7 +460,7 @@ describe("Settings on the phone", () => {
     });
 
     it("offers no new folder while another location syncs with everything", () => {
-      asking(vi.fn(), [MAIN, { ...WORK, dropbox: "" }]);
+      asking(vi.fn(), [""]);
       const make = screen.getByTestId("sync-folder-new");
       expect(make.getAttribute("aria-disabled")).toBe("true");
       fireEvent.click(make);
@@ -498,7 +504,7 @@ describe("Settings on the phone", () => {
             plan: {
               account: "alex@example.com",
               folder: "Personal",
-              contents: Promise.resolve({ phone: true, dropbox: true }),
+              contents: Promise.resolve({ here: true, dropbox: true }),
               ...plan,
             },
             answer,
@@ -516,7 +522,7 @@ describe("Settings on the phone", () => {
       expect(page.getByText("alex@example.com")).toBeTruthy();
       expect(page.getByText("Apps/Boojy Notes/Personal")).toBeTruthy();
       expect(page.getByText("Documents/Boojy Notes")).toBeTruthy();
-      expect(await page.findByText(/Different versions are kept/)).toBeTruthy();
+      expect(await page.findByText(/both versions are kept/)).toBeTruthy();
       expect(page.getByText(BOTH_WAYS)).toBeTruthy();
       cleanup();
       const { page: bare } = asking({ account: null, folder: "" }, { notesFolder: null });
@@ -529,20 +535,20 @@ describe("Settings on the phone", () => {
     it.each([
       [true, false, /on this phone.*copied to Dropbox/],
       [false, true, /in the Dropbox folder.*copied to this phone/],
-      [true, true, /Different versions are kept/],
+      [true, true, /Both folders have notes.*both versions are kept/],
       // Not known is never taken for empty.
-      [null, false, /Different versions are kept/],
-      [false, null, /Different versions are kept/],
-      [null, null, /Different versions are kept/],
-    ])("says what applies: phone %s, Dropbox %s", async (phone, dropbox, says) => {
-      const { page } = asking({ contents: Promise.resolve({ phone, dropbox }) });
+      [null, false, /^Notes in the two folders.*both versions are kept/],
+      [false, null, /^Notes in the two folders.*both versions are kept/],
+      [null, null, /^Notes in the two folders.*both versions are kept/],
+    ])("says what applies: phone %s, Dropbox %s", async (here, dropbox, says) => {
+      const { page } = asking({ contents: Promise.resolve({ here, dropbox }) });
       expect(await page.findByText(says)).toBeTruthy();
       expect(page.getByText(BOTH_WAYS)).toBeTruthy();
     });
 
     it("says nothing more of two empty folders, and can then connect", async () => {
       const { answer, page } = asking({
-        contents: Promise.resolve({ phone: false, dropbox: false }),
+        contents: Promise.resolve({ here: false, dropbox: false }),
       });
       await waitFor(() => expect(page.getByRole("status").textContent).toBe(""));
       expect(page.getByText(BOTH_WAYS)).toBeTruthy();
@@ -562,7 +568,7 @@ describe("Settings on the phone", () => {
 
     it("connects, or asks for another account, only on its own button", async () => {
       const { answer, page } = asking();
-      await page.findByText(/Different versions are kept/);
+      await page.findByText(/both versions are kept/);
       expect(document.activeElement?.tagName).not.toBe("BUTTON");
       fireEvent.click(page.getByRole("button", { name: "Connect and sync" }));
       fireEvent.click(page.getByRole("button", { name: "Change Dropbox account" }));
@@ -712,7 +718,7 @@ describe("Settings on the phone", () => {
 
   // A pass behind the open confirmation finds one more: the yes was to the two on show.
   it("answers for the files the confirmation showed, not for what a pass has found since", async () => {
-    const status = (count: number, set: string): Partial<PhoneSync> => ({
+    const status = (count: number, set: string): Partial<Sync> => ({
       status: {
         ...SYNCED,
         state: "problem",
@@ -740,7 +746,7 @@ describe("Settings on the phone", () => {
       message:
         "This phone no longer has it. It will also go from your computer and any other device that syncs with this folder.",
     });
-    expect(removeHeldPrompt("phone", { count: 1, notes: 1 }).title).toBe(
+    expect(removeHeldPrompt("here", { count: 1, notes: 1 }).title).toBe(
       "Remove 1 note from this phone?",
     );
   });

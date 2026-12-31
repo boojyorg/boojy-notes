@@ -1127,7 +1127,8 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
 
   // Settings' Add location: the picker, then the list gains the folder and the
   // app switches to it. Not over edits that can't be saved: a switch leaves
-  // them behind, so the location is only listed. Answers whether one was added.
+  // them behind, so the location is only listed. Answers "open", "listed", or
+  // false when the picker was left.
   const addVault = useCallback(
     async (near) => {
       const api = getAPI();
@@ -1135,13 +1136,12 @@ export function useFileSystem(noteData, setCustomFolders, syncGeneration, onErro
       const added = await api.addVault(near);
       if (!added) return false;
       setVaults(added.vaults);
-      if (added.vaults.some((v) => v.current && v.path === added.dir)) return true;
-      if (await settleForRestart()) await changeNotesDir(added.dir);
-      else
-        onError?.(
-          "Location added. Boojy Notes stayed here because your latest edits couldn't be saved.",
-        );
-      return true;
+      if (added.vaults.some((v) => v.current && v.path === added.dir)) return "open";
+      if (await settleForRestart()) return (await changeNotesDir(added.dir)) ? "open" : "listed";
+      onError?.(
+        "Location added. Boojy Notes stayed here because your latest edits couldn't be saved.",
+      );
+      return "listed";
     },
     // Deps deliberately not exhaustive: onError is not stable
     [settleForRestart, changeNotesDir],

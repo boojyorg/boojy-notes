@@ -568,7 +568,7 @@ test("a first run is dark from its first frame on a dark phone, and each page op
   expect(ground).toBe("rgb(33, 33, 33)");
 });
 
-const COMBINED = /Different versions are kept when notes merge\./;
+const COMBINED = /both versions are kept\./;
 const cases: [string, Record<string, string>, Record<string, string>, RegExp | null, string[]][] = [
   // A hidden file, and another folder's notes, are not what this folder holds.
   ["both empty", {}, { "Personal/.DS_Store": "x", "Work/Old.md": "Old.\n" }, null, []],
@@ -605,7 +605,7 @@ for (const [name, onPhone, inDropbox, says, does] of cases) {
     await expect(confirm(page).getByRole("button", { name: "Connect and sync" })).toBeEnabled();
     if (says) await expect(confirm(page)).toContainText(says);
     else await expect(confirm(page).getByRole("status")).toBeEmpty();
-    if (says !== COMBINED) await expect(confirm(page)).not.toContainText("merge");
+    if (says !== COMBINED) await expect(confirm(page)).not.toContainText("both versions");
     await expect(confirm(page)).toContainText("Changes and deletions sync both ways.");
     expect(dropbox.listed).toEqual(["/Personal"]);
     expect(await kept(page)).toEqual([null, null, null, null]);
