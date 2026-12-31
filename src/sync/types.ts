@@ -111,7 +111,16 @@ export class CursorResetError extends Error {
   name = "CursorResetError";
 }
 
-/** The phone's copy of the vault, plus a place to keep the sync record. */
+/**
+ * This one file on the device can't be read, written or moved now: another
+ * app holds it, or its permissions don't allow it. It is there: never an
+ * answer of "missing", which would delete it in Dropbox.
+ */
+export class LocalFileBlockedError extends Error {
+  name = "LocalFileBlockedError";
+}
+
+/** The device's copy of the vault, plus a place to keep the sync record. */
 export interface LocalStore {
   /** Every file and folder in the vault (the record itself is not one of them). */
   list(): Promise<{ files: string[]; folders: string[] }>;
@@ -119,7 +128,8 @@ export interface LocalStore {
   /**
    * The content hash of `path` as `list` last found it, or null when it is
    * gone: a store that can tell a file is unchanged answers without reading
-   * it. Without it, the engine reads every file each pass.
+   * it. Without it, the engine reads every file each pass. Throws
+   * LocalFileBlockedError for a file that is there and can't be read.
    */
   hash?(path: string): Promise<string | null>;
   /**
@@ -144,6 +154,11 @@ export interface LocalStore {
   /** Fails if `to` exists. */
   rename(from: string, to: string): Promise<void>;
   exists(path: string): Promise<boolean>;
+  /**
+   * Whether this device can have a file or folder of this name at all
+   * (Windows has no `What next?.md`). Without it, any name will do.
+   */
+  canHold?(path: string): boolean;
   makeFolder(path: string): Promise<void>;
   removeFolderIfEmpty(path: string): Promise<void>;
   loadRecord(): Promise<string | null>;
@@ -155,5 +170,9 @@ export interface LocalStore {
   forgetRestored(paths: string[]): Promise<void>;
 }
 
-/** Dropbox's comparison key for a path. */
-export const keyOf = (path: string) => path.toLowerCase();
+/**
+ * Dropbox's comparison key for a path. An accented letter has two spellings
+ * in Unicode, one character or a letter and its accent; a Mac app may write
+ * either, and they name one file.
+ */
+export const keyOf = (path: string) => path.normalize("NFC").toLowerCase();

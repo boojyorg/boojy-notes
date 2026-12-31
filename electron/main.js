@@ -38,6 +38,7 @@ import {
 } from "./spelling.js";
 import { hideFullScreenTitle, setFullScreenTitle, showFullScreenTitle } from "./fullScreenTitle.js";
 import { trafficLightsAt } from "./trafficLights.js";
+import { registerSync } from "./sync/syncIPC";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -149,6 +150,7 @@ function createWindow() {
   mainWindow.webContents.on("did-start-loading", () => {
     openRequests.reset();
     resetOutsideNotes();
+    sync.leaveConnect();
   });
 
   mainWindow.on("closed", () => {
@@ -289,11 +291,29 @@ app.on("second-instance", (_event, argv, workingDirectory) => {
 
 // ─── Register all IPC modules ───
 
+const sync = registerSync(getMainWindow);
+
+// The one place a storage location is opened: its watch, then its sync.
 function restartWatcher() {
-  startWatcher(getNotesDir, getMainWindow);
+  startWatcher(getNotesDir, getMainWindow, sync.localChanged);
+  void sync.open(getNotesDir());
 }
 
-registerNoteFileIPC(getMainWindow, getNotesDir, { claimWrite, claimUnlink, releaseUnlinkClaim });
+registerNoteFileIPC(
+  getMainWindow,
+  getNotesDir,
+  {
+    // Told at the write, not when its event comes: the last save before a
+    // quit has no watcher left to report it.
+    claimWrite: (filePath, body) => {
+      claimWrite(filePath, body);
+      sync.localChanged();
+    },
+    claimUnlink,
+    releaseUnlinkClaim,
+  },
+  sync.noteRestored,
+);
 registerHistoryIPC();
 registerOutsideNoteIPC(getMainWindow);
 // Recently Deleted re-reads its list when a note goes in or comes out.

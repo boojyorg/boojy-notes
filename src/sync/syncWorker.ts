@@ -94,6 +94,10 @@ export interface SignInPage {
 
 /** What the worker asks of the device it runs on. */
 export interface SyncDevice {
+  /** What its version of a clashing note is named after; without it, as the page's browser says (`deviceName`). */
+  name?: string;
+  /** How it reaches Dropbox; without it, the page's own `fetch`. */
+  fetch?: typeof fetch;
   /**
    * Listens for a sign-in's answer, before its page opens. `answered` takes
    * what Dropbox sent back, whichever sign-in it was for (the worker checks);
@@ -270,6 +274,7 @@ export function createSyncWorker(
   /** Writes about the binding, one after another; a disconnect waits them out too. */
   let noting: Promise<void> = Promise.resolve();
   let begun = false;
+  let stopped = false;
   /**
    * What the person said to one side holding none of the synced files, for the
    * next pass alone, whether or not it gets through: an answer left armed
@@ -281,7 +286,7 @@ export function createSyncWorker(
   const takeSecrets = (kept: Secrets | null) => {
     secrets = kept;
     token = kept
-      ? refreshingToken({ clientId: APP_KEY, refreshToken: kept.refreshToken })
+      ? refreshingToken({ clientId: APP_KEY, refreshToken: kept.refreshToken, fetch: device.fetch })
       : () => Promise.reject(new Error("not signed in"));
   };
 
@@ -324,6 +329,7 @@ export function createSyncWorker(
             code,
             verifier: pending.verifier,
             redirectUri: page.redirectUri,
+            fetch: device.fetch,
           });
           // What waits now may be a later sign-in's.
           if (leave?.aborted) return;
@@ -363,7 +369,7 @@ export function createSyncWorker(
 
   const retryIn = (ms: number | null) => {
     clearTimeout(retry);
-    if (ms !== null) retry = setTimeout(() => request(), ms);
+    if (ms !== null && !stopped) retry = setTimeout(() => request(), ms);
   };
   const retryDelay = (meaning: FailureMeaning) => {
     if ("offline" in meaning) return meaning.retryAfterMs ?? RETRY_MS;
@@ -461,6 +467,7 @@ export function createSyncWorker(
       const result = await syncPass({
         local,
         remote: through,
+        device: device.name,
         onProgress: status.progress,
         onQuestions: status.questions,
         onKept: status.kept,
@@ -499,7 +506,11 @@ export function createSyncWorker(
     { accountKnown = false } = {},
   ) {
     binding = kept;
-    remote = createDropboxRemote({ root: rootOf(kept), token: () => token() });
+    remote = createDropboxRemote({
+      root: rootOf(kept),
+      token: () => token(),
+      fetch: device.fetch,
+    });
     takeSecrets(signIn);
     verified = accountKnown && signIn ? signIn.refreshToken : null;
     notBefore = 0;
@@ -554,7 +565,7 @@ export function createSyncWorker(
     // for a pass. Only for a sign-in verified as the binding's account.
     (async () => {
       let unreachable = false;
-      for (;;) {
+      while (!stopped) {
         try {
           const through = remote;
           const ready = !!binding && !!secrets && verified === secrets.refreshToken;
@@ -608,7 +619,12 @@ export function createSyncWorker(
   async function belongs(bound: Binding, fresh: Secrets) {
     const probe = createDropboxRemote({
       root: rootOf(bound),
-      token: refreshingToken({ clientId: APP_KEY, refreshToken: fresh.refreshToken }),
+      token: refreshingToken({
+        clientId: APP_KEY,
+        refreshToken: fresh.refreshToken,
+        fetch: device.fetch,
+      }),
+      fetch: device.fetch,
     });
     if (bound.accountId) {
       return (fresh.accountId ?? (await probe.account()).id) === bound.accountId;
@@ -638,7 +654,11 @@ export function createSyncWorker(
         }),
         left,
       ]);
-    const there = createDropboxRemote({ root: rootOf({ folder }), token: signedIn });
+    const there = createDropboxRemote({
+      root: rootOf({ folder }),
+      token: signedIn,
+      fetch: device.fetch,
+    });
     const contents: Promise<FolderContents> = Promise.all([
       known(local.holdsFiles()),
       known(there.holdsFiles(() => wanted)),
@@ -676,8 +696,9 @@ export function createSyncWorker(
         const signedIn = refreshingToken({
           clientId: APP_KEY,
           refreshToken: fresh.refreshToken,
+          fetch: device.fetch,
         });
-        const probe = createDropboxRemote({ root: "", token: signedIn });
+        const probe = createDropboxRemote({ root: "", token: signedIn, fetch: device.fetch });
         const [account, there] = await untilLeft(
           Promise.all([probe.account(), probe.folders()]),
           leave,
@@ -748,6 +769,19 @@ export function createSyncWorker(
       answers = {};
       log("disconnected");
       status.disconnected();
+    },
+    /**
+     * The device opens other notes: this worker does no more, and everything
+     * it kept stays for the next one over them. Waits out the pass under way,
+     * so two never work on one record.
+     */
+    async stop() {
+      stopped = true;
+      binding = null;
+      clearTimeout(retry);
+      clearTimeout(saveTimer);
+      await inFlight;
+      await noting;
     },
     /**
      * From the sync menu, connected: the running worker takes the new token.

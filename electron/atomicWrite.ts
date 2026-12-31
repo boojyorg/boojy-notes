@@ -11,6 +11,8 @@ import { identityOf } from "./vaultFs.js";
  * to save or rename the file. What it changed is left alone and this is
  * thrown. No system call compares and renames in one step, so a change
  * between that look and the rename, microseconds later, is still written over.
+ * `unchanged` asks the caller the same question at the same moment, for one
+ * that knows its file by something other than its text (sync).
  */
 export class ChangedWhileWriting extends Error {
   constructor(filePath: string) {
@@ -71,8 +73,19 @@ export const tempPathFor = (filePath: string): string =>
 
 export function writeFileAtomic(
   filePath: string,
-  data: string,
-  { modeFrom = filePath, replacing }: { modeFrom?: string; replacing?: string | null } = {},
+  data: string | Uint8Array,
+  {
+    modeFrom = filePath,
+    replacing,
+    unchanged = () => true,
+    mtime,
+  }: {
+    modeFrom?: string;
+    replacing?: string | null;
+    unchanged?: () => boolean;
+    /** When the contents were last edited (ms), if that is not now. */
+    mtime?: number;
+  } = {},
 ): string {
   const sameTarget = modeFrom === filePath;
   filePath = throughSymlink(filePath);
@@ -87,12 +100,13 @@ export function writeFileAtomic(
     if (mode !== null) fs.fchmodSync(fd, mode);
     // One write may land less than asked without failing (a disk filling
     // up): write the rest until all of it is down, or the next one throws.
-    const bytes = Buffer.from(data, "utf-8");
+    const bytes = typeof data === "string" ? Buffer.from(data, "utf-8") : data;
     for (let done = 0; done < bytes.length; ) {
       const n = fs.writeSync(fd, bytes, done, bytes.length - done, null);
       if (n <= 0) throw new Error(`write stalled at ${done} of ${bytes.length} bytes`);
       done += n;
     }
+    if (mtime !== undefined) fs.futimesSync(fd, new Date(), new Date(mtime));
     fs.fsyncSync(fd);
     identity = identityOf(fs.fstatSync(fd, { bigint: true }));
     written = true;
@@ -103,7 +117,7 @@ export function writeFileAtomic(
   }
   try {
     renameWithRetry(tmpPath, filePath, process.platform, () => {
-      if (replacing !== undefined && textAt(filePath) !== replacing)
+      if (!unchanged() || (replacing !== undefined && textAt(filePath) !== replacing))
         throw new ChangedWhileWriting(filePath);
     });
   } catch (error) {

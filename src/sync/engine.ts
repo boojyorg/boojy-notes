@@ -3,6 +3,7 @@ import { contentHash } from "./contentHash";
 import { discover, loadRecord, type Synced, type SyncRecord, saveRecord } from "./syncRecord";
 import {
   keyOf,
+  LocalFileBlockedError,
   type LocalStore,
   type Remote,
   RemoteConflictError,
@@ -44,6 +45,10 @@ export type Attention =
   | { kind: "refused"; path: string }
   /** Dropbox has it but won't let it be downloaded; asked for again each pass. */
   | { kind: "unavailable"; path: string }
+  /** On the device, but it can't be read, written or moved there now; tried again each pass. */
+  | { kind: "blocked"; path: string }
+  /** In Dropbox, under a name this device can't give a file: it stays there. */
+  | { kind: "unholdable"; path: string }
   /**
    * Dropbox has none of the synced files any more, or has lost most of the
    * notes: `count` files, `notes` of them notes, wait on the phone for an
@@ -121,12 +126,17 @@ interface LocalFile {
   hash: string;
 }
 
+/** What Finder and Explorer leave in a folder about its looks. */
+const SYSTEM_FILE = /(^|\/)(icon\r|desktop\.ini|thumbs\.db)$/i;
+
 /**
- * Dot files and folders (`.DS_Store`, a save's `.~Note.md.tmp`) are never
- * synced, but the app's own, which every device must agree on (`VAULT_FILES`).
+ * Dot files and folders (`.DS_Store`, a save's `.~Note.md.tmp`) and the
+ * system's own are never synced, but the app's own are, which every device
+ * must agree on (`VAULT_FILES`).
  */
 export const isIgnored = (path: string) =>
-  !VAULT_FILES.has(keyOf(path)) && path.split("/").some((part) => part.startsWith("."));
+  !VAULT_FILES.has(keyOf(path)) &&
+  (SYSTEM_FILE.test(path) || path.split("/").some((part) => part.startsWith(".")));
 
 const decoder = new TextDecoder();
 
@@ -240,6 +250,7 @@ class Pass {
     if (this.record.caseMove) await this.finishCaseMove();
     if (scanning) await scanning;
     else await this.scan();
+    this.leaveUnholdable();
     await this.followCaseRenames();
     await this.followRemoteRenames();
     await this.sendLocalRenames();
@@ -476,6 +487,8 @@ class Pass {
       this.result.attention.push({ kind: "refused", path });
     } else if (error instanceof RemoteUnavailableError) {
       this.result.attention.push({ kind: "unavailable", path });
+    } else if (error instanceof LocalFileBlockedError) {
+      this.result.attention.push({ kind: "blocked", path });
     } else return false;
     return true;
   }
@@ -573,10 +586,48 @@ class Pass {
         this.result.attention.push({ kind: "case", paths: paths.sort() });
         continue;
       }
-      const hash = await (this.local.hash?.(paths[0]) ?? this.hashOf(paths[0]));
-      if (hash) this.files.set(key, { path: paths[0], hash });
+      try {
+        const hash = await (this.local.hash?.(paths[0]) ?? this.hashOf(paths[0]));
+        if (hash) this.files.set(key, { path: paths[0], hash });
+      } catch (error) {
+        // There, though unread: left alone on both sides, never taken for deleted.
+        if (!this.heldBack(error, paths[0])) throw error;
+        this.skip.add(key);
+      }
     }
     for (const path of folders) if (!isIgnored(path)) this.folders.set(keyOf(path), path);
+  }
+
+  /**
+   * The files Dropbox holds under a name this device can't: left there, and
+   * said. One renamed to such a name keeps its old one here, set aside too,
+   * as it is not deleted.
+   */
+  private leaveUnholdable() {
+    if (!this.local.canHold) return;
+    const left = new Set<string>();
+    for (const [key, there] of Object.entries(this.record.remote)) {
+      if (this.files.has(key) || isIgnored(key) || this.local.canHold(there.path)) continue;
+      this.skip.add(key);
+      left.add(there.id);
+      this.result.attention.push({ kind: "unholdable", path: there.path });
+    }
+    if (!left.size) return;
+    for (const [key, synced] of Object.entries(this.record.synced)) {
+      if (left.has(synced.id)) this.skip.add(key);
+    }
+  }
+
+  /** Moves the device's file, or sets it aside (false) while something there holds it. */
+  private async renameHere(from: string, to: string, ...keys: string[]) {
+    try {
+      await this.local.rename(from, to);
+      return true;
+    } catch (error) {
+      if (!this.heldBack(error, from)) throw error;
+      for (const key of keys) this.skip.add(key);
+      return false;
+    }
   }
 
   /**
@@ -610,7 +661,8 @@ class Pass {
       const there = this.record.remote[key];
       if (!here || !there || there.id !== synced.id || this.skip.has(key)) continue;
       const name = nameOf(there.path);
-      if (nameOf(here.path) === name) continue;
+      // An accent's two spellings are one name: nothing to carry across.
+      if (nameOf(here.path).normalize("NFC") === name.normalize("NFC")) continue;
       if (name === nameOf(synced.path)) {
         this.record.caseMove = { id: synced.id, to: here.path };
         await this.save();
@@ -619,7 +671,7 @@ class Pass {
       }
       // The phone keeps its own spelling of the folder.
       const to = folderOf(here.path) + name;
-      await this.local.rename(here.path, to);
+      if (!(await this.renameHere(here.path, to, key))) continue;
       this.files.set(key, { ...here, path: to });
       this.record.synced[key] = { ...synced, path: there.path };
       await this.save();
@@ -706,7 +758,7 @@ class Pass {
       const here = this.files.get(key) ?? this.renamedHere(synced);
       if (here) {
         const to = this.localPath(moved.path);
-        await this.local.rename(here.path, to);
+        if (!(await this.renameHere(here.path, to, key, target, keyOf(here.path)))) continue;
         this.files.delete(keyOf(here.path));
         this.files.set(target, { path: to, hash: here.hash });
       }
@@ -1142,6 +1194,7 @@ class Pass {
         }
       } else if (there) {
         if (!known) {
+          if (this.local.canHold && !this.local.canHold(there)) continue;
           await this.local.makeFolder(this.localFolder(there));
           syncedFolders[key] = there;
         }

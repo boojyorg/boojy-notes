@@ -14,9 +14,22 @@ import type { SpellingState } from "../../electron/spelling";
 import type { FolderStyleChoice, FolderStyleList } from "../utils/folderStyles";
 import type { DropboxFolder } from "../../electron/dropboxFolders";
 import type { VaultEntry } from "../../electron/vaults";
+import type { HeldAnswers } from "../sync/engine";
+import type { FolderContents } from "../sync/syncFolder";
+import type { SyncStatus } from "../sync/syncStatus";
 import type { Note } from "./notes";
 
 export type { DropboxFolder, OtherFile, SpellingState, UntouchedNote, VaultEntry };
+
+/** How a call to Dropbox sync ended; `reason` is the error's name (`SignInCancelled`, `InsideDropboxError`). */
+export type SyncOutcome = { ok: true } | { ok: false; reason: string; message: string };
+
+/** What a connect asks the window, answered by `dropbox.answer(id, …)`; null leaves the connect. */
+export type SyncQuestion =
+  /** Which folder in Apps/Boojy Notes: one of these, "" for all of it, or a new name. */
+  | { id: number; kind: "folder"; folders: string[] }
+  /** "connect" or "other-account"; what the two folders hold follows (`onContents`). */
+  | { id: number; kind: "confirm"; account: string | null; folder: string };
 
 /** userData/settings.json. */
 interface DesktopSettings {
@@ -267,6 +280,23 @@ declare global {
       setAutoUpdate: (enabled: boolean) => Promise<DesktopSettings>;
       getAutoUpdate: () => Promise<boolean>;
       onUpdateStatus: (callback: (status: UpdateStatus) => void) => Unsubscribe;
+
+      /** Dropbox sync for the open storage location (electron/sync/). No screen offers it yet. */
+      dropbox: {
+        status: () => Promise<SyncStatus>;
+        onStatus: (callback: (status: SyncStatus) => void) => Unsubscribe;
+        connect: () => Promise<SyncOutcome>;
+        leaveConnect: () => Promise<void>;
+        onQuestion: (callback: (question: SyncQuestion) => void) => Unsubscribe;
+        onContents: (
+          callback: (found: { id: number; contents: FolderContents }) => void,
+        ) => Unsubscribe;
+        answer: (id: number, answer: string | null) => Promise<void>;
+        disconnect: () => Promise<SyncOutcome>;
+        signInAgain: () => Promise<SyncOutcome>;
+        syncNow: () => Promise<void>;
+        answerHeld: (answers: HeldAnswers) => Promise<void>;
+      };
 
       // Window
       setWindowTitle: (title: string) => void;

@@ -95,7 +95,20 @@ export async function loadRecord(local: LocalStore): Promise<SyncRecord> {
     parsed.bases = { [PINS_FILE]: { hash, text: serializePins(pinned) }, ...parsed.bases };
     delete parsed.pins;
   }
-  return parsed;
+  return rekeyed(parsed);
+}
+
+/** A record's keys as `keyOf` makes them now: those written before it joined an accent's two spellings. */
+function rekeyed(record: SyncRecord): SyncRecord {
+  const keys = <T>(from: Record<string, T>) =>
+    Object.fromEntries(Object.entries(from).map(([key, value]) => [keyOf(key), value]));
+  record.remote = keys(record.remote);
+  record.remoteFolders = keys(record.remoteFolders);
+  record.synced = keys(record.synced);
+  record.syncedFolders = keys(record.syncedFolders);
+  if (record.held) record.held = record.held.map(keyOf);
+  if (record.heldThere) record.heldThere = record.heldThere.map(keyOf);
+  return record;
 }
 
 export const saveRecord = (local: LocalStore, record: SyncRecord) =>

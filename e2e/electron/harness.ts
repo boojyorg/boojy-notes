@@ -216,6 +216,8 @@ async function launchElectron(
       path.join(here, "main-wrapper.mjs"),
       // Chromium's sandbox is unavailable on some CI containers.
       ...(process.env.CI ? ["--no-sandbox"] : []),
+      // Dropbox's sign-in is sealed with a key of the test's own, never one in this Mac's keychain.
+      ...(isMac ? ["--use-mock-keychain"] : []),
       // Files to open, as Windows and Linux pass them to a launch.
       ...extraArgs,
     ],

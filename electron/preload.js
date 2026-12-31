@@ -185,6 +185,22 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getAutoUpdate: () => ipcRenderer.invoke("get-auto-update"),
   onUpdateStatus: subscribe("update-status"),
 
+  // Dropbox sync for the open storage location (electron/sync/). No screen
+  // offers it yet.
+  dropbox: {
+    status: () => ipcRenderer.invoke("sync-status"),
+    onStatus: subscribe("sync-status-changed"),
+    connect: () => ipcRenderer.invoke("sync-connect"),
+    leaveConnect: () => ipcRenderer.invoke("sync-leave-connect"),
+    onQuestion: subscribe("sync-question"),
+    onContents: subscribe("sync-contents"),
+    answer: (id, answer) => ipcRenderer.invoke("sync-answer", id, answer),
+    disconnect: () => ipcRenderer.invoke("sync-disconnect"),
+    signInAgain: () => ipcRenderer.invoke("sync-sign-in-again"),
+    syncNow: () => ipcRenderer.invoke("sync-now"),
+    answerHeld: (answers) => ipcRenderer.invoke("sync-answer-held", answers),
+  },
+
   // Window
   setWindowTitle: (title) => ipcRenderer.send("set-window-title", title),
   // macOS full screen hides the traffic lights; the renderer drops the inset
