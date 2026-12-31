@@ -17,6 +17,7 @@
 
 ### Fixes
 
+- **No space lost when a note changes elsewhere as you type** — If a note changed outside the app while you were typing in it, the app kept both versions, but a space typed just as it moved you to your copy could vanish and join two words ("nine ten" became "nineten"). The space now stays.
 - **A click into a new note stays there** — Clicking into the text straight after New note could send the cursor back to the name, so the rest of the line became the note's name. Undo in the sidebar's rename field could also bring back an edit from another note's name. Neither changes the name now.
 - **The "/" menu never covers what you type** — In a short window, or at a large interface size, the menu could open over the line you were typing on. It now stays above or below it, and scrolls when there isn't room for every row.
 - **⇧-click selects from the open note** — With a note open, ⇧-clicking another in the sidebar sometimes opened that one instead of selecting the notes between. It happened after you clicked in the note, closed a menu or a selection, or moved the mouse a little during a click. The selection now starts from the last row you clicked or, failing that, from the open note.

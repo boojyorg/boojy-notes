@@ -10,6 +10,7 @@ import {
   getBlockFromNode,
   ownedField,
   placeCaret,
+  showSpaceBeforeCaret,
 } from "../utils/domHelpers";
 import { inlineFieldFor } from "../utils/inlineFormatCommands";
 import { TAG_CHAR_RE } from "../utils/tags";
@@ -215,7 +216,10 @@ export function useEditorFocusUX({
           return;
         }
         const el = blockRefs.current[targetId];
-        if (el) placeCaret(el, targetPos);
+        // The block may have just mounted, its line-end space hidden by HTML
+        // (the switch to a conflict copy): show it, or the next letter takes
+        // its place.
+        if (el && placeCaret(el, targetPos)) showSpaceBeforeCaret(el);
       };
       focusTarget();
       requestAnimationFrame(() => {
