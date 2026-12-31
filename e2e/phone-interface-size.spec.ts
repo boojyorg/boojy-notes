@@ -185,3 +185,22 @@ test("at 100% each row of Settings is one line", async ({ page }) => {
   expect(Math.abs(middle(r) - middle(s))).toBeLessThan(1.5);
   expect(r.x + r.width).toBeLessThan(s.x);
 });
+
+for (const [width, height] of [
+  [360, 740],
+  [740, 360],
+]) {
+  test(`Home menu fits at 200% on a ${width} wide phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await atSize(page, 200);
+    await openPhone(page, FILES);
+    await page.getByTestId("home-more").tap();
+    const menu = page.getByTestId("home-menu");
+    await expect(menu).toBeVisible();
+    const r = await box(menu);
+    expect(r.x + r.width).toBeLessThanOrEqual(width);
+    expect(r.y + r.height).toBeLessThanOrEqual(height);
+    await menu.getByRole("menuitem", { name: "Settings" }).tap();
+    await expect(settings(page)).toBeVisible();
+  });
+}
