@@ -12,8 +12,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { MonitorIcon } from "../Icons";
 import { Lockup } from "../Wordmark";
 import { BackInTitle, DialogShell } from "./DialogShell";
-import { DropboxChoice, findBoojyFolders, syncsItself } from "./DropboxChoice";
-import { DropboxFolders } from "./DropboxFolders";
+import { DropboxChoice, findBoojyFolders } from "./DropboxChoice";
 import { FolderPathControl, SmallButton } from "./SettingsPrimitives";
 import {
   CHOICE_GLYPH,
@@ -40,9 +39,7 @@ import {
  * Sync with Dropbox signs in (`onSignIn`; `ConnectDialog` takes this one's
  * place meanwhile). Where Dropbox's own app has the notes on this computer
  * already, a step first offers those (`DropboxChoice`), with Back (and Escape)
- * to the welcome. Where the desktop can't sync by itself the step asks for a
- * folder (`DropboxFolders`). `onChooseFolder` answers whether one was chosen;
- * a picker that was left changes nothing and stays here.
+ * to the welcome. A folder picker that was left changes nothing.
  */
 export default function SetupDialog({
   open = true,
@@ -58,7 +55,7 @@ export default function SetupDialog({
   open?: boolean;
   notesDir: string;
   folderExists: boolean;
-  onChooseFolder: (near?: string) => Promise<boolean>;
+  onChooseFolder: () => void;
   /** Opens a folder found on this computer; answers whether it is open. */
   onUseFolder?: (dir: string) => Promise<boolean>;
   /** Begins the Dropbox sign-in. */
@@ -85,7 +82,6 @@ export default function SetupDialog({
   /** Looking takes no time to speak of, but a second press must not begin a second sign-in. */
   const looking = useRef(false);
   const startDropbox = async () => {
-    if (!syncsItself()) return setDropbox([]);
     if (looking.current) return;
     looking.current = true;
     const found = await findBoojyFolders();
@@ -96,9 +92,6 @@ export default function SetupDialog({
   const signIn = () => {
     returned.current = true;
     onSignIn?.();
-  };
-  const chooseDropbox = async (near?: string) => {
-    if (await onChooseFolder(near)) onDone("start");
   };
   const openDropbox = async (dir: string) => {
     if (await onUseFolder?.(dir)) onDone("start");
@@ -120,16 +113,7 @@ export default function SetupDialog({
       {dropbox ? (
         <Fragment key="dropbox">
           <StepHead>{USE_DROPBOX}</StepHead>
-          {dropbox.length ? (
-            <DropboxChoice folders={dropbox} onUse={openDropbox} onSignIn={signIn} />
-          ) : (
-            <div style={{ textAlign: "center" }}>
-              <DropboxFolders
-                onChoose={chooseDropbox}
-                later={`Or start on ${THIS_COMPUTER} now and add it later in Settings.`}
-              />
-            </div>
-          )}
+          <DropboxChoice folders={dropbox} onUse={openDropbox} onSignIn={signIn} />
         </Fragment>
       ) : (
         <Fragment key="welcome">

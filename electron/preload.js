@@ -10,15 +10,14 @@ const subscribe = (channel) => (callback) => {
 
 contextBridge.exposeInMainWorld("electronAPI", {
   getNotesDir: () => ipcRenderer.invoke("get-notes-dir"),
-  // `near`: a folder detectDropbox answered with, where the picker opens.
-  chooseNotesDir: (near) => ipcRenderer.invoke("choose-notes-dir", near),
+  chooseNotesDir: () => ipcRenderer.invoke("choose-notes-dir"),
   detectDropbox: () => ipcRenderer.invoke("detect-dropbox"),
   // The vaults the app has opened (electron/vaults.ts); one is open at a time.
   listVaults: () => ipcRenderer.invoke("list-vaults"),
   openVault: (dir) => ipcRenderer.invoke("open-vault", dir),
   forgetVault: (dir) => ipcRenderer.invoke("forget-vault", dir),
   renameVault: (dir, name) => ipcRenderer.invoke("rename-vault", dir, name),
-  addVault: (near) => ipcRenderer.invoke("add-vault", near),
+  addVault: () => ipcRenderer.invoke("add-vault"),
   revealVault: (dir) => ipcRenderer.invoke("reveal-vault", dir),
   // First-run setup: shown only on a launch that has never had a folder.
   getSetupState: () => ipcRenderer.invoke("get-setup-state"),
@@ -185,26 +184,21 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getAutoUpdate: () => ipcRenderer.invoke("get-auto-update"),
   onUpdateStatus: subscribe("update-status"),
 
-  // Dropbox sync for the open storage location (electron/sync/). Its being
-  // here is what has the window offer it. Not everyone's yet: to try it, start
-  // the app with BOOJY_DROPBOX=1.
-  dropbox:
-    process.env.BOOJY_DROPBOX === "1"
-      ? {
-          status: () => ipcRenderer.invoke("sync-status"),
-          onStatus: subscribe("sync-status-changed"),
-          connect: () => ipcRenderer.invoke("sync-connect"),
-          leaveConnect: () => ipcRenderer.invoke("sync-leave-connect"),
-          openPage: () => ipcRenderer.invoke("sync-open-page"),
-          onQuestion: subscribe("sync-question"),
-          onContents: subscribe("sync-contents"),
-          answer: (id, answer) => ipcRenderer.invoke("sync-answer", id, answer),
-          disconnect: () => ipcRenderer.invoke("sync-disconnect"),
-          signInAgain: () => ipcRenderer.invoke("sync-sign-in-again"),
-          syncNow: () => ipcRenderer.invoke("sync-now"),
-          answerHeld: (answers) => ipcRenderer.invoke("sync-answer-held", answers),
-        }
-      : undefined,
+  // Dropbox sync for the open storage location (electron/sync/).
+  dropbox: {
+    status: () => ipcRenderer.invoke("sync-status"),
+    onStatus: subscribe("sync-status-changed"),
+    connect: () => ipcRenderer.invoke("sync-connect"),
+    leaveConnect: () => ipcRenderer.invoke("sync-leave-connect"),
+    openPage: () => ipcRenderer.invoke("sync-open-page"),
+    onQuestion: subscribe("sync-question"),
+    onContents: subscribe("sync-contents"),
+    answer: (id, answer) => ipcRenderer.invoke("sync-answer", id, answer),
+    disconnect: () => ipcRenderer.invoke("sync-disconnect"),
+    signInAgain: () => ipcRenderer.invoke("sync-sign-in-again"),
+    syncNow: () => ipcRenderer.invoke("sync-now"),
+    answerHeld: (answers) => ipcRenderer.invoke("sync-answer-held", answers),
+  },
 
   // Window
   setWindowTitle: (title) => ipcRenderer.send("set-window-title", title),

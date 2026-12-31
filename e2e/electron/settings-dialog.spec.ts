@@ -44,6 +44,7 @@ test("the open location is ticked; its ··· menu leaves out what cannot work",
     const menu = h.page.getByTestId("location-menu");
     // The only location, and the open one: nothing to switch to, nothing to remove.
     await expect(menu.getByRole("menuitem")).toHaveText([
+      "Sync with Dropbox…",
       "Rename…",
       /Show in (Finder|folder)/,
       "Location details",
@@ -136,7 +137,7 @@ test("a folder added while a note can't be saved is listed, not opened, and says
   }
 });
 
-test("Add location → Dropbox looks when chosen, adds through the picker and opens the folder", async () => {
+test("Add location → Dropbox looks when chosen, and one press opens the folder found", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
     const root = path.join(h.root, "Dropbox");
@@ -154,27 +155,20 @@ test("Add location → Dropbox looks when chosen, adds through the picker and op
     };
     await expect(settings).not.toContainText(synced);
     await open();
-    const part = settings.getByRole("group", { name: "Add Dropbox folder" });
-    const choose = part.getByRole("button", { name: "Choose folder" });
-    await expect(part.getByRole("status")).toContainText(synced);
-    await expect(choose).toBeInViewport();
+    const use = settings.getByTestId("dropbox-use-folder");
+    await expect(use).toBeInViewport();
+    await expect(use).toBeFocused();
 
-    // Left picker: the part stays. Cancel: the button is back.
-    await answerPicker(h, null);
-    await choose.click();
-    await expect.poll(() => pickerStarts(h)).toEqual([synced]);
-    await expect(part).toBeVisible();
-    await part.getByRole("button", { name: "Cancel" }).click();
-    await expect(part).toHaveCount(0);
+    // Cancel: the button is back, and nothing was kept.
+    await settings.getByRole("button", { name: "Cancel" }).click();
+    await expect(use).toHaveCount(0);
     await expect(settings.getByRole("button", { name: "Add location" })).toBeVisible();
     await expect(rows).toHaveCount(1);
     expect(fs.readFileSync(configFile, "utf-8")).toBe(before);
 
     await open();
-    await expect(part.getByRole("status")).toContainText(synced);
-    await answerPicker(h, synced);
-    await choose.click();
-    await expect(part).toHaveCount(0);
+    await use.click();
+    await expect(use).toHaveCount(0);
     await expect(rows).toHaveCount(2);
     await expect(
       rows.filter({ hasText: "Boojy Notes" }).getByTestId("location-current"),

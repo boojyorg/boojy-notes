@@ -169,25 +169,22 @@ function registerSettingsIPC(getMainWindow, restartWatcher, sync = NO_SYNC) {
       }),
     );
   // Dropbox's folders, looked for only when the user asks for Dropbox: finding
-  // one opens and lists nothing. What was found is where a picker may open
-  // (`near`), and Boojy's own folder in it may be opened as it is.
-  let offered = [];
+  // one opens and lists nothing, but Boojy's own in it may then be opened.
   let boojyFolders = [];
   ipcMain.handle("detect-dropbox", async () => {
     const found = await detectDropboxFolders();
-    offered = found.map(({ root, notesDir }) => notesDir ?? root);
     boojyFolders = found.flatMap(({ notesDir }) => notesDir ?? []);
-    return found;
+    return boojyFolders;
   });
   // Since Electron 43 a dialog with no path opens in Downloads; open beside
   // the folder in use, so it is there to see and keep.
-  const pickerStart = (near) => (offered.includes(near) ? near : path.dirname(getNotesDir()));
+  const pickerStart = () => path.dirname(getNotesDir());
 
-  ipcMain.handle("choose-notes-dir", async (_event, near) => {
+  ipcMain.handle("choose-notes-dir", async () => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
       title: "Choose Notes Folder",
-      defaultPath: pickerStart(near),
+      defaultPath: pickerStart(),
     });
     if (result.canceled || !result.filePaths[0]) return null;
     return openVault(result.filePaths[0]);
@@ -219,11 +216,11 @@ function registerSettingsIPC(getMainWindow, restartWatcher, sync = NO_SYNC) {
   // Settings' Add location: the picker, then the list gains the folder. The
   // window then asks to open it (`open-vault`), its edits written first. Null
   // when the picker was left.
-  ipcMain.handle("add-vault", async (_event, near) => {
+  ipcMain.handle("add-vault", async () => {
     const result = await dialog.showOpenDialog(getMainWindow(), {
       properties: ["openDirectory", "createDirectory"],
       title: "Add Storage Location",
-      defaultPath: pickerStart(near),
+      defaultPath: pickerStart(),
     });
     if (result.canceled || !result.filePaths[0]) return null;
     const cfg = loadConfig();

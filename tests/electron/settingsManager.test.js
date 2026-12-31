@@ -147,7 +147,7 @@ describe("is-full-screen", () => {
 
 // A renderer path only says where the picker opens, and only when the search
 // answered with it. The folder opened or listed is the picker's, always.
-describe("Dropbox folders and the picker", () => {
+describe("Boojy's folder in Dropbox's", () => {
   const near = path.join(documents, "Dropbox", "Apps", "Boojy Notes");
   const work = path.join(documents, "Work Dropbox");
   const setup = () => {
@@ -166,26 +166,18 @@ describe("Dropbox folders and the picker", () => {
     ]);
   });
 
-  it("opens the picker at a folder that was found, and nowhere else it is told", async () => {
-    const { call, startedAt } = setup();
-    const usual = path.join(documents, "Boojy");
-    for (const channel of ["choose-notes-dir", "add-vault"]) {
-      await call(channel, near);
-      expect(startedAt()).toBe(usual);
-    }
+  it("answers with Boojy's own alone, looked for only when asked", async () => {
+    const { call } = setup();
+    await call("list-vaults");
     expect(detected).not.toHaveBeenCalled();
-    await call("detect-dropbox");
+    expect(await call("detect-dropbox")).toEqual([near]);
+  });
+
+  it("the picker opens beside the folder in use, whatever it is told", async () => {
+    const { call, startedAt } = setup();
     for (const channel of ["choose-notes-dir", "add-vault"]) {
-      for (const [told, start] of [
-        [near, near],
-        [work, work],
-        ["/etc", usual],
-        [{}, usual],
-        [undefined, usual],
-      ]) {
-        expect(await call(channel, told)).toBeNull();
-        expect(startedAt()).toBe(start);
-      }
+      expect(await call(channel, "/etc")).toBeNull();
+      expect(startedAt()).toBe(path.join(documents, "Boojy"));
     }
     expect(fs.existsSync(CONFIG)).toBe(false);
   });
@@ -207,18 +199,6 @@ describe("Dropbox folders and the picker", () => {
     expect(await call("open-vault", near)).toBe(near);
     expect(restart).toHaveBeenCalledOnce();
     expect(loadConfig()).toEqual({ notesDir: near, vaults: [near] });
-  });
-
-  it("keeps what the picker answered, not what was found", async () => {
-    const { call, restart } = setup();
-    await call("detect-dropbox");
-    const inside = path.join(near, "Phone");
-    dialog.showOpenDialog = vi.fn(async () => ({ canceled: false, filePaths: [inside] }));
-    await call("add-vault", near);
-    expect(loadConfig()).toEqual({ vaults: [inside] });
-    expect(restart).not.toHaveBeenCalled();
-    expect(await call("choose-notes-dir", near)).toBe(inside);
-    expect(loadConfig().notesDir).toBe(inside);
   });
 });
 

@@ -811,15 +811,12 @@ export default function BoojyNotes() {
       cancelled = true;
     };
   }, []);
-  const chooseFolderInSetup = useCallback(
-    async (near) => {
-      const chosen = await changeNotesDir(undefined, near);
-      // A chosen folder is a real one: its path can show it from now on.
-      if (chosen) setSetupFolderExists(true);
-      return chosen;
-    },
-    [changeNotesDir],
-  );
+  const chooseFolderInSetup = useCallback(async () => {
+    const chosen = await changeNotesDir();
+    // A chosen folder is a real one: its path can show it from now on.
+    if (chosen) setSetupFolderExists(true);
+    return chosen;
+  }, [changeNotesDir]);
   const openFolderInSetup = useCallback(
     async (dir) => {
       const opened = await changeNotesDir(dir);

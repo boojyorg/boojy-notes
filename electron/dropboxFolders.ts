@@ -14,11 +14,11 @@ import path from "node:path";
  */
 
 export type DropboxFolder = {
-  /** The Dropbox folder, as Dropbox names it: where a manual choice can start. */
+  /** The Dropbox folder, as Dropbox names it: its own app syncs all in it. */
   root: string;
   /**
    * Its `Apps/Boojy Notes`, or null when there is none to be seen. `Apps` can
-   * be translated by Dropbox, so null is "choose it yourself", not "no notes".
+   * be translated by Dropbox, so null is not "no notes".
    */
   notesDir: string | null;
 };

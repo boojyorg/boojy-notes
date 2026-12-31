@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Boojy Notes is a desktop (Electron) editor for Markdown files you own. An Android app on the
-same editor (Capacitor, `src/phone/`) syncs a Dropbox folder with Boojy's sync engine
-(`src/sync/`); it is in testing, not yet distributed. The web build (`pnpm dev:web`) is a
+Boojy Notes is a desktop (Electron) editor for Markdown files you own, with an Android app on
+the same editor (Capacitor, `src/phone/`). Both can sync a Dropbox folder with Boojy's sync
+engine (`src/sync/`). The Android app is in testing, not yet distributed. The web build (`pnpm dev:web`) is a
 development and test surface, not the product. Read files directly when needed; do not ask
 before reading.
 
