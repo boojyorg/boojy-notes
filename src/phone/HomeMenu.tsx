@@ -10,6 +10,7 @@ import {
 import Menu, { type MenuAnchor, type MenuItem } from "../components/Menu";
 import { SORT_MODES } from "../components/SortMenu";
 import { useTheme } from "../hooks/useTheme";
+import { atScale, NAV_BAR_H } from "../utils/uiScale";
 import { SYNC_OFF_LINE, syncAction, syncLine, syncNeedsSettings } from "./syncWords";
 import { useSyncedTick } from "./syncTurn";
 import type { PhoneSync } from "./useSyncStatus";
@@ -21,11 +22,8 @@ export { DONE_SHOWS_MS } from "./syncTurn";
  * leave the tap unanswered.
  */
 export const ASKED_TURNS_MS = 700;
-/**
- * The menu's one width: its first row's words change while it is open, and a
- * menu that grew would leave the ··· it hangs from. Every line of syncLine fits.
- */
-const WIDTH = 200;
+// Keep the width steady as sync changes, within the menu's viewport margins.
+const WIDTH = `min(200px, ${atScale("100vw - 16px")})`;
 
 /**
  * Home's one menu on the phone, under the ··· of its top row: everything that
@@ -179,13 +177,18 @@ export default function HomeMenu({
       gapY={4}
       minWidth={WIDTH}
       maxWidth={WIDTH}
+      maxHeight={`calc(${atScale(`100dvh - ${anchor.bottom + 12}px`)} - ${NAV_BAR_H})`}
+      wrapLabels
       checkTestId="sort-check"
       onClose={onClose}
       items={items}
       // With no Dropbox there is nothing to do about sync: the name and where the notes are, as words.
       header={
         act ? undefined : (
-          <div data-testid="home-location" style={{ padding: "8px 14px 6px", fontSize: 15 }}>
+          <div
+            data-testid="home-location"
+            style={{ padding: "8px 14px 6px", fontSize: 15, overflowWrap: "anywhere" }}
+          >
             {name}
             <span style={{ display: "block", color: theme.TEXT.muted, fontSize: 13 }}>
               {sync ? syncLine(sync.status) : SYNC_OFF_LINE}

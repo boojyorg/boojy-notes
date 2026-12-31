@@ -14,9 +14,8 @@
   **One button, bordered and neutral**: the asked-for action is bold, Delete red ink.
   The only tints: the tag pill, a mode that is on (the lit `</>`),
   a note's selection (`bandFill`, below the ==highlight==), a search hit's words, a folder's glyph.
-- **A menu is `Menu`** (`Menu.tsx`): portalled, placed via `cssZoom`, keys on its own
-  element (over a selection, never focused: keys in capture), rows as pills, the highlight state
-  alone. A choice is ticked in the row's ink, never accent; a surface it cannot be uses `menuSurface`. `Menu.test.tsx`.
+- **`Menu`** uses a portal, `cssZoom` and local keys (capture without focus over selections).
+  Pill rows highlight on state alone. Ticks inherit ink. Custom menus use `menuSurface`. `Menu.test.tsx`.
 - **Every ink reads on every ground it can sit on**,
   hover included. `themeContrast.test.js`, `accessibility.spec.ts`.
 - **The focus ring is `--boojy-focus-ring` (`ACCENT.text`)**, never the mark;
@@ -188,12 +187,12 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 ## Narrow desktop and the phone
 
 - No touch layout or overlay sidebar.
-- **The phone is Home (the sidebar, full width) or the note, never both**; else the desktop's
-  rules. A screen change moves a copy, timed apart (`switchScreen`). Back is Escape first. Controls are `TOUCH` tall; nothing waits for or keeps hover
-  (`fromTouch`). The key bar sends menu commands; **a list item brings the list row**; in a field what can't act greys; **tap acts, hold explains**; it never covers the caret's line (`phone-note-name.spec.ts`),
-  a held slide following (`keyBar.ts`). **The top clears `STATUS_BAR_H`**.
-- **Nothing is cut at any interface size**: Search is its word, at the last its glass; Reset
-  never moves the stepper. `phone-interface-size.spec.ts`.
+- **Phone shows Home or the note**. Screen changes animate a copy (`switchScreen`). Back sends
+  Escape first. Use `TOUCH` targets without hover (`fromTouch`). The key bar sends menu commands,
+  swaps in list actions for list items and greys unavailable actions. Tap acts, hold explains,
+  slide follows (`keyBar.ts`). Keep the caret visible and clear `STATUS_BAR_H`. `phone-note-name.spec.ts`.
+- **At every size**, Search shrinks to its glass if needed. Home’s menu fits and scrolls.
+  Reset never moves the stepper. `phone-interface-size.spec.ts`.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
   (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
   **Cards: the last six edited, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **`PhoneSettings`: locations, ticked at the press; paths in details**.

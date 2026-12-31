@@ -122,7 +122,7 @@ interface MenuProps {
   /** A label too long for the menu takes a second line instead of being cut. */
   wrapLabels?: boolean;
   /** A long list scrolls, the lit row kept in view. */
-  maxHeight?: number;
+  maxHeight?: number | string;
   className?: string;
   testId?: string;
   /** A keyboard-opened menu starts on a row, as its first key would put it. */
@@ -406,6 +406,7 @@ export default function Menu({
                 minWidth: 0,
                 overflow: "hidden",
                 textOverflow: "ellipsis",
+                overflowWrap: wrapLabels ? "anywhere" : undefined,
                 whiteSpace: wrapLabels ? "normal" : "nowrap",
               }}
             >

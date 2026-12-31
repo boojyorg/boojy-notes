@@ -295,6 +295,8 @@
 
 ### Bug Fixes
 
+- On Android, Home’s menu fits at large interface sizes. Scroll to reach Settings on a short screen.
+
 - **A keystroke is never lost when a note changes outside** — If a note changed on disk while you were typing, a keystroke typed at the moment the editor moved into the conflicted copy could be lost. It's now kept.
 - **Typing through an outside rename** — If another app renamed the note you were typing in, a save could make the file again under its old name, leaving two files. Your typing now carries on into the renamed file.
 - **Typing never damages a link or a code block** — Typing in a block could rewrite formatting inside a link's address (an `*` in a URL), or break a code block inside a quote or callout. Neither happens now.
