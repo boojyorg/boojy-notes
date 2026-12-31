@@ -130,17 +130,26 @@ candidate is ready.
 - [x] Pixel at 200% interface size. The long sync warning scrolled, left the formatting bar
   usable above the keyboard and could be dismissed. TalkBack reached Home, a note and its
   editable text after restart. See Accessibility for the initial focus issue.
-- [ ] Build unpublished installers from the release branch. Rehearse the upgrade from v0.26
-  in the Windows VM before using the physical PC.
-- [ ] Time the first install and setup on Tyr's Windows 11 PC with disposable notes. Check the
-  unsigned installer warning, display scaling, Narrator, High Contrast and keyboard-only setup.
-  Sync both ways with the Pixel. Check the upgrade from an older version after the first-run
-  test, preserving the one genuine first launch for the candidate.
+- [x] Unpublished installers built from the release branch, with nothing published. Testing on
+  the PC found two rename bugs (a renamed note taken for a deleted one; a stale large name) and
+  the phone showing Locations while it waited for Dropbox. All three are fixed (#629, #630).
+- [x] Tyr's Windows 11 PC and the Pixel, with disposable notes. Creating, editing, renaming,
+  moving, deleting and restoring reached the other device. Different edits made with the PC
+  offline kept both versions. A line typed just before Alt+F4 was saved whole and synced. Notes
+  and the Dropbox connection survived installing a newer build over the last.
+- [x] On the same PC: 150% scaling and keyboard-only use. Narrator had a light check only. High
+  Contrast is readable, with the gaps listed under Accessibility.
+- [ ] Time the first install and setup on that PC, with the installer built after #630. The
+  target is under 15 minutes. Note any Windows security warning. The app is uninstalled there,
+  and its old settings and notes folder are set aside, so the first launch is a real one.
+- [ ] Then update from v0.26 to v0.27 on that PC. The rehearsal in the Windows VM was dropped.
 - [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
   the release.
 
-Not checked by hand, automated tests only: Settings, Locations and setup on Windows and Linux;
-the name of a second version made on Windows.
+Seen once and not explained: a note renamed on the Pixel was reported on the PC as "deleted
+outside Boojy Notes". Three renames in a row with the fixed builds did not repeat it.
+
+Not checked by hand, automated tests only: Settings, Locations and setup on Linux.
 
 **2. Release v0.27**
 
@@ -151,6 +160,9 @@ the name of a second version made on Windows.
 
 - [ ] Use the released version daily and fix what gets in the way before Mum starts.
 - [ ] Early in the week, check that Mum's account can install the app from Google Play.
+- [ ] Check Smart App Control on Mum's laptop (Windows Security → App & browser control). It
+  blocked the unsigned installer on Tyr's PC, with no way past it. If it is on, signing or the
+  Microsoft Store comes before the trial; if it is off, signing can wait until after.
 
 **4. Mum's trial**
 
@@ -414,6 +426,14 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
 - [ ] **Linking words selected across a line break does nothing** (found 2026-11-16): with a
   selection that runs over a soft break in one paragraph, ⌘K and a chosen note write no link,
   for any note. Seen in the Electron harness, not yet traced.
+- [ ] **"Deleted outside Boojy Notes" stays after the note is restored** from Recently Deleted
+  (found 2026-12-31), its Restore button included. A notice should end when it stops being true.
+- [ ] **The welcome is skipped when an old notes folder exists without settings** (found
+  2026-12-31): a reinstall that finds `Documents/Boojy/Notes` opens it at once. Show the welcome
+  then, offering that folder (`settleSetupState`).
+- [ ] **A refused folder on the phone is not explained** (found 2026-12-31): "Another storage
+  location keeps its notes in that folder" also covers a folder inside a location. Suggested:
+  "That folder is inside Phone, which already keeps its notes there. Choose a folder outside it."
 - [ ] **Read actions inside an embed do nothing** (2026-11-08 review): Copy image, Show in
   Finder and a file card's Open are wired to no-ops in `ReadOnlyBlocks`. Pass the real handlers
   through `EmbedBlock` (nested embeds too), or hide them.
@@ -526,6 +546,9 @@ now and `tests/utils/knownRewrites.js`.
 
 **Lost edits and filesystem.**
 
+- [ ] **A folder renamed, and a note in it edited, before the next sync** (from the code,
+  2026-12-31): #629 tells sync of a note's rename, not a folder's, so the edited note may still
+  look deleted and bring up the question about missing notes.
 - [ ] **Concurrent flushes are not serialised** — blur, quit and the write-debounce timer can
   each run `flush` at once (`useFileSystem.js`, `useQuitFlush.js`); a flush cancels the pending
   timer, so the residue is a redundant write when two overlap and a theoretical mid-write kill
@@ -543,6 +566,9 @@ now and `tests/utils/knownRewrites.js`.
 axe runs over five surfaces in both themes (`e2e/accessibility.spec.ts`) and the palette's contrast
 is a unit test (`themeContrast.test.js`); both fixed in the pass of 2026-09-25. Known gaps:
 
+- [ ] **Windows High Contrast loses some marks** (found 2026-12-31): the open note is not lit in
+  the sidebar, since the system removes the background that marks it; the wordmark and the
+  window buttons keep the Light theme's colours. Text stays readable. Do the open note first.
 - [ ] **TalkBack when enabled with Boojy Notes already open.** On the Pixel 8a, returning
   from TalkBack setup left Home without accessibility focus. Swipes made sounds but speech
   was intermittent. Restarting the app restored focus. Recheck with the tutorial dismissed
