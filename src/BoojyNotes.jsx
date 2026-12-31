@@ -23,7 +23,7 @@ import { useMultiSelect } from "./hooks/useMultiSelect";
 import { useEditorHandlers } from "./hooks/useEditorHandlers";
 import { useTheme } from "./hooks/useTheme";
 import { Z } from "./constants/zIndex";
-import { SIDEBAR_GRAB_OVERLAP, SIDEBAR_GRAB_W, SIDEBAR_HANDLE_W } from "./constants/layout";
+import { SIDEBAR_GRAB_OVERLAP, SIDEBAR_GRAB_W, SIDEBAR_HANDLE_W, TOUCH } from "./constants/layout";
 import { paintHandles } from "./hooks/usePanelResize";
 const SettingsModal = React.lazy(() => import("./components/settings/SettingsModal"));
 const PhoneSettings = React.lazy(() => import("./phone/PhoneSettings"));
@@ -487,8 +487,9 @@ export default function BoojyNotes() {
     setCtxMenu((m) => (m?.type === "header" || m?.type === "viewed-file" ? null : m));
     closeVersionHistory();
   }, [showingDeleted, setCtxMenu, closeVersionHistory]);
-  // The phone's Restore bar, which the toasts stand above.
-  const [deletedBarH, setDeletedBarH] = useState(0);
+  // The bar at the foot of the phone's note (Restore, or the formatting bar;
+  // never both), which the toasts stand above.
+  const [footBarH, setFootBarH] = useState(0);
   // Another note opened (or a new one) ends the look at a deleted one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the open note is the trigger
   useEffect(() => closeDeletedPreview(), [activeNote, closeDeletedPreview]);
@@ -2001,7 +2002,7 @@ export default function BoojyNotes() {
           {isPhone && deletedPreview && (
             <DeletedNoteBar
               onRestore={() => restoreDeleted(deletedPreview.item.id)}
-              onHeight={setDeletedBarH}
+              onHeight={setFootBarH}
             />
           )}
           {(isPhone || keyBarInWeb) && (
@@ -2016,6 +2017,7 @@ export default function BoojyNotes() {
                 )
               }
               canFootnote={editorHandlers.canInsertFootnote}
+              onHeight={setFootBarH}
               always={keyBarInWeb}
             />
           )}
@@ -2214,24 +2216,23 @@ export default function BoojyNotes() {
           className="panel-motion"
           style={{
             position: "fixed",
-            bottom: !isPhone
-              ? 24
-              : deletedPreview && !sidebarVisible
-                ? deletedBarH + 8
-                : toastFoot(sidebarVisible),
+            bottom: isPhone ? toastFoot(sidebarVisible, footBarH) : 24,
             // At the foot of the editor, centred on it as the path and the note
             // are, never on the window: the sidebar is the one surface whose
             // rows a toast could hide, and the row a deletion just took away
             // is the worst thing to cover. It travels with the panel on the
             // panel's own clock. The band spans the pane; only the toasts
             // take the pointer, and none is wider than the pane. The phone
-            // shows one screen at a time: the band spans it, above the
-            // gesture bar, and on Home above New note (`toastFoot`).
-            left: 24 + besideSidebar,
-            right: 24,
+            // shows one screen at a time: the band spans it, above whatever
+            // is at its foot (`toastFoot`) and below the row at its top, where
+            // a long notice at a large size scrolls rather than run off.
+            top: isPhone ? `calc(${TOUCH + 8}px + ${STATUS_BAR_H})` : undefined,
+            left: isPhone ? 12 : 24 + besideSidebar,
+            right: isPhone ? 12 : 24,
             transition: panelTransition(isPhone ? "bottom" : "left"),
             display: "flex",
             flexDirection: "column",
+            justifyContent: "flex-end",
             alignItems: "center",
             gap: 8,
             pointerEvents: "none",

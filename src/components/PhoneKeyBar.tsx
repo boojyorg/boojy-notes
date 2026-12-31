@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useBarHeight } from "../hooks/useBarHeight";
 import { useTheme } from "../hooks/useTheme";
 import { TOUCH } from "../constants/layout";
 import { headingStyle, useRhythm } from "../tokens/rhythm";
@@ -83,6 +84,7 @@ export default function PhoneKeyBar({
   onInsert,
   canIndent,
   canFootnote,
+  onHeight,
   always = false,
 }: {
   editorRef: RefObject<HTMLElement | null>;
@@ -90,6 +92,8 @@ export default function PhoneKeyBar({
   canIndent: (delta: 1 | -1) => boolean;
   /** Insert Footnote can act at the caret (`canInsertFootnote`, the menu bar's answer too). */
   canFootnote: () => boolean;
+  /** Its height while it is up, else 0: the toasts stand above it. */
+  onHeight?: (height: number) => void;
   always?: boolean;
 }) {
   const { theme } = useTheme();
@@ -194,6 +198,8 @@ export default function PhoneKeyBar({
     if (document.activeElement instanceof HTMLTextAreaElement) return;
     revealCaret(barRef.current.getBoundingClientRect());
   }, [shown]);
+
+  useBarHeight(barRef, onHeight, shown);
 
   if (!shown) return null;
 

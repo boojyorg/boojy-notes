@@ -28,7 +28,8 @@
 dismisses); `notice`, `warning`, `error`
 wait for their ×. **Notices about one condition share
 a key, the newer replacing the older, and end when it stops being true** (`writeRecovered`).
-`toasts.spec.ts`.
+On the phone they clear New note
+and any foot bar (`toastFoot`), × on screen. `toasts.spec.ts`, `phone-notices.spec.ts`.
 
 ## Scrollbars
 
@@ -186,7 +187,6 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 
 ## Narrow desktop and the phone
 
-- No touch layout or overlay sidebar.
 - **Phone shows Home or the note**. Screen changes animate a copy (`switchScreen`). Back sends
   Escape first. Use `TOUCH` targets without hover (`fromTouch`). The key bar sends menu commands,
   swaps in list actions for list items and greys unavailable actions. Tap acts, hold explains,
@@ -194,7 +194,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **At every size**, Search shrinks to its glass if needed. Home’s menu fits and scrolls.
   Reset never moves the stepper. `phone-interface-size.spec.ts`.
 - **Home**: the N, Search, ··· (`HomeMenu`, Recently Deleted in it). No open row
-  (`phone-press.spec.ts`), no foot but **New note, the one teal surface**; toasts clear it (`toastFoot`).
+  (`phone-press.spec.ts`), no foot but **New note, the one teal surface**.
   **Cards: the last six edited, one swiped row** (`RecentCards.tsx`); Pinned under. **A held row lifts** (`useRowHold`): let go, its menu; moved, it drags over the finger; `Move to …` is the root. `phone-home-drag.spec.ts`. **`PhoneSettings`: locations, ticked at the press; paths in details**.
   **The launch screen stays till a screen is drawn** (`startShown.test.ts`).
 - **The sidebar yields before the note** (`sidebarWidthFor()`, `EDITOR_FLOOR_W`). **A line is at

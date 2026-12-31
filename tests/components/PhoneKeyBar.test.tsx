@@ -108,6 +108,22 @@ describe("the bar above the keyboard", () => {
     expect(bar()).toBeNull();
   });
 
+  it("says its height while it is up and 0 once it goes, for the notices above it", () => {
+    const heard: number[] = [];
+    const onHeight = (h: number) => heard.push(h);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 412, 44),
+    );
+    render(<PhoneKeyBar editorRef={{ current: editor }} {...props} onHeight={onHeight} />);
+    caret(2);
+    expect(heard).toEqual([]);
+    size(412, 532);
+    expect(heard).toEqual([44]);
+    size(412, 845);
+    expect(heard).toEqual([44, 0]);
+    vi.restoreAllMocks();
+  });
+
   it("never shows for a phone turned on its side", () => {
     mount();
     caret(2);

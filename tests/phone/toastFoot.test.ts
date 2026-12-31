@@ -12,4 +12,9 @@ describe("where the phone's toasts stand", () => {
   it("is just above the gesture bar on a note, where there is no button", () => {
     expect(toastFoot(false)).toBe(`calc(${NEW_NOTE_LIFT}px + ${NAV_BAR_H})`);
   });
+
+  it("is above the bar at a note's foot, which Home never shows", () => {
+    expect(toastFoot(false, 44)).toBe("52px");
+    expect(toastFoot(true, 44)).toBe(toastFoot(true));
+  });
 });

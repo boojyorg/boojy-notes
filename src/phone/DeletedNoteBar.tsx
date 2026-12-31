@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { RestoreIcon } from "../components/Icons";
 import { SmallButton } from "../components/settings/SettingsPrimitives";
 import { PHONE_LABEL_SIZE, TOUCH } from "../constants/layout";
+import { useBarHeight } from "../hooks/useBarHeight";
 import { useTheme } from "../hooks/useTheme";
-import { cssZoom } from "../utils/domHelpers";
 import { NAV_BAR_H } from "../utils/uiScale";
 
 /**
@@ -22,16 +22,7 @@ export default function DeletedNoteBar({
 }) {
   const { theme } = useTheme();
   const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => onHeight(el.getBoundingClientRect().height / cssZoom(el));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [onHeight]);
+  useBarHeight(ref, onHeight);
   return (
     <section
       ref={ref}

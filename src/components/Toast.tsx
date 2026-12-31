@@ -3,6 +3,7 @@ import { useExitGhost } from "../hooks/useExitGhost";
 import { type ToastKind, toastPersists } from "../hooks/useToast";
 import { CloseIcon, ToastIcon } from "./Icons";
 import type { Theme } from "../hooks/useTheme";
+import { isPhone } from "../utils/platform";
 import { fromTouch } from "../utils/touch";
 
 interface ToastProps {
@@ -130,6 +131,8 @@ export default function Toast({
         fontSize: 13,
         lineHeight: 1.45,
         maxWidth: "min(360px, 100%)",
+        // In the phone's band, which ends below the top row, it gives way and its words scroll.
+        minHeight: isPhone ? 0 : undefined,
         boxSizing: "border-box",
         // The stack's band lets the pointer through; the toast itself takes it.
         pointerEvents: "auto",
@@ -155,84 +158,99 @@ export default function Toast({
       >
         <ToastIcon name={icon || KIND_GLYPH[kind]} />
       </span>
-      {editing ? (
-        <input
-          ref={field}
-          value={draft}
-          placeholder="Name this save point"
-          aria-label="Save point name"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              endEditing(draft.trim() || null);
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              endEditing(null);
-            }
-          }}
-          onBlur={() => endEditing(draft.trim() || null)}
-          style={{
-            border: "none",
-            outline: "none",
-            background: "transparent",
-            font: "inherit",
-            color: theme.TEXT.primary,
-            width: 200,
-            padding: 0,
-          }}
-        />
-      ) : nameable ? (
-        <button
-          type="button"
-          aria-label={`${message}. Name this save point`}
-          onClick={onStartEditing}
-          onMouseEnter={(e) => {
-            if (fromTouch(e)) return;
-            setWordsHovered(true);
-          }}
-          onMouseLeave={() => setWordsHovered(false)}
-          style={{
-            border: "none",
-            font: "inherit",
-            color: "inherit",
-            textAlign: "left",
-            cursor: "text",
-            padding: "0 4px",
-            margin: "0 -4px",
-            borderRadius: 4,
-            background: wordsHovered ? theme.BG.surface : "transparent",
-          }}
-        >
-          {message}
-        </button>
-      ) : (
-        <span>{message}</span>
-      )}
-      {action && (
-        <button
-          type="button"
-          className="press"
-          onClick={() => {
-            action.run();
-            onDismiss();
-          }}
-          style={{
-            border: "none",
-            background: "transparent",
-            font: "inherit",
-            fontWeight: 600,
-            color: theme.ACCENT.text,
-            cursor: "pointer",
-            padding: "0 4px",
-            margin: "0 -4px 0 4px",
-            borderRadius: 4,
-            flexShrink: 0,
-          }}
-        >
-          {action.label}
-        </button>
-      )}
+      {/* The offer drops under the words where there is no room beside them,
+          so the × is always on the screen. */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "flex-start",
+          columnGap: 14,
+          minWidth: 0,
+          ...(isPhone && { alignSelf: "stretch", overflowY: "auto" }),
+        }}
+      >
+        {editing ? (
+          <input
+            ref={field}
+            value={draft}
+            placeholder="Name this save point"
+            aria-label="Save point name"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                endEditing(draft.trim() || null);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                endEditing(null);
+              }
+            }}
+            onBlur={() => endEditing(draft.trim() || null)}
+            style={{
+              border: "none",
+              outline: "none",
+              background: "transparent",
+              font: "inherit",
+              color: theme.TEXT.primary,
+              width: 200,
+              padding: 0,
+            }}
+          />
+        ) : nameable ? (
+          <button
+            type="button"
+            aria-label={`${message}. Name this save point`}
+            onClick={onStartEditing}
+            onMouseEnter={(e) => {
+              if (fromTouch(e)) return;
+              setWordsHovered(true);
+            }}
+            onMouseLeave={() => setWordsHovered(false)}
+            style={{
+              border: "none",
+              font: "inherit",
+              color: "inherit",
+              textAlign: "left",
+              cursor: "text",
+              padding: "0 4px",
+              margin: "0 -4px",
+              borderRadius: 4,
+              background: wordsHovered ? theme.BG.surface : "transparent",
+            }}
+          >
+            {message}
+          </button>
+        ) : (
+          <span style={{ flex: "1 1 9em", maxWidth: "max-content", overflowWrap: "anywhere" }}>
+            {message}
+          </span>
+        )}
+        {action && (
+          <button
+            type="button"
+            className="press"
+            onClick={() => {
+              action.run();
+              onDismiss();
+            }}
+            style={{
+              border: "none",
+              background: "transparent",
+              font: "inherit",
+              fontWeight: 600,
+              color: theme.ACCENT.text,
+              cursor: "pointer",
+              padding: "0 4px",
+              margin: "0 -4px",
+              borderRadius: 4,
+              flexShrink: 0,
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+      </div>
       {persists && (
         <button
           type="button"

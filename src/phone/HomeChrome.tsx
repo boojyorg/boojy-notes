@@ -199,10 +199,14 @@ export const HOME_LIST_END = NEW_NOTE_LIFT + NEW_NOTE_SIZE + NEW_NOTE_CLEAR;
 /**
  * Where the phone's toasts stand: over the gesture bar, and on Home over the
  * New note button too, by the air the list's last row keeps. A toast that
- * waits for its × would otherwise cover the one button Home has.
+ * waits for its × would otherwise cover the one button Home has. On a note
+ * with a bar at its foot (the formatting bar, a deleted note's Restore), over
+ * that: `barH` is its height, 0 with none.
  */
-export const toastFoot = (onHome: boolean) =>
-  `calc(${onHome ? HOME_LIST_END : NEW_NOTE_LIFT}px + ${NAV_BAR_H})`;
+export const toastFoot = (onHome: boolean, barH = 0) =>
+  !onHome && barH
+    ? `${barH + 8}px`
+    : `calc(${onHome ? HOME_LIST_END : NEW_NOTE_LIFT}px + ${NAV_BAR_H})`;
 
 /**
  * Home's foot on the phone is New note alone, standing over the list's
