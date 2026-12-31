@@ -20,7 +20,8 @@
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
-  stops uploads alone. `engine.test.ts`.
+  stops uploads alone. **The app tells sync its own renames** (`moved`): by text alone, one
+  also typed in reads as a delete. `engine.test.ts`.
 - **Desktop sync** (`electron/sync/`): **a download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
   Refused in a folder Dropbox's app syncs (so its picker starts in Documents); Remove forgets it. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.

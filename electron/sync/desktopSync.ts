@@ -164,6 +164,15 @@ export function createDesktopSync({
       const { vault, files } = open ?? {};
       if (files && (await readBinding(files))) await vault?.noteRestored(rel);
     },
+    /** Never a reason for the rename to fail: untold, sync goes by the note's contents. */
+    async noteMoved(from: string, to: string) {
+      const { vault, files } = open ?? {};
+      try {
+        if (files && (await readBinding(files))) await vault?.noteMoved({ from, to });
+      } catch (error) {
+        console.error("[sync] rename not kept:", error);
+      }
+    },
     /** The computer woke, or came online. */
     online: () => open?.online(),
 
