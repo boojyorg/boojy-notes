@@ -77,15 +77,13 @@ describe("NoteName", () => {
     },
   );
 
-  it("paints a rename from elsewhere, but not under the caret unless it is an undo", () => {
+  it("paints a rename from elsewhere, under the caret too: the next letter would undo it", () => {
     const view = render(names());
     field("page").tabIndex = 0;
     act(() => field("page").focus());
-    publish("Plan-2");
+    publish("Renamed");
     view.rerender(names());
-    expect(shown()).toEqual(["Plan-2", "Plan"]);
-    view.rerender(names({ syncGen: 1 }));
-    expect(shown()).toEqual(["Plan-2", "Plan-2"]);
+    expect(shown()).toEqual(["Renamed", "Renamed"]);
   });
 
   const named = () => ctx.noteDataRef.current.n as Note;
@@ -93,6 +91,18 @@ describe("NoteName", () => {
     field(place).textContent = text;
     fireEvent.input(field(place));
   };
+
+  it("never repaints the field for its own typing", () => {
+    const view = render(names());
+    field("page").tabIndex = 0;
+    act(() => field("page").focus());
+    type("page", "Plan ");
+    const typed = field("page").firstChild;
+    publish(named().title);
+    view.rerender(names());
+    expect(field("page").firstChild).toBe(typed);
+    expect(field("page").textContent).toBe("Plan ");
+  });
 
   it("shows the app's own name as the page's placeholder and the toolbar's text", () => {
     publish("New note 2", "New note 2");
