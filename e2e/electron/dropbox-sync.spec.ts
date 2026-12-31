@@ -8,6 +8,7 @@ import {
   dropboxSays,
   END_OF_LINE,
   launchApp,
+  MOD,
   SETTLE_MS,
   sleep,
 } from "./harness";
@@ -148,6 +149,51 @@ test("a rename from another device is the same note, open and being typed in", a
     .toBe("start and on\n");
   expect(h.vault.list()).toEqual(["Trips/Renamed.md"]);
   expect(server.dropbox.paths()).toEqual(["Trips/Renamed.md"]);
+});
+
+test("a first note, named and typed in at once, is one note in Dropbox and asks nothing", async () => {
+  h = await launchApp();
+  await connect();
+  await synced();
+  await h.page.keyboard.press(`${MOD}+n`);
+  await h.page.keyboard.press("Enter");
+  await h.page.keyboard.type("a");
+  await expect.poll(() => server.dropbox.paths(), { timeout: 15_000 }).toEqual(["New note.md"]);
+  const id = server.dropbox.files.get("new note.md")!.id;
+  // Its name, then its text, sooner than sync looks.
+  await h.page.locator("[data-title]").click();
+  await h.page.keyboard.type("Shopping list");
+  await h.page.keyboard.press("Enter");
+  await h.page.keyboard.type("milk ");
+  await expect
+    .poll(() => server.dropbox.paths().join(), { timeout: 15_000 })
+    .toBe("Shopping list.md");
+  await expect
+    .poll(() => server.dropbox.read("Shopping list.md"), { timeout: 15_000 })
+    .toContain("milk");
+  await synced();
+  expect(server.dropbox.files.get("shopping list.md")!.id).toBe(id);
+  expect(h.vault.list()).toEqual(["Shopping list.md"]);
+  await expect(h.page.getByText(/no longer has/)).toHaveCount(0);
+});
+
+test("a note written here and renamed on another device is not taken for deleted", async () => {
+  h = await launchApp({ "Stay.md": "stay\n" });
+  await connect();
+  await synced();
+  await h.page.keyboard.press(`${MOD}+n`);
+  await h.page.keyboard.type("Mine");
+  await h.page.keyboard.press("Enter");
+  await h.page.keyboard.type("written here");
+  await expect
+    .poll(() => server.dropbox.read("Mine.md"), { timeout: 15_000 })
+    .toContain("written here");
+  await synced();
+  server.dropbox.macMove("Mine.md", "Theirs.md");
+  await expect.poll(() => h.vault.list(), { timeout: 15_000 }).toEqual(["Stay.md", "Theirs.md"]);
+  await expect(h.page.locator("[data-title]")).toHaveText("Theirs", { timeout: 10_000 });
+  await expect(h.page.getByText(/deleted outside/)).toHaveCount(0);
+  expect(await h.page.evaluate(() => window.electronAPI!.listDeletedNotes())).toEqual([]);
 });
 
 test("a note deleted on another device can be restored here, and goes back up", async () => {

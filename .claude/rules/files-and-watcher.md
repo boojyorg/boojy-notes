@@ -13,14 +13,14 @@
   a copy (`strayJournal.test.ts`); a taken name fails; lost is `FolderLost`, never empty or app storage; re-chosen, sync merges;
   **calls bounded by bytes, a failed read no deletion** (`folderReads.test.ts`). **Kept hashes and text hold only at a stamp older than its listing** (`settled`).
   `phoneVaultFolder.test.ts`. **Typing whose save fails is kept in app storage**
-  (`unsaved.ts`), put back at the next start, never over other text; until kept, no
-  restart. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
+  (`unsaved.ts`), put back at the next start, never over other text; no restart till then. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
   `moveToFolder.test.ts`.
 - Phone: Recents' edit times by hash; locations open by restart, none share.
 - **Phone sync** needs a confirmed binding (`ConfirmConnect`)
   and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
   (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
-  stops uploads alone. `engine.test.ts`.
+  stops uploads alone. **The app tells sync its renames** (`moved`): by text alone, one
+  typed in too is a delete. `engine.test.ts`.
 - **Desktop sync** (`electron/sync/`): **a download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
   Refused in a folder Dropbox's app syncs (so its picker starts in Documents); Remove forgets it. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.
@@ -96,13 +96,13 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - A name the app makes is sanitised, `# ^ [ ]` too; a disk's is kept (`Why?.md`),
   respelt at most (`realBasename`). `disk-names.spec.ts`.
 - **An unnamed desktop note is `New note`, `New note 2`, … per folder**, till the user names it (`autoName`). `note-name.spec.ts`.
-- **The focused name field is the user's**: answers adopted on blur (`settleTitle`).
-  `title-is-filename.spec.ts`.
+- **The focused name field is the user's**: answers adopted on blur (`settleTitle`), an
+  outside rename at once. `title-is-filename.spec.ts`, `external-rename.spec.ts`.
 - A save keeps the mode, on macOS xattrs and birthtime; a symlink is written
   through. `file-mode.spec.ts`.
 - **A rename moves the file first**, then index, then text: always one file,
-  its id kept through a crash. **Unchanged text is not rewritten**: a sync client takes it
-  for a new file. A leftover temp goes, or is a `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
+  its id kept through a crash. **Unchanged text is not rewritten**: sync takes it for a new
+  file. A leftover temp goes, or is a `(recovered <date>)` note. `atomicWrites.test.js`, `leftoverTemps.test.ts`.
 
 ## Attachments
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReadableStream } from "node:stream/web";
 import { createDesktopSync, overlap } from "../../electron/sync/desktopSync";
 import { dropboxFetch } from "../../electron/sync/dropboxFetch";
+import { createVaultStore } from "../../electron/sync/vaultStore";
 import { createPrivateFiles, type Sealer } from "../../electron/sync/privateFiles";
 import { createSignInPage, SIGN_IN_PORT } from "../../electron/sync/signInPage";
 import type { ConnectQuestions } from "../../src/sync/syncFolder";
@@ -431,4 +432,24 @@ describe("one location at a time", () => {
     }
     expect(overlap(path.join(root, "Dropbox"), vault("Dropbox notes", {}))).toBe(false);
   });
+});
+
+it("keeps the app's own renames through a restart, until a pass has taken them", async () => {
+  const notesDir = path.join(root, "notes");
+  fs.mkdirSync(notesDir);
+  const state = createPrivateFiles(path.join(root, "state"), sealer());
+  const begin = () => createVaultStore({ notesDir, state, trash: async () => {} });
+  const vault = begin();
+  const [first, second] = [
+    { from: "New note.md", to: "Shop.md" },
+    { from: "Shop.md", to: "Shopping list.md" },
+  ];
+  await Promise.all([vault.noteMoved(first), vault.noteMoved(second)]);
+  const { store } = begin();
+  expect(await store.moved()).toEqual([first, second]);
+  await store.forgetMoved(1);
+  expect(await begin().store.moved()).toEqual([second]);
+  await store.forgetSync();
+  expect(await store.moved()).toEqual([]);
+  expect(await begin().store.moved()).toEqual([]);
 });

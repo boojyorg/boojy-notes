@@ -38,7 +38,7 @@ import { NAME_WEIGHT, PATH_FONT } from "./NotePath";
  * rename and one write. The field being typed in is ahead of state; it paints the
  * other at the keystroke, and each paints itself from the latest text whenever the
  * title changes elsewhere (the filename a write answered with, a rename in the
- * sidebar, an undo), the one holding the caret only on an undo.
+ * sidebar or outside the app, an undo), the one holding the caret too.
  *
  * A name the app gave (`utils/autoName`) is the field's placeholder, never its
  * text, so what is typed replaces it: always on the page, and in the chrome row
@@ -123,6 +123,8 @@ export default function NoteName({
   const { title, autoName } = noteData[noteId] ?? {};
 
   const painted = useRef({ noteId, syncGen });
+  /** The title as last typed in this field: any other is from elsewhere. */
+  const typedTitle = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `title` and `autoName` are the signal; the keystroke ref, ahead of it, is what is painted
   useLayoutEffect(() => {
     const el = ref.current;
@@ -132,7 +134,9 @@ export default function NoteName({
     const repaint = painted.current.syncGen !== syncGen || painted.current.noteId !== noteId;
     painted.current = { noteId, syncGen };
     const focused = document.activeElement === el;
-    if (focused && !repaint) return;
+    // Its own typing is there already. A rename made elsewhere is shown under the
+    // caret too: left with the old name, the next letter would rename it back.
+    if (focused && !repaint && note.title === typedTitle.current) return;
     // A repaint under the caret would throw it to the start of the name.
     const caret = focused ? getCaretOffset(el) : -1;
     paint(el, note);
@@ -223,6 +227,7 @@ export default function NoteName({
       };
     });
     const now = noteDataRef.current[noteId];
+    typedTitle.current = now.title;
     for (const field of nameFields() as NodeListOf<HTMLElement>) {
       setPlaceholder(field, now);
       if (field !== el) paint(field, now);

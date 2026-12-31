@@ -314,6 +314,10 @@ registerNoteFileIPC(
     },
     claimUnlink,
     releaseUnlinkClaim,
+    noteMoved: (from, to) => {
+      const rel = (file) => path.relative(getNotesDir(), file).split(path.sep).join("/");
+      void sync.noteMoved(rel(from), rel(to));
+    },
   },
   sync.noteRestored,
 );
