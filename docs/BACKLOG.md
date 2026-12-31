@@ -115,24 +115,37 @@ minutes. In this order (Tyr, 2026-12-31).
 
 **1. Before v0.27 is released**
 
-- [ ] Real Dropbox, on the Pixel with a disposable account that may be emptied, filled and
-  revoked: a large delete online and offline, access removed, a full Dropbox, changing accounts,
-  and an account whose email is unverified. Never the review account: its whole app folder
-  syncs. All of these passed on 2026-12-31 on an Android emulator against a stand-in Dropbox.
-- [ ] The computer with real Dropbox: a change arriving in a note that is open. Connecting,
-  merging, pictures, renames, deletes, a clash, quitting mid-edit and disconnecting passed on a
-  Mac (2026-12-31).
-- [ ] A v0.27 candidate on Tyr's own Windows PC, not the VM. Install nothing there before it:
-  the PC has one true first launch. Time the whole setup with disposable notes, sync both ways
-  with the Pixel, and check the unsigned installer's warning, Windows' display scaling,
-  Narrator, High Contrast, keyboard-only setup, and updating from an older version.
+Feature scope is frozen. Fix release blockers and keep the Windows PC untouched until the
+candidate is ready.
+
+- [x] Real Dropbox on the Mac. An incoming edit appeared in the open note and typing continued
+  at the caret. After the space fix, all five conflicts kept both versions, including four
+  switches immediately after a space. All 11 files matched on both sides.
+- [x] Real Dropbox on a Pixel 8a using disposable accounts. Removing 16 of 18 notes from the
+  phone, online and offline, prompted before deleting in Dropbox. Both restores matched the
+  originals. Local edits survived revoked access and a full Dropbox, then synced after
+  signing back in or freeing space and pressing Try again. Email verification appeared without
+  another sign-in. The wrong account was refused and stayed empty. All 20 files matched after
+  reconnecting the original account.
+- [x] Pixel at 200% interface size. The long sync warning scrolled, left the formatting bar
+  usable above the keyboard and could be dismissed. TalkBack reached Home, a note and its
+  editable text after restart. See Accessibility for the initial focus issue.
+- [ ] Build unpublished installers from the release branch. Rehearse the upgrade from v0.26
+  in the Windows VM before using the physical PC.
+- [ ] Time the first install and setup on Tyr's Windows 11 PC with disposable notes. Check the
+  unsigned installer warning, display scaling, Narrator, High Contrast and keyboard-only setup.
+  Sync both ways with the Pixel. Check the upgrade from an older version after the first-run
+  test, preserving the one genuine first launch for the candidate.
 - [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
   the release.
 
 Not checked by hand, automated tests only: Settings, Locations and setup on Windows and Linux;
-the name of a second version made on Windows or a Mac; notices at 200% on the Pixel; TalkBack.
+the name of a second version made on Windows.
 
 **2. Release v0.27**
+
+- [ ] Date the changelog on release day, merge the green release PR and tag the green merge
+  commit. Verify the published Windows download and update from the previous release.
 
 **3. A week of Tyr's own use, on the Mac and the Pixel**
 
@@ -200,21 +213,12 @@ the test its rule names when it is built.
 **Phone (Android)**
 
 - **The first Dropbox connect, tested on a phone that already has notes.**
-- **A notes folder, the rest**: changing a location's folder for another; a way from the
-  "can't reach your notes folder" screen to another location; a note's unsaved typing kept
-  when the folder is lost while the app is open (a save to a note at the folder's top fails
-  before it is journalled, and the app then starts again). A move to a folder keeps the
-  notes' order, not their modified times.
-- **Home's cards show the notes written to this phone last**, which is the notes edited last
-  only once the phone has been in use: a file Dropbox downloads, or a move to a folder writes,
-  is stamped with that moment (Android sets no modified time), so after a first connect or a
-  reinstall the cards are the last six downloaded. Putting it right needs the edit's own time
-  carried through sync.
+- **Changing folders**: let someone choose a different folder for a location or switch to
+  another location from the "can't reach your notes folder" screen.
 - **Export and import**, **adding pictures** (off, `addsFiles` in `platform.js`), the Dropbox
   token in Android's Keystore (a plain file today), a deliberate backup setting (settings yes,
-  token never), Settings laid out for a phone.
-- **Google Play, without the Mac**: a release key, `versionCode` from `package.json`, an AAB
-  from CI, the data-safety form.
+  token never).
+- **Google Play, without the Mac**: build the signed AAB in CI and complete the data-safety form.
 
 **Desktop**
 
@@ -228,7 +232,7 @@ the test its rule names when it is built.
 
 **Help, quality, web and stores**
 
-- A first-run welcome, a shortcuts sheet, **Help → Report a Problem** (an email to
+- A shortcuts sheet, **Help → Report a Problem** (an email to
   tyr@boojy.org with version and OS, shown before sending; no telemetry); help pages on sync
   and history not being a backup, and moving from Notion by hand.
 - The Known issues a finished Public Beta cannot live with: New note writing its file at
@@ -245,7 +249,7 @@ the test its rule names when it is built.
 
 **Build order**: the boundaries (platforms, storage, recovery); Fix now; pin conflicts;
 Android storage and a moved vault's identity; one resolution for attachments and links;
-renames, heading jumps, backlinks; PDF export and onboarding; device, access and
+renames, heading jumps, backlinks; PDF export; device, access and
 performance acceptance. Signing and stores alongside. **Start early**, since they wait on
 others: SignPath; the Microsoft Store account; Play's closed test (12 testers opted in for 14
 days in a row before production can be applied for); the Dropbox application.
@@ -539,6 +543,10 @@ now and `tests/utils/knownRewrites.js`.
 axe runs over five surfaces in both themes (`e2e/accessibility.spec.ts`) and the palette's contrast
 is a unit test (`themeContrast.test.js`); both fixed in the pass of 2026-09-25. Known gaps:
 
+- [ ] **TalkBack when enabled with Boojy Notes already open.** On the Pixel 8a, returning
+  from TalkBack setup left Home without accessibility focus. Swipes made sounds but speech
+  was intermittent. Restarting the app restored focus. Recheck with the tutorial dismissed
+  and one-finger swipes before attributing this to the app.
 - [ ] **The callout's type button is not a Tab stop** (a `div role="button"` inside the block);
   it is named and announces its list since 2026-09-25. With the Tab pass.
 - [ ] **The crash screen loses its theme**: `GlobalStyles` renders inside the boundary.
@@ -673,7 +681,7 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
   Dropbox's own app (app-folder permission only). A folder Dropbox's app keeps
   (`Dropbox/Apps/Boojy Notes/<vault>/`) can be used as it is instead, and two syncs never share
   a folder. The computer syncs while the app is open. The phone in Tyr's daily use since
-  2026-10-17; the computer not yet tried with a real Dropbox (2026-12-31). A
+  2026-10-17; real Dropbox checked on Mac and Pixel (2026-12-31). A
   second provider is a 1.0 decision (Open decisions). Found live: Dropbox's Mac app can stop
   syncing while saying it is up to date, so Boojy may need to notice a synced vault gone quiet.
 - **Sync on the web** (Dropbox or the second route through an https sign-in): separately
