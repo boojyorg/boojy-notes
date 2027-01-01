@@ -142,7 +142,10 @@ candidate is ready.
 - [x] Fresh install and setup on Tyr's Windows 11 PC with the Pixel took about 8 minutes
   against a 15-minute target. No Windows warning on this run. Tyr rated setup 6/10 because
   there were too many screens and the steps were a little confusing.
-- [ ] Update from v0.26 to v0.27 on that PC. The rehearsal in the Windows VM was dropped.
+- [x] Rehearsed the v0.26 → v0.27 upgrade on Mac with signed builds and an isolated profile.
+  All three Markdown files, including two in a subfolder, stayed byte-identical. Dark mode and
+  110% interface size carried over, setup stayed closed and a new edit survived restart.
+  The Windows installer upgrade still needs checking with the published download below.
 - [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
   the release.
 
