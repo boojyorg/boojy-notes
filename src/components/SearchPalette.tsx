@@ -39,8 +39,8 @@ import { BREAKS_WIKILINK } from "../utils/wikilinkTarget";
  * highlight the arrows move and Enter acts on:
  *
  *   - **Recent** (empty field, no filter): the notes opened most recently,
- *     the open note left out, so Cmd+P then Enter is the way back to the
- *     note you were in. The one labelled state.
+ *     the open note left out, none highlighted until an arrow or the
+ *     pointer picks one. The one labelled state.
  *   - **Tags** (the field starts with `#`, no filter yet): every tag, most
  *     used first, filtered by what follows; Enter, Tab or a click makes it
  *     the filter chip in the field and lists the notes carrying that exact
@@ -237,12 +237,13 @@ export default function SearchPalette({
     onCreateNote,
   ]);
 
-  // The highlight: a position in the rows drawn, reset to the first whenever
-  // the list's *content* changes (a keystroke, a chip, results landing). Not
-  // on the array's identity: the index re-runs the query on every change to
+  // The highlight: a position in the rows drawn, reset whenever the list's *content*
+  // changes (a keystroke, a chip, results landing): to the first, or to none
+  // (-1) on recents, which nobody has asked for yet. Not on the array's identity: the index re-runs the query on every change to
   // the note store, and a save or watcher event landing between ArrowDown
   // and Enter would put the highlight back on the first row.
-  const [active, setActive] = useState(0);
+  const atRest = mode === "recent" ? -1 : 0;
+  const [active, setActive] = useState(atRest);
   const rowKey = (r: Row) =>
     r.kind === "tag"
       ? `#${r.tag}`
@@ -255,9 +256,9 @@ export default function SearchPalette({
             : r.kind === "create"
               ? `+${r.title}`
               : r.result.noteId;
-  const rowsKey = rows.map(rowKey).join("\n");
+  const rowsKey = [mode, ...rows.map(rowKey)].join("\n");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key changing is the reset.
-  useLayoutEffect(() => setActive(0), [rowsKey]);
+  useLayoutEffect(() => setActive(atRest), [rowsKey]);
   useEffect(() => {
     const el = listRef.current?.querySelector(`[data-search-index="${active}"]`);
     if (el && typeof (el as HTMLElement).scrollIntoView === "function")
@@ -442,7 +443,8 @@ export default function SearchPalette({
     "aria-selected": i === active,
     tabIndex: -1,
     onMouseMove: (e: React.MouseEvent) => {
-      if (fromTouch(e)) return;
+      // A list drawn under a pointer at rest is sent a move that goes nowhere.
+      if (fromTouch(e) || (e.movementX === 0 && e.movementY === 0)) return;
       setActive(i);
     },
     style: rowStyle(i === active),
@@ -569,10 +571,11 @@ export default function SearchPalette({
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setActive((i) => Math.min(i + 1, Math.max(0, rows.length - 1)));
+                setActive((i) => Math.min(i + 1, rows.length - 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setActive((i) => Math.max(i - 1, 0));
+                // From none, the last.
+                setActive((i) => (i < 0 ? rows.length - 1 : Math.max(i - 1, 0)));
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 onEnter();

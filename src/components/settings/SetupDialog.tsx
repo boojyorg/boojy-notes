@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  DROPBOX_ALREADY_ON,
   NOTES_FOLDER_TITLE,
   SETUP_INTRO,
   THIS_COMPUTER,
@@ -25,8 +26,9 @@ import {
 
 /**
  * First-run setup: the phone's welcome as one compact dialog over the empty
- * app. Two ways on, and the notes folder under them. Every way out saves the
- * folder on screen and it never shows again (`onDone`, with "start" for a
+ * app, or over the notes as they are after a reinstall or from Settings →
+ * Locations. Two ways on, and the notes folder under them. Every way out saves
+ * the folder on screen and it does not come back by itself (`onDone`, with "start" for a
  * choice made and "dismiss" for × or Escape on the welcome).
  * Nothing here writes a file: the draft note behind the dialog is written at
  * its first keystroke.
@@ -43,6 +45,8 @@ import {
  */
 export default function SetupDialog({
   open = true,
+  fresh = true,
+  syncing = false,
   notesDir,
   folderExists,
   onChooseFolder,
@@ -53,6 +57,10 @@ export default function SetupDialog({
 }: {
   /** False while a connect it began is under way; it is as it was if that is left. */
   open?: boolean;
+  /** The app never ran here before: it starts on System. Otherwise the theme is the user's. */
+  fresh?: boolean;
+  /** The folder syncs with Dropbox already, from before a reinstall: choosing Dropbox goes on with it. */
+  syncing?: boolean;
   notesDir: string;
   folderExists: boolean;
   onChooseFolder: () => void;
@@ -70,10 +78,9 @@ export default function SetupDialog({
   // Back lands on the choice that led away; the first showing focuses the pane.
   const returned = useRef(false);
 
-  // A fresh install starts on System; an existing user never sees this.
   useEffect(() => {
-    setThemeMode("auto");
-  }, [setThemeMode]);
+    if (fresh) setThemeMode("auto");
+  }, [fresh, setThemeMode]);
 
   const back = () => {
     returned.current = true;
@@ -82,6 +89,7 @@ export default function SetupDialog({
   /** Looking takes no time to speak of, but a second press must not begin a second sign-in. */
   const looking = useRef(false);
   const startDropbox = async () => {
+    if (syncing) return onDone("start");
     if (looking.current) return;
     looking.current = true;
     const found = await findBoojyFolders();
@@ -141,7 +149,7 @@ export default function SetupDialog({
             <Choice
               icon={<DropboxGlyph size={CHOICE_GLYPH} />}
               label={USE_DROPBOX}
-              detail={USE_DROPBOX_DETAIL}
+              detail={syncing ? DROPBOX_ALREADY_ON : USE_DROPBOX_DETAIL}
               autoFocus={returned.current}
               onClick={startDropbox}
             />

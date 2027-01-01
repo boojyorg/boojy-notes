@@ -5,7 +5,8 @@
  * opened, with nothing written until the first keystroke. The default folder
  * is only named until setup ends, so a user who picks another folder is not
  * left with an empty one in Documents. An existing user, config or not, never
- * sees it: the flag is written silently on that launch.
+ * sees it: the flag is written silently on that launch. Notes alone are not an
+ * existing user, and a reinstall the Windows installer marked is welcomed again.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -362,10 +363,94 @@ test("a fresh install follows the system's appearance, and still does after a re
   }
 });
 
-test("an existing user who never chose a folder is settled silently and keeps Light", async () => {
+/** What a copy of the app that has run leaves in userData. */
+const ranBefore = (userData: string) =>
+  fs.mkdirSync(path.join(userData, "note-indexes"), { recursive: true });
+/** Looked for on the window there is now: a restart makes another. */
+const welcome = (h: AppHandle) => h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
+
+test("a new install that finds old default notes welcomes, shows them and keeps them", async () => {
   const h = await launchApp(
     { "Mine.md": "Kept.\n" },
     { firstRun: true, defaultFolderExists: true },
+  );
+  try {
+    await expect(welcome(h)).toBeVisible();
+    await expect(h.page.getByRole("treeitem").filter({ hasText: "Mine" })).toBeVisible();
+    await expect(
+      welcome(h).getByRole("button", { name: /Show in Finder|Show in folder/ }),
+    ).toBeVisible();
+    // Quit without choosing: asked again.
+    await h.restart();
+    await welcome(h).getByRole("button", { name: LOCAL }).click();
+    await expect(welcome(h)).toHaveCount(0);
+    await expect.poll(() => config(h.userData)).toEqual({ setupDone: true });
+    await h.restart();
+    await expect(h.page.getByRole("treeitem").filter({ hasText: "Mine" })).toBeVisible();
+    await expect(welcome(h)).toHaveCount(0);
+    expect(h.vault.read("Mine.md")).toBe("Kept.\n");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a reinstall (the Windows installer's mark) welcomes once, with the folder, theme and notes as they were", async () => {
+  const h = await launchApp({ "Mine.md": "Kept.\n" }, { otherVaults: { Other: {} } });
+  try {
+    const before = config(h.userData);
+    await h.page.evaluate(() =>
+      localStorage.setItem("boojy-theme", JSON.stringify({ themeMode: "night" })),
+    );
+    await h.quit();
+    fs.writeFileSync(path.join(h.userData, "fresh-install"), "");
+    await h.restart();
+    await expect(welcome(h)).toBeVisible();
+    await expect(welcome(h).getByTestId("notes-folder-path")).toHaveText(/vault$/);
+    await expect.poll(() => appGround(h.page)).toBe("rgb(28, 28, 28)");
+    await welcome(h).getByRole("button", { name: LOCAL }).click();
+    await expect.poll(() => config(h.userData)).toEqual(before);
+
+    await h.restart();
+    await expect(h.page.getByRole("treeitem").filter({ hasText: "Mine" })).toBeVisible();
+    await expect(welcome(h)).toHaveCount(0);
+    expect(h.vault.read("Mine.md")).toBe("Kept.\n");
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("Settings shows the welcome again, and leaving it changes nothing", async () => {
+  const h = await launchApp({ "Mine.md": "Kept.\n" });
+  try {
+    await h.openNote("Mine");
+    const before = config(h.userData);
+    await h.page.getByTestId("sidebar-settings-row").click();
+    await h.page.getByTestId("settings-locations").click();
+    await h.page.getByRole("button", { name: "Show welcome screen" }).click();
+    await expect(welcome(h)).toBeVisible();
+    await expect(h.page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+    await h.page.keyboard.press("Escape");
+    await expect(welcome(h)).toHaveCount(0);
+    await sleep(SETTLE_MS);
+    // The open note stays open, and its name never takes the next key.
+    await expect(h.page.getByRole("textbox", { name: "Note title" })).not.toBeFocused();
+    expect(config(h.userData)).toEqual(before);
+    expect(await appGround(h.page)).toBe("rgb(252, 252, 252)");
+    expect(h.vault.list()).toEqual(["Mine.md"]);
+    await h.restart();
+    await expect(welcome(h)).toHaveCount(0);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("an existing user who never chose a folder is settled silently and keeps Light", async () => {
+  const h = await launchApp(
+    { "Mine.md": "Kept.\n" },
+    { firstRun: true, defaultFolderExists: true, prepareUserData: ranBefore },
   );
   try {
     await expect(h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" })).toHaveCount(0);

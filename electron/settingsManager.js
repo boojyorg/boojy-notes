@@ -38,24 +38,58 @@ function saveConfig(cfg) {
 const defaultNotesDir = () => path.join(app.getPath("documents"), "Boojy", "Notes");
 
 /**
- * Whether this launch is the app's first on this machine: no folder was ever
- * chosen and the default folder has never been made. Everything else is an
- * existing user, whose config gains `setupDone` here so the question is never
- * asked again; only a launch with neither shows setup. Called once at ready.
+ * Left by the Windows installer when it put the app where none was installed
+ * (electron/installer.nsh). Uninstalling keeps userData, so after it this mark
+ * is the only sign that the app was installed again.
+ */
+const INSTALL_MARK = path.join(app.getPath("userData"), "fresh-install");
+
+/** Whether there was a mark; one that can't be taken away counts as none, or every start would be a first. */
+function takeInstallMark() {
+  if (!fs.existsSync(INSTALL_MARK)) return false;
+  try {
+    fs.rmSync(INSTALL_MARK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** No copy of the app had run with this userData before this launch. */
+let freshProfile = false;
+
+/**
+ * Whether this launch shows setup: the app's first on this machine, or its
+ * first since it was installed again. An existing user's config gains
+ * `setupDone` here. Notes in the default folder are not by themselves a user:
+ * before `setupDone`, one who never chose a folder is known by the note index
+ * every version has kept in userData. `setupDone: false` is setup begun and not
+ * ended, which the next launch shows again. Called once at ready.
  */
 function settleSetupState() {
   const cfg = loadConfig();
-  if (cfg.setupDone) return false;
-  if (cfg.notesDir || fs.existsSync(defaultNotesDir())) {
+  const known =
+    cfg.setupDone !== undefined ||
+    !!cfg.notesDir ||
+    fs.existsSync(path.join(app.getPath("userData"), "note-indexes"));
+  freshProfile = !known;
+  if (takeInstallMark() && known) {
+    saveConfig({ ...cfg, setupDone: false });
+    return true;
+  }
+  if (cfg.setupDone !== undefined) return !cfg.setupDone;
+  const folderExists = fs.existsSync(defaultNotesDir());
+  if (cfg.notesDir || (known && folderExists)) {
     saveConfig({ ...cfg, setupDone: true });
     return false;
   }
+  if (folderExists) saveConfig({ ...cfg, setupDone: false });
   return true;
 }
 
 const isFirstRun = () => {
   const cfg = loadConfig();
-  return !cfg.setupDone && !cfg.notesDir;
+  return cfg.setupDone === false || (!cfg.setupDone && !cfg.notesDir);
 };
 
 /**
@@ -277,11 +311,17 @@ function registerSettingsIPC(getMainWindow, restartWatcher, sync = NO_SYNC) {
   });
 
   // First-run setup (the renderer's SetupDialog): whether to show it, and
-  // its end, which makes the default folder if that is still the choice.
-  ipcMain.handle("get-setup-state", () => ({ firstRun: isFirstRun() }));
+  // its end, which makes the default folder if that is still the choice. The
+  // welcome shown again from Settings ends here too, with nothing to do.
+  ipcMain.handle("get-setup-state", () => ({
+    firstRun: isFirstRun(),
+    fresh: freshProfile,
+    folderExists: fs.existsSync(getNotesDir()),
+  }));
   ipcMain.handle("complete-setup", () => {
+    const waiting = !loadConfig().setupDone;
     const dir = completeSetup();
-    restartWatcher();
+    if (waiting) restartWatcher();
     return dir;
   });
 

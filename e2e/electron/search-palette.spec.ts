@@ -2,7 +2,7 @@
  * The search palette as one list with three faces (2026-09-20):
  *
  * - Empty, it lists the notes opened most recently, the open note left out,
- *   under a `Recent` label; Enter on the first is the way back.
+ *   under a `Recent` label, none highlighted until an arrow or the pointer picks one.
  * - The desktop sidebar never changes behind it: no filtering, no folder
  *   opened or closed, whatever is typed.
  * - Enter straight after typing acts on the query as typed, not on the
@@ -49,12 +49,14 @@ test("recents, an unchanged sidebar, Enter after typing, and the tag chip", asyn
     await h.openNote("Gamma");
     await expect.poll(() => editorTitle(page)).toBe("Gamma");
 
-    // Recents: newest first, the open note left out, the first highlighted.
+    // Recents: newest first, the open note left out, none highlighted.
     await page.keyboard.press(`${MOD}+p`);
     await expect(field).toBeFocused();
     await expect(dialog.getByText("Recent")).toBeVisible();
     await expect(rows).toHaveText([/^Beta$/, /^Alpha$/]);
-    await expect(current).toHaveText(/Beta/);
+    await expect(current).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
 
     // The sidebar behind the scrim stays exactly as it was, whatever is typed.
     const before = await sidebarNoteTitles(page);
@@ -72,7 +74,12 @@ test("recents, an unchanged sidebar, Enter after typing, and the tag chip", asyn
     await expect(dialog.getByText("Recent")).toBeVisible();
     await expect(rows).toHaveText([/^Beta$/, /^Alpha$/]);
 
-    // Enter on a recent goes back to it.
+    // Clearing left none highlighted; the arrows, then Enter, go back to the last note.
+    await expect(current).toHaveCount(0);
+    await page.keyboard.press("ArrowUp");
+    await expect(current).toHaveText(/Alpha/);
+    await page.keyboard.press("ArrowUp");
+    await expect(current).toHaveText(/Beta/);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     await expect.poll(() => editorTitle(page)).toBe("Beta");

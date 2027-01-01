@@ -60,6 +60,11 @@ export function useNoteCrud({
     if (folder) setExpanded((prev) => (prev[folder] ? prev : { ...prev, [folder]: true }));
     if (!openIt) return id;
     open(id);
+    focusName();
+    return id;
+  };
+
+  const focusName = () => {
     // Once: a name that has had the caret (⌘N hands it on), or a press
     // meanwhile, ends it. Focused after that, the name took the words typed
     // into the body.
@@ -75,7 +80,14 @@ export function useNoteCrud({
     }, 50);
     window.addEventListener("pointerdown", end, true);
     window.addEventListener("focusin", end, true);
-    return id;
+  };
+
+  // The sidebar's wordmark: an empty draft with its name ready, the one
+  // already open if there is one. Unlike New note's, it has no file and no
+  // row until it is typed in.
+  const startNote = () => {
+    if (!noteDataRef.current[activeNote]?._draft) createDraftNote();
+    focusName();
   };
 
   const deleteNote = (noteId) => {
@@ -354,6 +366,7 @@ export function useNoteCrud({
 
   return {
     createNote,
+    startNote,
     deleteNote,
     duplicateNote,
     renameNote,

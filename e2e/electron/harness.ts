@@ -262,6 +262,7 @@ export async function launchApp(
   files: Record<string, string> = {},
   {
     prepare,
+    prepareUserData,
     vaultDir: vaultRel = "vault",
     createVault = true,
     firstRun = false,
@@ -271,6 +272,8 @@ export async function launchApp(
     openAtLaunch = [],
   }: {
     prepare?: (vault: Vault) => void;
+    /** Seed userData before the launch. */
+    prepareUserData?: (userData: string) => void;
     /** Where the vault sits under the temp root; a dot-segment makes a hidden parent. */
     vaultDir?: string;
     /** `false` points the config at a vault that does not exist, as an unmounted volume does. */
@@ -313,6 +316,7 @@ export async function launchApp(
   const vault = makeVault(vaultDir);
   for (const [rel, content] of Object.entries(files)) vault.write(rel, content);
   prepare?.(vault);
+  prepareUserData?.(userData);
   const others = Object.entries(otherVaults).map(([name, notes]) => {
     const dir = path.join(root, name);
     for (const [rel, content] of Object.entries(notes)) {

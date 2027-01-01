@@ -63,6 +63,23 @@ describe("SetupDialog", () => {
     expect(p.onChooseFolder).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the theme alone where the app was used before", () => {
+    render(<SetupDialog {...props()} fresh={false} />);
+    expect(mocks.setThemeMode).not.toHaveBeenCalled();
+  });
+
+  it("a folder that syncs already goes on with it, never to a second sign-in", () => {
+    window.electronAPI = { detectDropbox: vi.fn(async () => []) };
+    const p = { ...props(), onSignIn: vi.fn() };
+    render(<SetupDialog {...p} syncing />);
+    const choice = screen.getByRole("button", { name: DROPBOX });
+    expect(choice).toHaveTextContent("Already on for this folder");
+    fireEvent.click(choice);
+    expect(p.onDone).toHaveBeenCalledWith("start");
+    expect(p.onSignIn).not.toHaveBeenCalled();
+    expect(window.electronAPI.detectDropbox).not.toHaveBeenCalled();
+  });
+
   it("makes the path a control once the folder exists", () => {
     const p = { ...props(), folderExists: true };
     render(<SetupDialog {...p} />);

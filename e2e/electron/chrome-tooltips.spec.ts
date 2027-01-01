@@ -5,7 +5,7 @@
  * the sidebar's edge and against the window's edge are what is being proved.
  */
 import { expect, test } from "@playwright/test";
-import { type AppHandle, launchApp, sleep } from "./harness";
+import { type AppHandle, launchApp } from "./harness";
 
 let h: AppHandle;
 
@@ -90,12 +90,10 @@ test("a chrome control names itself under the pointer, shortcut on a pill, whole
     "rgba(0, 0, 0, 0)",
   );
 
-  // Leaving hides it; the wordmark is a name, not a control, and has none.
+  // Leaving hides it; the wordmark says what a press does.
   await h.page.mouse.move(400, 300);
   await expect(chip).toHaveCount(0);
-  await h.page.getByTestId("sidebar-wordmark").hover();
-  await sleep(TOOLTIP_REST_MS * 2);
-  await expect(chip).toHaveCount(0);
+  await hoverForChip(h.page.getByTestId("sidebar-wordmark"), /^New note$/);
   expect(h.pageErrors).toEqual([]);
 });
 

@@ -40,6 +40,8 @@ export interface LocationsPageProps {
   confirm?: (prompt: HeldPrompt) => Promise<boolean>;
   /** A folder for a new location, then its Dropbox sign-in. */
   addDropbox?: () => void;
+  /** Shows the first start's welcome again, over the app. */
+  showWelcome?: () => void;
   /** Shows a location's details, over the page. */
   onDetails: (vault: VaultEntry) => void;
 }
@@ -114,6 +116,7 @@ export default function LocationsPage({
   sync = null,
   confirm,
   addDropbox,
+  showWelcome,
   onDetails,
 }: LocationsPageProps) {
   const { TEXT, BG, SEMANTIC } = useTheme().theme;
@@ -284,6 +287,11 @@ export default function LocationsPage({
           Boojy Notes saves your notes on this computer. The sync service’s own app shows when they
           have synced.
         </p>
+      )}
+      {showWelcome && (
+        <SmallButton style={{ marginTop: 20 }} onClick={showWelcome}>
+          Show welcome screen
+        </SmallButton>
       )}
     </>
   );

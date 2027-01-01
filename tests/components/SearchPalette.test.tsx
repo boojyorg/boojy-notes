@@ -105,25 +105,72 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe("SearchPalette", () => {
-  it("opens on the recent notes, labelled, the open note left out, the first highlighted", () => {
+  it("opens on the recent notes, labelled, the open note left out, none highlighted", () => {
     const { container, getByRole, getByLabelText, getByText } = setup();
     expect(getByRole("dialog", { name: "Search" })).toBeInTheDocument();
-    expect(getByLabelText("Search notes")).toHaveFocus();
+    const field = getByLabelText("Search notes");
+    expect(field).toHaveFocus();
     expect(getByText("Recent")).toBeInTheDocument();
     expect(rows(container).map((r) => r.textContent)).toEqual(["Plan", "ShoppingHome"]);
-    expect(current(container)?.textContent).toBe("Plan");
+    expect(current(container)).toBeNull();
+    expect(field).not.toHaveAttribute("aria-activedescendant");
   });
 
-  it("Enter on a recent opens it at the top; the arrows move the highlight", () => {
+  it("Enter with no recent highlighted does nothing", () => {
+    const { getByLabelText, onOpenResult, onClose } = setup();
+    fireEvent.keyDown(getByLabelText("Search notes"), { key: "Enter" });
+    expect(onOpenResult).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Down takes the first recent and Up the last; Enter opens it at the top", () => {
     const { container, getByLabelText, onOpenResult, onClose } = setup();
     const field = getByLabelText("Search notes");
     fireEvent.keyDown(field, { key: "ArrowDown" });
-    expect(current(container)?.textContent).toContain("Shopping");
+    expect(current(container)?.textContent).toBe("Plan");
+    expect(field).toHaveAttribute("aria-activedescendant", "search-option-0");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
     fireEvent.keyDown(field, { key: "ArrowDown" });
     expect(current(container)?.textContent).toContain("Shopping");
     fireEvent.keyDown(field, { key: "Enter" });
     expect(onOpenResult).toHaveBeenCalledWith("n4", null);
     expect(onClose).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const again = setup();
+    fireEvent.keyDown(again.getByLabelText("Search notes"), { key: "ArrowUp" });
+    expect(current(again.container)?.textContent).toContain("Shopping");
+  });
+
+  it("the pointer highlights a recent only when it moves", () => {
+    const { container } = setup();
+    const move = (movementX: number) => {
+      const e = new MouseEvent("mousemove", { bubbles: true });
+      Object.defineProperty(e, "movementX", { value: movementX });
+      fireEvent(rows(container)[1], e);
+    };
+    // What Chromium sends when the list appears under a pointer at rest.
+    move(0);
+    expect(current(container)).toBeNull();
+    move(1);
+    expect(current(container)?.textContent).toContain("Shopping");
+  });
+
+  it("typing highlights the first result, and clearing the field leaves none", () => {
+    const over = { search: "plan", searchResults: { results: [titleHit, bodyHit], totalCount: 2 } };
+    const { container, rerender } = setup(over);
+    expect(current(container)?.textContent).toBe("Boojy Notes Ideas");
+    state.sidebar = { ...state.sidebar, search: "" };
+    rerender(
+      <SearchPalette
+        onOpenResult={vi.fn()}
+        onClose={vi.fn()}
+        recentIds={RECENTS}
+        currentNoteId="n1"
+      />,
+    );
+    expect(rows(container)).toHaveLength(2);
+    expect(current(container)).toBeNull();
   });
 
   it("says so when there are no recents yet (the open note alone is none)", () => {

@@ -72,10 +72,9 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - Every directory shows but dot ones and `attachments`.
 - **The main process alone names folders**: sanitises and de-duplicates
   a new last segment, keeps a moved one's, answers the path.
-- Rename, move: one `renameSync` after a flush, no undo; delete waits.
+- Rename, move: one `renameSync` after a flush, no undo.
 - **A missing vault is never recreated**; writes refuse.
-- **Storage locations**: `open-vault` takes only a present path, listed or
-  Boojy's own in Dropbox's folder. **One added opens once edits are saved.**
+- **Storage locations**: `open-vault` takes only a present path, listed or Boojy's in Dropbox's. **One added opens once edits are saved.**
   Remove never touches the folder; **Rename is a label (`vaultLabels`)**.
 - **A note opened from outside** (`openRequests.ts`) goes by real path: in another location it
   switches there; in none, edited in place (`outsideNotes.ts`), never indexed, kept in
@@ -85,8 +84,8 @@ mid-write is lost. `write-in-flight.spec.ts`.
 - **Pins (`.boojy/pinned.json`, in order) and folder styles (`.boojy/folders.json`)
   are kept by path**, each change applied to the file as is; the app's own carry over. **The only hidden files synced (`VAULT_FILES`): merged, never deleted, no
   note to `heldForAnswer`.** `pinned.spec.ts`, `folder-styles.spec.ts`, `engine.test.ts`.
-- **First run** (`settleSetupState`): a config or `Documents/Boojy/Notes` means an existing
-  user; else the default waits for `complete-setup`. `vault-root.spec.ts`,
+- **First run** (`settleSetupState`): a config or note index means an existing user, notes alone
+  don't; `installer.nsh` marks a reinstall on Windows. The default waits for `complete-setup`. `vault-root.spec.ts`,
   `first-run.spec.ts`.
 
 ## A note's title is its filename

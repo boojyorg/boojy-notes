@@ -17,7 +17,9 @@ interface SetupFocusDeps {
 }
 
 /**
- * The caret as first-run setup ends, however it ends: in the open note's name.
+ * The caret as first-run setup ends, however it ends: in the empty draft's
+ * name. A note that holds anything (setup after a reinstall, or shown again
+ * from Settings) keeps its name from the next key.
  *
  * Called as the dialog closes; the answer is called once setup is saved, and
  * places the caret a frame later. Choosing a folder replaces the empty app's
@@ -42,6 +44,7 @@ export function useSetupFocus({
     const note = id ? noteDataRef.current[id] : null;
     // Between two drafts: what is on screen, if anything, is on its way out.
     if (!note) return false;
+    if (!note._draft) return true;
     titleRef.current?.focus();
     return !!titleRef.current;
   }, [activeNoteRef, noteDataRef, titleRef]);

@@ -76,6 +76,24 @@ describe("config and settings persistence is atomic", () => {
 // in Finder) must not come back as an empty directory on the boot disk with
 // new notes quietly going into it. Only the default vault is the app's to make.
 describe("getNotesDir", () => {
+  const defaultDir = path.join(documents, "Boojy", "Notes");
+  const setupState = () => {
+    ipcMain.handle.mockClear();
+    registerSettingsIPC(() => null, vi.fn());
+    return ipcMain.handle.mock.calls.find(([channel]) => channel === "get-setup-state")[1]();
+  };
+  it("ends setup by restarting the watcher only when setup was open", () => {
+    ipcMain.handle.mockClear();
+    const restart = vi.fn();
+    registerSettingsIPC(() => null, restart);
+    const end = ipcMain.handle.mock.calls.find(([channel]) => channel === "complete-setup")[1];
+    end();
+    expect(restart).toHaveBeenCalledOnce();
+    // The welcome opened again from Settings: nothing was waiting for it.
+    expect(end()).toBe(defaultDir);
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
   it("names the default vault under Documents on a first launch, and makes it once setup is done", () => {
     const expected = path.join(documents, "Boojy", "Notes");
     expect(settleSetupState()).toBe(true);
@@ -95,15 +113,59 @@ describe("getNotesDir", () => {
     expect(fs.statSync(expected).isDirectory()).toBe(true);
   });
 
-  it("treats a configured folder, or a default folder already on disk, as an existing user", () => {
+  it("treats a configured folder, or a default folder the app has opened before, as an existing user", () => {
     saveConfig({ notesDir: "/Volumes/Vault/Notes" });
     expect(settleSetupState()).toBe(false);
     expect(loadConfig()).toEqual({ notesDir: "/Volumes/Vault/Notes", setupDone: true });
 
     fs.rmSync(CONFIG);
-    fs.mkdirSync(path.join(documents, "Boojy", "Notes"), { recursive: true });
+    fs.mkdirSync(defaultDir, { recursive: true });
+    fs.mkdirSync(path.join(userData, "note-indexes"));
     expect(settleSetupState()).toBe(false);
     expect(loadConfig()).toEqual({ setupDone: true });
+  });
+
+  it("welcomes a new install that finds an old default folder, until setup ends", async () => {
+    fs.mkdirSync(defaultDir, { recursive: true });
+    fs.writeFileSync(path.join(defaultDir, "Old.md"), "Kept.");
+    expect(settleSetupState()).toBe(true);
+    expect(await setupState()).toEqual({ firstRun: true, fresh: true, folderExists: true });
+
+    // Quit without choosing: the app has an index of the folder by now.
+    fs.mkdirSync(path.join(userData, "note-indexes"));
+    expect(settleSetupState()).toBe(true);
+    expect(await setupState()).toEqual({ firstRun: true, fresh: false, folderExists: true });
+
+    expect(completeSetup()).toBe(defaultDir);
+    expect(settleSetupState()).toBe(false);
+    expect(fs.readFileSync(path.join(defaultDir, "Old.md"), "utf-8")).toBe("Kept.");
+  });
+
+  // Windows: the installer leaves a mark when no copy was installed
+  // (electron/installer.nsh); uninstalling keeps userData, settings and all.
+  it("welcomes a reinstall once, keeping the folder and everything else in config", async () => {
+    const kept = { notesDir: documents, vaults: [documents, "/b"], vaultLabels: { "/b": "B" } };
+    saveConfig({ ...kept, setupDone: true });
+    fs.mkdirSync(path.join(userData, "note-indexes"));
+    fs.writeFileSync(path.join(userData, "fresh-install"), "");
+
+    expect(settleSetupState()).toBe(true);
+    expect(await setupState()).toEqual({ firstRun: true, fresh: false, folderExists: true });
+    expect(getNotesDir()).toBe(documents);
+    expect(fs.existsSync(path.join(userData, "fresh-install"))).toBe(false);
+    // Quit without choosing: asked again.
+    expect(settleSetupState()).toBe(true);
+
+    completeSetup();
+    expect(loadConfig()).toEqual({ ...kept, setupDone: true });
+    expect(settleSetupState()).toBe(false);
+  });
+
+  it("a mark that can't be taken away never shows the welcome at every start", () => {
+    saveConfig({ notesDir: documents, setupDone: true });
+    const mark = path.join(userData, "fresh-install");
+    fs.mkdirSync(path.join(mark, "stuck"), { recursive: true });
+    expect(settleSetupState()).toBe(false);
   });
 
   it("chooses a folder in setup without a flag, and completeSetup then keeps that folder", () => {
