@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReadableStream } from "node:stream/web";
 import { createDesktopSync, overlap } from "../../electron/sync/desktopSync";
 import { dropboxFetch } from "../../electron/sync/dropboxFetch";
+import { createVaultStore } from "../../electron/sync/vaultStore";
 import { createPrivateFiles, type Sealer } from "../../electron/sync/privateFiles";
 import { createSignInPage, SIGN_IN_PORT } from "../../electron/sync/signInPage";
 import type { ConnectQuestions } from "../../src/sync/syncFolder";
@@ -431,4 +432,58 @@ describe("one location at a time", () => {
     }
     expect(overlap(path.join(root, "Dropbox"), vault("Dropbox notes", {}))).toBe(false);
   });
+});
+
+it("keeps the app's own renames through a restart, until a pass has taken them", async () => {
+  const notesDir = path.join(root, "notes");
+  fs.mkdirSync(notesDir);
+  const state = createPrivateFiles(path.join(root, "state"), sealer());
+  const begin = () => createVaultStore({ notesDir, state, trash: async () => {} });
+  const vault = begin();
+  const [first, second] = [
+    { from: "New note.md", to: "Shop.md" },
+    { from: "Shop.md", to: "Shopping list.md" },
+  ];
+  // The first read takes an extra turn. Without ordering the second rename
+  // reaches the pass first, before the original name is known.
+  const read = async (file: string) =>
+    file === "state/binding.json" ? bytes('{"folder":""}') : null;
+  const reads = vi
+    .spyOn(state, "read")
+    .mockImplementation(read)
+    .mockImplementationOnce(async (file) => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      return read(file);
+    });
+  const one = vault.noteMoved(first);
+  const two = vault.noteMoved(second);
+  const pass = vault.store.moved();
+  await Promise.all([one, two]);
+  reads.mockRestore();
+  expect(await pass).toEqual([first, second]);
+  const { store } = begin();
+  expect(await store.moved()).toEqual([first, second]);
+  await store.forgetMoved(1);
+  expect(await begin().store.moved()).toEqual([second]);
+  await store.forgetSync();
+  expect(await store.moved()).toEqual([]);
+  expect(await begin().store.moved()).toEqual([]);
+  // No binding after disconnect: subsequent renames stay local.
+  await begin().noteMoved(first);
+  expect(await begin().store.moved()).toEqual([]);
+});
+
+it("keeps the rename chain when the first write fails and the next succeeds", async () => {
+  const state = createPrivateFiles(path.join(root, "state"), sealer());
+  await state.write("state/binding.json", bytes('{"folder":""}'));
+  const begin = () => createVaultStore({ notesDir: root, state, trash: async () => {} });
+  const vault = begin();
+  vi.spyOn(state, "write").mockRejectedValueOnce(new Error("full"));
+  const first = { from: "A.md", to: "B.md" };
+  const second = { from: "B.md", to: "C.md" };
+  const failed = vault.noteMoved(first);
+  const saved = vault.noteMoved(second);
+  await expect(failed).rejects.toThrow("full");
+  await saved;
+  expect(await begin().store.moved()).toEqual([first, second]);
 });

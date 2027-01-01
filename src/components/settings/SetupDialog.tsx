@@ -27,7 +27,7 @@ import {
  * First-run setup: the phone's welcome as one compact dialog over the empty
  * app. Two ways on, and the notes folder under them. Every way out saves the
  * folder on screen and it never shows again (`onDone`, with "start" for a
- * choice made and "dismiss" for ×, a click outside, or Escape on the welcome).
+ * choice made and "dismiss" for × or Escape on the welcome).
  * Nothing here writes a file: the draft note behind the dialog is written at
  * its first keystroke.
  *

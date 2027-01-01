@@ -4,6 +4,7 @@ import { discover, loadRecord, type Synced, type SyncRecord, saveRecord } from "
 import {
   keyOf,
   LocalFileBlockedError,
+  type LocalMove,
   type LocalStore,
   type Remote,
   RemoteConflictError,
@@ -193,6 +194,10 @@ class Pass {
   private files = new Map<string, LocalFile>();
   private folders = new Map<string, string>();
   private skip = new Set<string>();
+  /** What the app itself renamed since the last pass (`LocalStore.moved`). */
+  private moves: LocalMove[] = [];
+  /** A rename could not be carried to Dropbox yet: `moves` are kept for the next pass. */
+  private moveWaits = false;
   /** What the device has but doesn't follow (`LocalStore.list`), by key. */
   private closed = new Map<string, string>();
   private result: PassResult = { again: false, attention: [], log: [] };
@@ -232,6 +237,7 @@ class Pass {
       // one the scan has seen.
       if (!this.record.plan && !this.record.caseMove) {
         restored = await this.local.restored();
+        this.moves = await this.local.moved();
         scanning = this.scan();
         scanning.catch(() => {});
       }
@@ -251,12 +257,16 @@ class Pass {
     if (this.record.plan) await this.finishClash();
     if (this.record.caseMove) await this.finishCaseMove();
     if (scanning) await scanning;
-    else await this.scan();
+    else {
+      this.moves = await this.local.moved();
+      await this.scan();
+    }
     this.leaveClosed();
     this.leaveThere();
     await this.followCaseRenames();
     await this.followRemoteRenames();
     await this.sendLocalRenames();
+    if (this.moves.length && !this.moveWaits) await this.local.forgetMoved(this.moves.length);
     const keys = new Set([
       ...this.files.keys(),
       ...Object.keys(this.record.remote),
@@ -676,12 +686,26 @@ class Pass {
     }
   }
 
+  /** Where the app's own renames took a synced note, or null when they took it nowhere. */
+  private movedTo(synced: Synced): LocalFile | null {
+    let key = keyOf(synced.path);
+    for (const { from, to } of this.moves) if (keyOf(from) === key) key = keyOf(to);
+    return key === keyOf(synced.path) ? null : (this.files.get(key) ?? null);
+  }
+
   /**
-   * A local file the record's note was renamed to on the phone: the only file
-   * with no record, nothing in Dropbox at its name, and the record's contents,
-   * while no other missing note shares those contents (empty notes all do).
+   * A local file the record's note was renamed to on the phone: the one the
+   * app says it renamed it to, whatever has been typed in it since; else (a
+   * rename by another app) the only file with no record, nothing in Dropbox at
+   * its name, and the record's contents, while no other missing note shares
+   * those contents (empty notes all do).
    */
   private renamedHere(synced: Synced): LocalFile | null {
+    const told = this.movedTo(synced);
+    if (told) {
+      const key = keyOf(told.path);
+      if (!this.record.synced[key] && !this.record.remote[key]) return told;
+    }
     const missing = Object.entries(this.record.synced).filter(
       ([key, s]) => s.hash === synced.hash && !this.files.has(key) && !this.skip.has(key),
     );
@@ -799,7 +823,16 @@ class Pass {
       const moved = byId.get(synced.id);
       const target = moved && keyOf(moved.path);
       if (!moved || !target || target === key || this.record.synced[target]) continue;
-      if (this.files.has(target) || this.skip.has(key) || this.skip.has(target)) continue;
+      if (this.skip.has(key) || this.skip.has(target)) continue;
+      if (this.files.has(target)) {
+        // This rename, carried to Dropbox by a pass that ended before the record said so.
+        const told = this.files.has(key) ? null : this.movedTo(synced);
+        if (!told || keyOf(told.path) !== target) continue;
+        this.record.synced[target] = { ...synced, path: moved.path };
+        delete this.record.synced[key];
+        await this.save();
+        continue;
+      }
       // Renamed on the phone too: Dropbox's name wins, the contents are the same.
       const here = this.files.get(key) ?? this.renamedHere(synced);
       if (here) {
@@ -834,12 +867,14 @@ class Pass {
           // Both names wait for a name Dropbox takes: the old one is no delete.
           this.skip.add(key);
           this.skip.add(keyOf(here.path));
+          this.moveWaits = true;
           continue;
         }
         if (!(error instanceof RemoteConflictError || error instanceof RemoteNotFoundError)) {
           throw error;
         }
         this.result.again = true;
+        this.moveWaits = true;
         continue;
       }
       const target = keyOf(here.path);

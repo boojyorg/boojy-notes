@@ -5,7 +5,7 @@
 
 ### A calm place for the notes you own.
 
-Boojy Notes is a free notes app for your desktop. Your notes are plain Markdown files in a folder you choose, so there's no account and nothing to export. It opens an existing Obsidian vault as it is.
+Boojy Notes is a free notes app for your desktop. Your notes are plain Markdown files in a folder you choose. You can work locally without an account or sign in to Dropbox to sync. It opens an existing Obsidian vault as it is.
 
 [Download](https://boojy.org/notes/) · [Website](https://boojy.org) · [Changelog](CHANGELOG.md) · [Feedback](mailto:tyr@boojy.org)
 

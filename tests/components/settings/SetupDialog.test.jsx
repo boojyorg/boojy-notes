@@ -70,7 +70,7 @@ describe("SetupDialog", () => {
     expect(p.onReveal).toHaveBeenCalledTimes(1);
   });
 
-  it("Use on this computer ends with 'start'; ×, Escape and the scrim end with 'dismiss'", () => {
+  it("Use on this computer ends with 'start'; × and Escape dismiss, an outside click does nothing", () => {
     const p = props();
     render(<SetupDialog {...p} />);
     fireEvent.click(screen.getByRole("button", { name: LOCAL }));
@@ -79,9 +79,9 @@ describe("SetupDialog", () => {
     expect(p.onDone).toHaveBeenLastCalledWith("dismiss");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(p.onDone).toHaveBeenLastCalledWith("dismiss");
+    expect(p.onDone).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByTestId("setup-scrim"));
-    expect(p.onDone).toHaveBeenLastCalledWith("dismiss");
-    expect(p.onDone).toHaveBeenCalledTimes(4);
+    expect(p.onDone).toHaveBeenCalledTimes(3);
   });
 
   it.each([

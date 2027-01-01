@@ -11,11 +11,11 @@ import type { PhoneStorage } from "./usePhoneStorage";
 import type { Sync } from "../hooks/useSyncStatus";
 
 /**
- * A first run that chose Dropbox, from the app's first frame until the connect
- * is answered: it stands over Home while the browser signs in and Dropbox says
- * who that is, and the questions come over it on the same frame. Answered,
- * left or failed, it goes and Home is there. Back while it waits leaves the
- * notes on the phone alone.
+ * A connect until it is answered: it stands over the page that began it (Home,
+ * on a first run from the app's first frame, or Settings) while the browser
+ * signs in and Dropbox says who that is, and the questions come over it on the
+ * same frame. Answered, left or failed, it goes and that page is there. Back
+ * while it waits leaves the notes on the phone alone.
  */
 export default function FirstConnect({ sync, storage }: { sync: Sync; storage: PhoneStorage }) {
   const { theme } = useTheme();

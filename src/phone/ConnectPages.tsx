@@ -3,7 +3,7 @@ import ConfirmConnect from "./ConfirmConnect";
 import type { PhoneStorage } from "./usePhoneStorage";
 import type { Sync } from "../hooks/useSyncStatus";
 
-/** A connect's questions as they come, over whichever page began it: Settings, or a first run's own. */
+/** A connect's questions as they come, over the page that waits for Dropbox. */
 export default function ConnectPages({
   sync: { choosing, confirming },
   storage,

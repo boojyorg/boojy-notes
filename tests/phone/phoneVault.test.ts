@@ -797,3 +797,26 @@ describe("folders' icons and colours: the vault's own file, by the desktop's rul
     expect(await vault.api.readFolderStyles()).toEqual([["Work", { colour: "red" }]]);
   });
 });
+
+describe("a note renamed in the app is told to sync", () => {
+  it("once there is a sync, in order, until a pass has taken it", async () => {
+    await vault.api.writeNote(note("n1", "First", "a"));
+    await vault.api.writeNote(note("n1", "Unsynced", "a"));
+    expect(await vault.store.moved()).toEqual([]);
+
+    await vault.store.saveRecord("{}");
+    await vault.api.writeNote(note("n1", "Shop", "a"));
+    await vault.api.writeNote(note("n1", "Shopping list", "a, more"));
+    const moves = [
+      { from: "Unsynced.md", to: "Shop.md" },
+      { from: "Shop.md", to: "Shopping list.md" },
+    ];
+    expect(await vault.store.moved()).toEqual(moves);
+    // Kept through a restart, and only what a pass has read is forgotten.
+    const again = createPhoneVault(folderFiles(root));
+    await again.store.forgetMoved(1);
+    expect(await again.store.moved()).toEqual(moves.slice(1));
+    await again.store.forgetSync();
+    expect(await again.store.moved()).toEqual([]);
+  });
+});

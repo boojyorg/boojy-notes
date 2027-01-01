@@ -753,6 +753,7 @@ function keepSeenSoon(ms = 3000) {
  * the events those operations cause are recognised as the app's own:
  * `claimWrite(path, body)` after a write, `claimUnlink(path)` before an
  * unlink or rename-away the app makes (`releaseUnlinkClaim` when it fails).
+ * `noteMoved(from, to)` tells sync of a rename it made.
  * `noteRestored` tells sync of a note put back from Recently Deleted.
  */
 function registerNoteFileIPC(getMainWindow, getNotesDir, watcher, noteRestored = async () => {}) {
@@ -1023,6 +1024,7 @@ function registerNoteFileIPC(getMainWindow, getNotesDir, watcher, noteRestored =
       );
       saveIndex(notesDir);
       rememberRenamedFrom(note.id, existingPath, notesDir);
+      watcher.noteMoved?.(existingPath, path.join(notesDir, _idIndex[note.id]));
     }
 
     // Serialize — just markdown body, no frontmatter; restore the file's

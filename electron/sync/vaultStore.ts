@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { contentHash } from "../../src/sync/contentHash";
 import { isIgnored } from "../../src/sync/engine";
-import type { SyncFiles, SyncStore } from "../../src/sync/syncWorker";
-import { LocalFileBlockedError, RemoteTooLargeError } from "../../src/sync/types";
+import { readBinding, type SyncFiles, type SyncStore } from "../../src/sync/syncWorker";
+import { LocalFileBlockedError, type LocalMove, RemoteTooLargeError } from "../../src/sync/types";
 import { VAULT_FILES } from "../../src/sync/vaultFiles";
 import { ChangedWhileWriting, renameWithRetry, writeFileAtomic } from "../atomicWrite.js";
 import { isDeletableOsCruft, isSameEntry } from "../vaultFs.js";
@@ -24,6 +24,7 @@ import { isDeletableOsCruft, isSameEntry } from "../vaultFs.js";
 const RECORD = "state/sync-record.json";
 const HASHES = "state/hashes.json";
 const RESTORED = "state/restored.json";
+const MOVED = "state/moved.json";
 
 /** A file changed this recently may change again within the same clock tick: its hash is not kept. */
 const SETTLED_MS = 2000;
@@ -208,6 +209,27 @@ export function createVaultStore({
   };
   const writeJson = (file: string, value: unknown) =>
     state.write(file, new TextEncoder().encode(JSON.stringify(value)));
+  // A → B → C must reach the pass in that order, even if the first binding
+  // read is slow. A failed write must not block the next rename.
+  let moving: Promise<unknown> = Promise.resolve();
+  function inMoveOrder<T>(work: () => Promise<T>) {
+    const result = moving.then(work);
+    moving = result.catch(() => {});
+    return result;
+  }
+  let moves: LocalMove[] | null = null;
+  const loadMoves = async () => {
+    if (moves) return moves;
+    let read: unknown = [];
+    try {
+      const bytes = await state.read(MOVED);
+      if (bytes) read = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      // Damaged: a rename is then told by its contents alone.
+    }
+    moves = Array.isArray(read) ? read : [];
+    return moves;
+  };
   const removeState = async (file: string) => {
     if (await state.exists(file)) await state.remove(file);
   };
@@ -319,6 +341,14 @@ export function createVaultStore({
       if (left.length !== list.length) await writeJson(RESTORED, left);
     },
 
+    moved: () => inMoveOrder(async () => [...(await loadMoves())]),
+    forgetMoved: (count) =>
+      inMoveOrder(async () => {
+        const list = await loadMoves();
+        list.splice(0, count);
+        await writeJson(MOVED, list);
+      }),
+
     async loadRecord() {
       const bytes = await state.read(RECORD);
       return bytes ? new TextDecoder().decode(bytes) : null;
@@ -333,6 +363,10 @@ export function createVaultStore({
     async forgetSync() {
       await removeState(RECORD);
       await removeState(RESTORED);
+      await inMoveOrder(async () => {
+        await removeState(MOVED);
+        moves = null;
+      });
     },
     // A first run's folder is only named until its connect is agreed to.
     holdsFiles: async () => fs.existsSync(notesDir) && (await walk()).files.length > 0,
@@ -344,6 +378,14 @@ export function createVaultStore({
     async noteRestored(rel: string) {
       await writeJson(RESTORED, [...new Set([...(await readList()), rel])]);
     },
+    /** The app renamed or moved a note: the next pass is told, whatever is typed in it by then. */
+    noteMoved: (move: LocalMove) =>
+      inMoveOrder(async () => {
+        if (!(await readBinding(state))) return;
+        const list = await loadMoves();
+        list.push(move);
+        await writeJson(MOVED, list);
+      }),
     /** Whether `file` is as this store last left it: its event brings sync no news. */
     knows(file: string) {
       const rel = path.relative(notesDir, file).split(path.sep).join("/");

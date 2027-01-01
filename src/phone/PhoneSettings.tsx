@@ -10,7 +10,7 @@ import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useHeldScale } from "../hooks/useHeldScale";
 import { useModalEscape } from "../hooks/useModalEscape";
 import { useTheme } from "../hooks/useTheme";
-import ConnectPages from "./ConnectPages";
+import FirstConnect from "./FirstConnect";
 import { detailsOf, type LocationRow, liveRows } from "./locations";
 import PhoneLocations, { type removePrompt } from "./PhoneLocations";
 import { PAGE_PADDING, PageHead } from "./pageParts";
@@ -45,7 +45,7 @@ export default function PhoneSettings({
   };
   const pageRef = useRef<HTMLDivElement>(null);
   useFocusTrap(pageRef as RefObject<HTMLElement>, open, "container");
-  const connecting = !!(sync?.joining || sync?.choosing || sync?.confirming);
+  const connecting = !!sync?.joining;
   const [renaming, setRenaming] = useState<LocationRow | null>(null);
   /** The location whose details are on show, by id: its row is live. */
   const [detailed, setDetailed] = useState<string | null>(null);
@@ -123,8 +123,7 @@ export default function PhoneSettings({
           <SettingsFooter />
         </>
       )}
-      {/* A first run's connect has a page of its own (FirstConnect). */}
-      {sync && !sync.joining && <ConnectPages sync={sync} storage={storage} />}
+      {sync?.joining && <FirstConnect sync={sync} storage={storage} />}
       {shown && (
         <LocationDetails
           facts={detailsOf(shown)}

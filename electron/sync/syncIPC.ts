@@ -139,6 +139,7 @@ export function registerSync(
     forget: sync.forget,
     localChanged: sync.localChanged,
     noteRestored: sync.noteRestored,
+    noteMoved: sync.noteMoved,
     leaveConnect: leave,
   };
 }

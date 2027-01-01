@@ -82,15 +82,16 @@ test("a fresh install shows setup; Use on this Mac or computer makes the default
   }
 });
 
-for (const way of ["escape", "close", "outside"] as const) {
+for (const way of ["escape", "close"] as const) {
   test(`Dismiss setup (${way}): accept defaults, create no file and leave the caret in the name`, async () => {
     const h = await launchApp({}, { firstRun: true });
     try {
       const dialog = h.page.getByRole("dialog", { name: "Welcome to Boojy Notes" });
       await expect(dialog).toBeVisible();
+      await h.page.getByTestId("setup-scrim").click({ position: { x: 5, y: 5 } });
+      await expect(dialog).toBeVisible();
       if (way === "escape") await h.page.keyboard.press("Escape");
-      else if (way === "close") await dialog.getByRole("button", { name: "Close" }).click();
-      else await h.page.getByTestId("setup-scrim").click({ position: { x: 5, y: 5 } });
+      else await dialog.getByRole("button", { name: "Close" }).click();
       await expect(dialog).toHaveCount(0);
 
       await expect.poll(() => fs.existsSync(h.vault.dir)).toBe(true);

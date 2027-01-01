@@ -317,6 +317,8 @@ export class FakeLocal implements LocalStore {
   record: string | null = null;
   /** Paths put back from Recently Deleted, until a pass has recorded them. */
   restoredPaths: string[] = [];
+  /** What the app renamed itself, until a pass has recorded it. */
+  moves: { from: string; to: string }[] = [];
   private failures: Failure<LocalOp>[] = [];
   private hooks: { op: LocalOp; run: () => void }[] = [];
 
@@ -341,6 +343,15 @@ export class FakeLocal implements LocalStore {
   /** The person writing a note on the phone. */
   type(path: string, content: string) {
     this.files.set(path, text(content));
+  }
+
+  /** The person renaming a note in the app, which says so. */
+  renameNote(from: string, to: string) {
+    const bytes = this.files.get(from);
+    if (!bytes) throw new Error(`no ${from}`);
+    this.files.delete(from);
+    this.files.set(to, bytes);
+    this.moves.push({ from, to });
   }
 
   text(path: string) {
@@ -408,6 +419,14 @@ export class FakeLocal implements LocalStore {
 
   async forgetRestored(paths: string[]) {
     this.restoredPaths = this.restoredPaths.filter((p) => !paths.includes(p));
+  }
+
+  async moved() {
+    return [...this.moves];
+  }
+
+  async forgetMoved(count: number) {
+    this.moves = this.moves.slice(count);
   }
 
   async loadRecord() {

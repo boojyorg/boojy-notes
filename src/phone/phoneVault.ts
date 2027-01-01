@@ -20,6 +20,7 @@ import type { FileOps } from "./files";
 import { strayWork } from "./journal";
 import { inAttachments, isNote } from "./listedNotes";
 import type { SyncStore } from "../sync/syncWorker";
+import type { LocalMove } from "../sync/types";
 import { type KeptNote, type PutBack, type UnsavedNote, unsavedNotes } from "./unsaved";
 
 /**
@@ -217,7 +218,7 @@ async function mapLimited<T, R>(
  * deletes nothing: for a disconnect, and for a notes folder chosen again.
  */
 export async function forgetSync(files: FileOps) {
-  for (const name of ["sync-record.json", "restored.json"]) {
+  for (const name of ["sync-record.json", "restored.json", "moved.json"]) {
     if (await files.exists(join(STATE, name))) await files.remove(join(STATE, name));
   }
 }
@@ -706,6 +707,14 @@ export function createPhoneVault(
   const writeRestored = (paths: string[]) =>
     files.write(join(STATE, "restored.json"), encoder.encode(JSON.stringify(paths)));
 
+  /** The notes renamed in the app, kept until a sync pass has recorded them (LocalStore's `moved`). */
+  const readMoved = async (): Promise<LocalMove[]> => {
+    const bytes = await files.read(join(STATE, "moved.json"));
+    return bytes ? JSON.parse(new TextDecoder().decode(bytes)) : [];
+  };
+  const writeMoved = (moves: LocalMove[]) =>
+    files.write(join(STATE, "moved.json"), encoder.encode(JSON.stringify(moves)));
+
   /** Out of the vault into the bin; a note with an id is recorded first, so it comes back as itself. */
   const moveToDeleted = async (rel: string, id: string | null) => {
     const at = now();
@@ -981,6 +990,12 @@ export function createPhoneVault(
             await files.rename(abs(ownRel), abs(target));
             idx[id] = target;
             await saveIndex();
+            // Sync is told, or a note renamed and typed in at once would read
+            // as one deleted and another made. With no sync there is no one to tell.
+            if (await files.exists(join(STATE, "sync-record.json"))) {
+              const told = [...(await readMoved()), { from: ownRel, to: target }];
+              await writeMoved(told).catch((e) => console.error("[sync] rename not kept:", e));
+            }
           }
           // An unreadable note holds no text of its own: it is only ever moved.
           if (note.unreadable) {
@@ -1517,6 +1532,10 @@ export function createPhoneVault(
         const left = paths.filter((p) => !taken.includes(p));
         if (left.length !== paths.length) await writeRestored(left);
       }),
+
+    moved: () => lock(readMoved),
+
+    forgetMoved: (count) => lock(async () => writeMoved((await readMoved()).slice(count))),
 
     loadRecord: async () => {
       const bytes = await files.read(join(STATE, "sync-record.json"));

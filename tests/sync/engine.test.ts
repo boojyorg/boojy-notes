@@ -989,6 +989,103 @@ describe("interruptions: the app killed at each point", () => {
       expect(env.dropbox.paths()).toEqual([]);
     });
 
+    // A first note goes up as an empty "New note", then is named and typed in at once.
+    it("takes the only synced note, renamed and typed in, for that note", async () => {
+      const env = await started({ "New note.md": "" });
+      const { id } = env.dropbox.files.get("new note.md")!;
+      env.phone.renameNote("New note.md", "Shop.md");
+      env.phone.renameNote("Shop.md", "Shopping list.md");
+      env.phone.type("Shopping list.md", "milk");
+      expect((await env.settle()).attention).toEqual([]);
+      expectBoth(env, { "Shopping list.md": "milk" });
+      expect(env.dropbox.files.get("shopping list.md")!.id).toBe(id);
+      expect(env.phone.moves).toEqual([]);
+    });
+
+    it("asks still when the only synced note is gone and another was written", async () => {
+      const env = await emptied({ "A.md": "a" });
+      env.phone.type("B.md", "b");
+      expect((await env.settle()).attention).toEqual(asking(1));
+      expect(env.dropbox.paths()).toEqual(["A.md", "B.md"]);
+    });
+
+    it("still asks about the only synced note when two new ones stand in its place", async () => {
+      const env = await emptied({ "A.md": "a" });
+      env.phone.type("B.md", "b");
+      env.phone.type("C.md", "c");
+      expect((await env.settle()).attention).toEqual(asking(1));
+      expect(env.dropbox.paths()).toEqual(["A.md", "B.md", "C.md"]);
+    });
+
+    it("still asks about several synced notes when one new one stands in their place", async () => {
+      const env = await emptied();
+      env.phone.type("New.md", "new");
+      expect((await env.settle()).attention).toEqual(asking(3));
+      expect(env.dropbox.paths()).toEqual([...PATHS, "New.md"].sort());
+    });
+
+    describe("a note renamed in the app and typed in before the next pass", () => {
+      const renamed = async () => {
+        const env = await started({ "A.md": "a", "B.md": "b" });
+        env.phone.renameNote("A.md", "C.md");
+        env.phone.type("C.md", "a, more");
+        return env;
+      };
+
+      for (const when of ["before", "after"] as const) {
+        for (const op of ["move", "upload"] as const) {
+          it(`is one note after the app is killed ${when} the ${op}`, async () => {
+            const env = await renamed();
+            env.dropbox.failAt(op, when);
+            await expect(env.settle()).rejects.toThrow();
+            await env.settle();
+            expectBoth(env, { "B.md": "b", "C.md": "a, more" });
+          });
+        }
+        it(`is one note after the app is killed ${when} the record says so`, async () => {
+          for (const skip of [0, 1, 2]) {
+            const env = await renamed();
+            env.phone.failAt("saveRecord", when, { skip });
+            await env.settle().catch(() => {});
+            await env.settle();
+            expectBoth(env, { "B.md": "b", "C.md": "a, more" });
+          }
+        });
+      }
+
+      it("keeps both texts when Dropbox's was edited meanwhile", async () => {
+        const env = await renamed();
+        await env.dropbox.macWrite("A.md", "a, on the Mac");
+        await env.settle();
+        expectBoth(env, {
+          "B.md": "b",
+          "C.md": "a, on the Mac",
+          [`C ${COPY}.md`]: "a, more",
+        });
+      });
+
+      it("takes Dropbox's name when it was renamed there too, and loses no text", async () => {
+        const env = await renamed();
+        env.dropbox.macMove("A.md", "D.md");
+        await env.settle();
+        expectBoth(env, { "B.md": "b", "D.md": "a, more" });
+      });
+
+      it("is deleted when it was renamed and then deleted", async () => {
+        const env = await renamed();
+        env.phone.files.delete("C.md");
+        await env.settle();
+        expectBoth(env, { "B.md": "b" });
+      });
+
+      it("leaves a new note under its old name a note of its own", async () => {
+        const env = await renamed();
+        env.phone.type("A.md", "new here");
+        await env.settle();
+        expectBoth(env, { "A.md": "new here", "B.md": "b", "C.md": "a, more" });
+      });
+    });
+
     it("asks about one note left to delete when the other was edited in Dropbox meanwhile", async () => {
       const env = await emptied({ "A.md": "a", "B.md": "b" });
       await env.dropbox.macWrite("A.md", "a, edited on the Mac");

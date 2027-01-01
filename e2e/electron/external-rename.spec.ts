@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 import {
+  END_OF_LINE,
   SETTLE_MS,
   editorTitle,
   expandAllFolders,
@@ -150,6 +151,31 @@ test("a note renamed outside with nothing pending keeps its place in the editor"
     await h.close();
   }
 });
+
+for (const place of ["[data-title]", '[data-note-name="path"]']) {
+  test(`a note renamed outside with the caret in its name (${place}) shows the new one, and typing goes on from it`, async () => {
+    const h = await launchApp({ "Alpha.md": "Start.\n" });
+    try {
+      await h.openNote("Alpha");
+      const name = h.page.locator(place);
+      await name.click();
+      await h.page.keyboard.press(END_OF_LINE);
+      // Typed in and saved: the field has been the user's, and is at rest.
+      await h.page.keyboard.type(" one");
+      await expect.poll(() => mdFiles(h.vault)).toEqual(["Alpha one.md"]);
+      await sleep(SETTLE_MS);
+      fs.renameSync(h.vault.file("Alpha one.md"), h.vault.file("Beta.md"));
+      await expect(name).toHaveText("Beta", { timeout: 10_000 });
+      await h.page.keyboard.press(END_OF_LINE);
+      await h.page.keyboard.type(" two");
+      await expect.poll(() => mdFiles(h.vault)).toEqual(["Beta two.md"]);
+      expect(h.vault.read("Beta two.md")).toBe("Start.\n");
+      expect(h.pageErrors).toEqual([]);
+    } finally {
+      await h.close();
+    }
+  });
+}
 
 test("a save that lands before the watcher has seen an outside rename follows the file, never recreating the old name", async () => {
   // Found on the Windows runner (#432's traces): the save reached the old path

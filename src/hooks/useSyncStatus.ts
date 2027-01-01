@@ -17,8 +17,6 @@ import {
 
 /** Sync as the app sees it: install.ts hands it over on the phone, `desktopSync` on a computer. */
 export interface SyncAPI {
-  /** Every connect stands under a page of its own, one begun in Settings too. */
-  paged?: boolean;
   status(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   syncNow(): void;
@@ -108,7 +106,7 @@ export function useSyncStatus({
     plan: ConnectPlan;
     answer: (answer: ConnectAnswer) => void;
   } | null>(null);
-  /** A connect not yet answered that has a page of its own: a first run's is up from the first frame. */
+  /** A connect not yet answered, which stands under a page of its own: a first run's is up from the first frame. */
   const [joining, setJoining] = useState(() => !!api && connectToBegin());
   const leave = useRef<AbortController | null>(null);
   /** Ends that page with nothing connected. */
@@ -194,16 +192,12 @@ export function useSyncStatus({
       if (!api) return;
       if (failedToast.current !== undefined) dismissToast?.(failedToast.current);
       failedToast.current = undefined;
-      // Under a page of its own, not (on the phone) from the location's menu.
-      const first = place !== "settings" || !!api.paged;
       const mine = new AbortController();
-      if (first) {
-        leave.current = mine;
-        setJoining(true);
-      }
-      // With the question's own end, in one render: no page shows between it and Home.
+      leave.current = mine;
+      setJoining(true);
+      // With the question's own end, in one render: no page shows between it and what is beneath.
       const over = () => {
-        if (!first || leave.current !== mine) return;
+        if (leave.current !== mine) return;
         setJoining(false);
         // Ended with a question still up: a page left by its ×.
         setChoosing(null);
@@ -217,7 +211,7 @@ export function useSyncStatus({
         left = true;
         if (place === "added") go.current.onConnectLeft?.();
       };
-      if (first) leftUnconnected.current = unconnected;
+      leftUnconnected.current = unconnected;
       try {
         await api.connect(
           {
@@ -273,7 +267,7 @@ export function useSyncStatus({
     (place: ConnectStart | "settings" = "settings") => connectFrom(place),
     [connectFrom],
   );
-  /** Back, while a start's own connect waits for Dropbox. */
+  /** Back, while a connect waits for Dropbox. */
   const leaveConnect = useCallback(() => {
     leftUnconnected.current();
     leave.current?.abort();

@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-12-31 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2027-01-01 (what
 is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
 2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
@@ -33,7 +33,7 @@ avoid. Bring existing notes in, create and edit without ceremony, find them agai
 files. Migration quality, editing comfort and access across devices are expected to matter
 more than any feature nobody else has. That is a product hypothesis, not validated demand.
 
-- **Through v0.27, focus on daily use by Tyr and his mum.** Tyr already uses Dropbox on
+- **Focus on daily use by Tyr and his mum during Beta.** Tyr already uses Dropbox on
   Mac and Pixel, including offline writing. The next test is whether Mum can rely on her
   Windows laptop and Pixel without routine help. The Android app is still in testing.
   Public Beta remains the next stage. Defer wider rollout work until after this trial.
@@ -108,39 +108,28 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 
 None open.
 
-## Beta priorities up to v0.27
+## Beta priorities after v0.27
 
-The goal: Mum starts fresh on a Windows 11 laptop and a Pixel, with Tyr's help, in under 15
-minutes. In this order (Tyr, 2026-12-31).
+The goal is for Mum to start fresh on a Windows 11 laptop and a Pixel with Tyr's help
+in under 15 minutes. Tyr's rehearsal took about eight minutes. He rated setup 6/10
+because there were too many screens and some steps were confusing.
 
-**1. Before v0.27 is released**
+**1. A week of Tyr's own use on Mac, Windows and Pixel**
 
-- [ ] Real Dropbox, on the Pixel with a disposable account that may be emptied, filled and
-  revoked: a large delete online and offline, access removed, a full Dropbox, changing accounts,
-  and an account whose email is unverified. Never the review account: its whole app folder
-  syncs. All of these passed on 2026-12-31 on an Android emulator against a stand-in Dropbox.
-- [ ] The computer with real Dropbox: a change arriving in a note that is open. Connecting,
-  merging, pictures, renames, deletes, a clash, quitting mid-edit and disconnecting passed on a
-  Mac (2026-12-31).
-- [ ] A v0.27 candidate on Tyr's own Windows PC, not the VM. Install nothing there before it:
-  the PC has one true first launch. Time the whole setup with disposable notes, sync both ways
-  with the Pixel, and check the unsigned installer's warning, Windows' display scaling,
-  Narrator, High Contrast, keyboard-only setup, and updating from an older version.
-- [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
-  the release.
-
-Not checked by hand, automated tests only: Settings, Locations and setup on Windows and Linux;
-the name of a second version made on Windows or a Mac; notices at 200% on the Pixel; TalkBack.
-
-**2. Release v0.27**
-
-**3. A week of Tyr's own use, on the Mac and the Pixel**
-
+- [ ] Verify the published Windows download and the upgrade from the previous release.
+- [ ] Watch for a rename on the Pixel showing as "deleted outside Boojy Notes" on Windows.
+  Seen once, then three renames succeeded. The cause is still unknown.
+- [ ] Check Settings, Locations and setup by hand on Linux. Only automated tests so far.
 - [ ] Use the released version daily and fix what gets in the way before Mum starts.
 - [ ] Early in the week, check that Mum's account can install the app from Google Play.
+- [ ] Check Smart App Control on Mum's laptop (Windows Security → App & browser control). It
+  blocked the unsigned installer on Tyr's PC, with no way past it. If it is on, signing or the
+  Microsoft Store comes before the trial; if it is off, signing can wait until after.
 
-**4. Mum's trial**
+**2. Mum's trial**
 
+- [ ] Watch where Mum hesitates or needs help during setup. Use that to decide which screens
+  to combine or remove in v0.28 or later in Beta. Keep the folder and account clear before sync.
 - [ ] Install and update on Mum's laptop and Pixel. Use a separate test folder in her own
   Dropbox account, and connect Boojy Notes to it on both, in whichever order.
 - [ ] Create, edit, rename, move and delete disposable notes from each device. Check the
@@ -200,21 +189,12 @@ the test its rule names when it is built.
 **Phone (Android)**
 
 - **The first Dropbox connect, tested on a phone that already has notes.**
-- **A notes folder, the rest**: changing a location's folder for another; a way from the
-  "can't reach your notes folder" screen to another location; a note's unsaved typing kept
-  when the folder is lost while the app is open (a save to a note at the folder's top fails
-  before it is journalled, and the app then starts again). A move to a folder keeps the
-  notes' order, not their modified times.
-- **Home's cards show the notes written to this phone last**, which is the notes edited last
-  only once the phone has been in use: a file Dropbox downloads, or a move to a folder writes,
-  is stamped with that moment (Android sets no modified time), so after a first connect or a
-  reinstall the cards are the last six downloaded. Putting it right needs the edit's own time
-  carried through sync.
+- **Changing folders**: let someone choose a different folder for a location or switch to
+  another location from the "can't reach your notes folder" screen.
 - **Export and import**, **adding pictures** (off, `addsFiles` in `platform.js`), the Dropbox
   token in Android's Keystore (a plain file today), a deliberate backup setting (settings yes,
-  token never), Settings laid out for a phone.
-- **Google Play, without the Mac**: a release key, `versionCode` from `package.json`, an AAB
-  from CI, the data-safety form.
+  token never).
+- **Google Play, without the Mac**: build the signed AAB in CI and complete the data-safety form.
 
 **Desktop**
 
@@ -228,7 +208,7 @@ the test its rule names when it is built.
 
 **Help, quality, web and stores**
 
-- A first-run welcome, a shortcuts sheet, **Help → Report a Problem** (an email to
+- A shortcuts sheet, **Help → Report a Problem** (an email to
   tyr@boojy.org with version and OS, shown before sending; no telemetry); help pages on sync
   and history not being a backup, and moving from Notion by hand.
 - The Known issues a finished Public Beta cannot live with: New note writing its file at
@@ -245,7 +225,7 @@ the test its rule names when it is built.
 
 **Build order**: the boundaries (platforms, storage, recovery); Fix now; pin conflicts;
 Android storage and a moved vault's identity; one resolution for attachments and links;
-renames, heading jumps, backlinks; PDF export and onboarding; device, access and
+renames, heading jumps, backlinks; PDF export; device, access and
 performance acceptance. Signing and stores alongside. **Start early**, since they wait on
 others: SignPath; the Microsoft Store account; Play's closed test (12 testers opted in for 14
 days in a row before production can be applied for); the Dropbox application.
@@ -410,6 +390,14 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
 - [ ] **Linking words selected across a line break does nothing** (found 2026-11-16): with a
   selection that runs over a soft break in one paragraph, ⌘K and a chosen note write no link,
   for any note. Seen in the Electron harness, not yet traced.
+- [ ] **"Deleted outside Boojy Notes" stays after the note is restored** from Recently Deleted
+  (found 2026-12-31), its Restore button included. A notice should end when it stops being true.
+- [ ] **The welcome is skipped when an old notes folder exists without settings** (found
+  2026-12-31): a reinstall that finds `Documents/Boojy/Notes` opens it at once. Show the welcome
+  then, offering that folder (`settleSetupState`).
+- [ ] **A refused folder on the phone is not explained** (found 2026-12-31): "Another storage
+  location keeps its notes in that folder" also covers a folder inside a location. Suggested:
+  "That folder is inside Phone, which already keeps its notes there. Choose a folder outside it."
 - [ ] **Read actions inside an embed do nothing** (2026-11-08 review): Copy image, Show in
   Finder and a file card's Open are wired to no-ops in `ReadOnlyBlocks`. Pass the real handlers
   through `EmbedBlock` (nested embeds too), or hide them.
@@ -522,6 +510,9 @@ now and `tests/utils/knownRewrites.js`.
 
 **Lost edits and filesystem.**
 
+- [ ] **A folder renamed, and a note in it edited, before the next sync** (from the code,
+  2026-12-31): #629 tells sync of a note's rename, not a folder's, so the edited note may still
+  look deleted and bring up the question about missing notes.
 - [ ] **Concurrent flushes are not serialised** — blur, quit and the write-debounce timer can
   each run `flush` at once (`useFileSystem.js`, `useQuitFlush.js`); a flush cancels the pending
   timer, so the residue is a redundant write when two overlap and a theoretical mid-write kill
@@ -539,6 +530,13 @@ now and `tests/utils/knownRewrites.js`.
 axe runs over five surfaces in both themes (`e2e/accessibility.spec.ts`) and the palette's contrast
 is a unit test (`themeContrast.test.js`); both fixed in the pass of 2026-09-25. Known gaps:
 
+- [ ] **Windows High Contrast loses some marks** (found 2026-12-31): the open note is not lit in
+  the sidebar, since the system removes the background that marks it; the wordmark and the
+  window buttons keep the Light theme's colours. Text stays readable. Do the open note first.
+- [ ] **TalkBack when enabled with Boojy Notes already open.** On the Pixel 8a, returning
+  from TalkBack setup left Home without accessibility focus. Swipes made sounds but speech
+  was intermittent. Restarting the app restored focus. Recheck with the tutorial dismissed
+  and one-finger swipes before attributing this to the app.
 - [ ] **The callout's type button is not a Tab stop** (a `div role="button"` inside the block);
   it is named and announces its list since 2026-09-25. With the Tab pass.
 - [ ] **The crash screen loses its theme**: `GlobalStyles` renders inside the boundary.
@@ -673,7 +671,7 @@ discussion record in `docs/private/archive/` (gitignored; on Tyr's machine only)
   Dropbox's own app (app-folder permission only). A folder Dropbox's app keeps
   (`Dropbox/Apps/Boojy Notes/<vault>/`) can be used as it is instead, and two syncs never share
   a folder. The computer syncs while the app is open. The phone in Tyr's daily use since
-  2026-10-17; the computer not yet tried with a real Dropbox (2026-12-31). A
+  2026-10-17; real Dropbox checked on Mac and Pixel (2026-12-31). A
   second provider is a 1.0 decision (Open decisions). Found live: Dropbox's Mac app can stop
   syncing while saying it is up to date, so Boojy may need to notice a synced vault gone quiet.
 - **Sync on the web** (Dropbox or the second route through an https sign-in): separately
