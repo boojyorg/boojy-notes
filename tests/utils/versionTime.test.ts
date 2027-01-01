@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { editedLabel, versionMoment, versionTime } from "../../src/utils/versionTime";
 
 const now = new Date(2026, 8, 26, 16, 4).getTime(); // Sat 26 Sep 2026, 16:04
@@ -63,8 +63,16 @@ describe("editedLabel", () => {
 
 describe("versionMoment", () => {
   it("says the whole moment for a tooltip", () => {
-    expect(versionMoment(at(9, 23, 10, 12), false, "en-GB")).toMatch(
-      /^Wednesday 23 September.*10:12$/,
-    );
+    vi.useFakeTimers({ now });
+    try {
+      expect(versionMoment(at(9, 23, 10, 12), false, "en-GB")).toBe(
+        "Wednesday 23 September, 10:12",
+      );
+      expect(versionMoment(at(9, 23, 10, 12, 2025), false, "en-GB")).toMatch(
+        /^Tuesday,? 23 September 2025, 10:12$/,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
