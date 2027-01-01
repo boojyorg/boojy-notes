@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2026-12-31 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2027-01-01 (what
 is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
 2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
@@ -139,10 +139,10 @@ candidate is ready.
   and the Dropbox connection survived installing a newer build over the last.
 - [x] On the same PC: 150% scaling and keyboard-only use. Narrator had a light check only. High
   Contrast is readable, with the gaps listed under Accessibility.
-- [ ] Time the first install and setup on that PC, with the installer built after #630. The
-  target is under 15 minutes. Note any Windows security warning. The app is uninstalled there,
-  and its old settings and notes folder are set aside, so the first launch is a real one.
-- [ ] Then update from v0.26 to v0.27 on that PC. The rehearsal in the Windows VM was dropped.
+- [x] Fresh install and setup on Tyr's Windows 11 PC with the Pixel took about 8 minutes
+  against a 15-minute target. No Windows warning on this run. Tyr rated setup 6/10 because
+  there were too many screens and the steps were a little confusing.
+- [ ] Update from v0.26 to v0.27 on that PC. The rehearsal in the Windows VM was dropped.
 - [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
   the release.
 
@@ -166,6 +166,8 @@ Not checked by hand, automated tests only: Settings, Locations and setup on Linu
 
 **4. Mum's trial**
 
+- [ ] Watch where Mum hesitates or needs help during setup. Use that to decide which screens
+  to combine or remove in v0.28 or later in Beta. Keep the folder and account clear before sync.
 - [ ] Install and update on Mum's laptop and Pixel. Use a separate test folder in her own
   Dropbox account, and connect Boojy Notes to it on both, in whichever order.
 - [ ] Create, edit, rename, move and delete disposable notes from each device. Check the

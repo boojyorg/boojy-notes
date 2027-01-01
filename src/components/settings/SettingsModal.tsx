@@ -68,6 +68,7 @@ export default function SettingsModal({
     <DialogShell
       open={open}
       label="Settings"
+      closeOnOutsideClick
       title={
         onLocations ? (
           <>

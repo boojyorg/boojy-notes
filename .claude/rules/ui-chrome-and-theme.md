@@ -82,10 +82,11 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
   resets Chromium's.
-- **First-run setup** (`SetupDialog`, `PhoneSetup`): one welcome, here or Dropbox; nothing
-  written until a keystroke. **Desktop: Boojy's folder in Dropbox's is offered first, else a sign-in
-  (`ConnectDialog`)**. The phone: folder,
-  then one connect (`takeConnect`) over Home (`FirstConnect`); app storage only after a refusal. From Settings, the same page over it. An added location's ends on Home; left, on Locations. `first-run.spec.ts`, `phone-dropbox.spec.ts`.
+- **First run**: here or Dropbox, no note written until typing. Desktop offers Dropbox's local
+  folder first, else sign-in. Outside clicks close Settings only, so returning from the browser
+  keeps setup and Dropbox open. Phone: folder, one connect over Home, app storage only after
+  refusal. Added location ends on Home, leaving it on Locations. `first-run.spec.ts`,
+  `dropbox-sync.spec.ts`, `phone-dropbox.spec.ts`.
 
 ## Motion is two clocks
 

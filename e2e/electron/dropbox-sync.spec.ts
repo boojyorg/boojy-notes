@@ -285,6 +285,7 @@ test.describe("the screens", () => {
     await browserWaits();
     await press(SYNC);
     await expect(dialog()).toContainText("Finish signing in in your browser.");
+    await h.page.mouse.click(5, 5);
     await expect(welcome()).toHaveCount(0);
     await press("Open the page again");
     await expect.poll(opened).toBe(2);
@@ -300,6 +301,7 @@ test.describe("the screens", () => {
     await expect(dialog()).toContainText(/Boojy[\\/]Notes/);
     await expect(dialog()).toContainText("Apps/Boojy Notes");
     await expect(dialog()).toContainText("will be copied to this");
+    await h.page.mouse.click(5, 5);
     // Nothing is made or kept until the person agrees.
     expect(fs.existsSync(h.vault.dir)).toBe(false);
     await press("Connect and sync");
@@ -362,6 +364,8 @@ test.describe("the screens", () => {
 
     await browserSignsIn();
     await more("sync-connect");
+    await expect(dialog()).toHaveAttribute("data-step", "folder");
+    await h.page.mouse.click(5, 5);
     await dialog().getByText("Work", { exact: true }).click();
     await expect(dialog()).toContainText("Apps/Boojy Notes/Work");
     await expect(dialog()).toContainText("Both folders have notes.");
@@ -379,6 +383,8 @@ test.describe("the screens", () => {
     await h.page.keyboard.press("Escape");
     await more("sync-disconnect");
     await expect(row).not.toContainText("tester@example.com");
+    await h.page.mouse.click(5, 5);
+    await expect(row).toHaveCount(0);
     expect(h.vault.list()).toEqual(["Mine.md", "Theirs.md"]);
     expect(h.pageErrors).toEqual([]);
   });

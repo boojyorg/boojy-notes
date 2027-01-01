@@ -34,8 +34,9 @@ interface DialogShellProps {
   label: string;
   /** The header's title, beside the Close button. */
   title: ReactNode;
-  /** Every way out: ×, Escape, a click on the scrim. */
   onClose: () => void;
+  /** Setup stays open when someone clicks back into the app from the browser. */
+  closeOnOutsideClick?: boolean;
   /** Escape's own way, where it is a step back rather than out. */
   onEscape?: () => void;
   /** False while a dialog standing over this one takes Escape. */
@@ -70,6 +71,7 @@ export function DialogShell({
   label,
   title,
   onClose,
+  closeOnOutsideClick = false,
   onEscape = onClose,
   takesEscape = true,
   closeAriaLabel,
@@ -99,7 +101,7 @@ export function DialogShell({
         ref={scrimRef}
         className="motion-fade"
         data-testid={scrimTestId}
-        onClick={onClose}
+        onClick={closeOnOutsideClick ? onClose : undefined}
         style={{ position: "fixed", inset: 0, zIndex: Z.SETTINGS, background: SCRIM }}
       />
       <div
