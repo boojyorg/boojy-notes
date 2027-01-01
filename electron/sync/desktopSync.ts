@@ -166,9 +166,8 @@ export function createDesktopSync({
     },
     /** Never a reason for the rename to fail: untold, sync goes by the note's contents. */
     async noteMoved(from: string, to: string) {
-      const { vault, files } = open ?? {};
       try {
-        if (files && (await readBinding(files))) await vault?.noteMoved({ from, to });
+        await open?.vault.noteMoved({ from, to });
       } catch (error) {
         console.error("[sync] rename not kept:", error);
       }

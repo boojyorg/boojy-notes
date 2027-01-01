@@ -16,13 +16,13 @@
   (`unsaved.ts`), put back at the next start, never over other text; no restart till then. `phone-folder-lost.spec.ts`. **App storage moves to an empty one**.
   `moveToFolder.test.ts`.
 - Phone: Recents' edit times by hash; locations open by restart, none share.
-- **Phone sync** needs a confirmed binding (`ConfirmConnect`)
-  and matching account ids. `phone-dropbox.spec.ts`. Ask before bulk deletes
-  (`heldForAnswer`), no folder removed meanwhile. Skip known refusals (`heldBack`); full
-  stops uploads alone. **The app tells sync its renames** (`moved`): by text alone, one
-  typed in too is a delete. `engine.test.ts`.
-- **Desktop sync** (`electron/sync/`): **a download is an outside edit, never claimed**, compared and written in one step (`vaultStore`).
-  Refused in a folder Dropbox's app syncs (so its picker starts in Documents); Remove forgets it. `dropbox-sync.spec.ts`.
+- **Phone sync**: confirmed binding, matching accounts. `phone-dropbox.spec.ts`.
+  Bulk deletes wait (`heldForAnswer`), folders too. Skip known refusals (`heldBack`).
+  A full Dropbox stops only uploads.
+- **Queue desktop renames** before checking the binding. Out-of-order edits can look like deletions.
+  `desktopSync.test.ts`, `engine.test.ts`.
+- **Desktop downloads are outside edits**, checked and written together (`vaultStore`).
+  Refuse folders Dropbox syncs. Remove forgets the connection. `dropbox-sync.spec.ts`.
 - Desktop confirms several, folders' notes in; one, Undo.
 
 ## The watcher drops only events traced to the app's own operation
@@ -31,7 +31,7 @@
 
 - **`write-note` echoes match bytes, however late**. A changed or gone file ends it.
 - **An unlink the app causes** is claimed once; a Trash move's end looks again.
-- A folder rename, removal or copy is the one timed suppression (`claimTree`).
+- Only folder rename, removal or copy uses timed suppression (`claimTree`).
   `watcher-ownership.spec.ts`.
 - **A sync folder**: a version renamed over a note is an outside edit, a conflicted copy its
   own note, `Icon\r` clutter, a temp file `.~name.tmp`. `cloud-sync.spec.ts`.
@@ -42,8 +42,8 @@
 
 ## An outside rename or move is the same note
 
-Identity is the exact inode (`fileIdentity`; a save's, from its open temp file), asked by
-`relocateNote` for an unclaimed unlink or a save finding its file gone. Found, the note follows
+`relocateNote` checks the inode (`fileIdentity`, from the open temp file on save)
+on unclaimed unlink or a save finding its file gone. Found, the note follows
 (`file-moved` → `adoptNoteData`), edits too; a save with an old name before
 `outside-move-taken` is no rename back. No match is a delete; bytes never decide. `external-rename.spec.ts`.
 
@@ -53,8 +53,8 @@ Identity is the exact inode (`fileIdentity`; a save's, from its open temp file),
   (`persistedEquals`).
 - **A note from disk keeps its block ids** (`keepBlockIds`): only what changed remounts, the
   caret is painted back. `outside-edit-view.spec.ts`.
-- **Pending edits: keep both.** The local one goes first to `Title (Mac version)`
-  (`deviceName`), then the disk's is adopted.
+- **Pending edits: keep both.** Save edits to `Title (Mac version)`
+  (`deviceName`), then adopt the disk version.
 - **Only the window says which version it holds** (`versionsTaken`, once in state): a read
   acknowledges nothing. `write-note` refuses (`stale`)
   over any other, looked at again before its rename, into `takeOutsideVersion`.

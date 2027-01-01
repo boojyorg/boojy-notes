@@ -160,8 +160,14 @@ test("a first note, named and typed in at once, is one note in Dropbox and asks 
   await h.page.keyboard.type("a");
   await expect.poll(() => server.dropbox.paths(), { timeout: 15_000 }).toEqual(["New note.md"]);
   const id = server.dropbox.files.get("new note.md")!.id;
-  // Its name, then its text, sooner than sync looks.
-  await h.page.locator("[data-title]").click();
+  // Two names on disk and new text before the next pass.
+  const title = h.page.locator("[data-title]");
+  await title.click();
+  await h.page.keyboard.type("Shop");
+  await h.page.keyboard.press("Enter");
+  await expect.poll(() => h.vault.list()).toEqual(["Shop.md"]);
+  await title.click();
+  await h.page.keyboard.press(`${MOD}+a`);
   await h.page.keyboard.type("Shopping list");
   await h.page.keyboard.press("Enter");
   await h.page.keyboard.type("milk ");
