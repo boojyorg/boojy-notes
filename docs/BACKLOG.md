@@ -33,7 +33,7 @@ avoid. Bring existing notes in, create and edit without ceremony, find them agai
 files. Migration quality, editing comfort and access across devices are expected to matter
 more than any feature nobody else has. That is a product hypothesis, not validated demand.
 
-- **Through v0.27, focus on daily use by Tyr and his mum.** Tyr already uses Dropbox on
+- **Focus on daily use by Tyr and his mum during Beta.** Tyr already uses Dropbox on
   Mac and Pixel, including offline writing. The next test is whether Mum can rely on her
   Windows laptop and Pixel without routine help. The Android app is still in testing.
   Public Beta remains the next stage. Defer wider rollout work until after this trial.
@@ -108,66 +108,25 @@ Problems Beta users can hit today. Each is small and comes before anything else.
 
 None open.
 
-## Beta priorities up to v0.27
+## Beta priorities after v0.27
 
-The goal: Mum starts fresh on a Windows 11 laptop and a Pixel, with Tyr's help, in under 15
-minutes. In this order (Tyr, 2026-12-31).
+The goal is for Mum to start fresh on a Windows 11 laptop and a Pixel with Tyr's help
+in under 15 minutes. Tyr's rehearsal took about eight minutes. He rated setup 6/10
+because there were too many screens and some steps were confusing.
 
-**1. Before v0.27 is released**
+**1. A week of Tyr's own use on Mac, Windows and Pixel**
 
-Feature scope is frozen. Fix release blockers and keep the Windows PC untouched until the
-candidate is ready.
-
-- [x] Real Dropbox on the Mac. An incoming edit appeared in the open note and typing continued
-  at the caret. After the space fix, all five conflicts kept both versions, including four
-  switches immediately after a space. All 11 files matched on both sides.
-- [x] Real Dropbox on a Pixel 8a using disposable accounts. Removing 16 of 18 notes from the
-  phone, online and offline, prompted before deleting in Dropbox. Both restores matched the
-  originals. Local edits survived revoked access and a full Dropbox, then synced after
-  signing back in or freeing space and pressing Try again. Email verification appeared without
-  another sign-in. The wrong account was refused and stayed empty. All 20 files matched after
-  reconnecting the original account.
-- [x] Pixel at 200% interface size. The long sync warning scrolled, left the formatting bar
-  usable above the keyboard and could be dismissed. TalkBack reached Home, a note and its
-  editable text after restart. See Accessibility for the initial focus issue.
-- [x] Unpublished installers built from the release branch, with nothing published. Testing on
-  the PC found two rename bugs (a renamed note taken for a deleted one; a stale large name) and
-  the phone showing Locations while it waited for Dropbox. All three are fixed (#629, #630).
-- [x] Tyr's Windows 11 PC and the Pixel, with disposable notes. Creating, editing, renaming,
-  moving, deleting and restoring reached the other device. Different edits made with the PC
-  offline kept both versions. A line typed just before Alt+F4 was saved whole and synced. Notes
-  and the Dropbox connection survived installing a newer build over the last.
-- [x] On the same PC: 150% scaling and keyboard-only use. Narrator had a light check only. High
-  Contrast is readable, with the gaps listed under Accessibility.
-- [x] Fresh install and setup on Tyr's Windows 11 PC with the Pixel took about 8 minutes
-  against a 15-minute target. No Windows warning on this run. Tyr rated setup 6/10 because
-  there were too many screens and the steps were a little confusing.
-- [x] Rehearsed the v0.26 → v0.27 upgrade on Mac with signed builds and an isolated profile.
-  All three Markdown files, including two in a subfolder, stayed byte-identical. Dark mode and
-  110% interface size carried over, setup stayed closed and a new edit survived restart.
-  The Windows installer upgrade still needs checking with the published download below.
-- [ ] boojy.org's privacy page covers Dropbox on a computer. Written; it goes live just before
-  the release.
-
-Seen once and not explained: a note renamed on the Pixel was reported on the PC as "deleted
-outside Boojy Notes". Three renames in a row with the fixed builds did not repeat it.
-
-Not checked by hand, automated tests only: Settings, Locations and setup on Linux.
-
-**2. Release v0.27**
-
-- [ ] Date the changelog on release day, merge the green release PR and tag the green merge
-  commit. Verify the published Windows download and update from the previous release.
-
-**3. A week of Tyr's own use, on the Mac and the Pixel**
-
+- [ ] Verify the published Windows download and the upgrade from the previous release.
+- [ ] Watch for a rename on the Pixel showing as "deleted outside Boojy Notes" on Windows.
+  Seen once, then three renames succeeded. The cause is still unknown.
+- [ ] Check Settings, Locations and setup by hand on Linux. Only automated tests so far.
 - [ ] Use the released version daily and fix what gets in the way before Mum starts.
 - [ ] Early in the week, check that Mum's account can install the app from Google Play.
 - [ ] Check Smart App Control on Mum's laptop (Windows Security → App & browser control). It
   blocked the unsigned installer on Tyr's PC, with no way past it. If it is on, signing or the
   Microsoft Store comes before the trial; if it is off, signing can wait until after.
 
-**4. Mum's trial**
+**2. Mum's trial**
 
 - [ ] Watch where Mum hesitates or needs help during setup. Use that to decide which screens
   to combine or remove in v0.28 or later in Beta. Keep the folder and account clear before sync.
