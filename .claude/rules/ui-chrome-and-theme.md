@@ -134,7 +134,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
-- **The foot is one row** (`sidebar-foot.spec.ts`): Recently Deleted, Settings' gear. The wordmark (`wordmarks.sh`) opens an empty draft, no file till typed in (`startNote`). `wordmark-new-note.spec.ts`.
+- **The foot is one row** (`sidebar-foot.spec.ts`): Recently Deleted, Settings' gear. Only the N lights on hover. Click for an unsaved draft (`wordmark-new-note.spec.ts`).
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the

@@ -49,7 +49,25 @@ export default function Wordmark({
       </span>
     );
   }
-  return image("wordmark");
+  // Overlay just the N so its colour can change independently of "otes".
+  return (
+    <span data-testid="sidebar-wordmark" style={{ position: "relative", display: "block" }}>
+      {image("wordmark")}
+      <span
+        className="wordmark-lit"
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: 0,
+          overflow: "hidden",
+          width: markWidth,
+          pointerEvents: "none",
+        }}
+      >
+        {image()}
+      </span>
+    </span>
+  );
 }
 
 /**

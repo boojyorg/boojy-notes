@@ -1557,11 +1557,10 @@ const Sidebar = memo(function Sidebar({
               onClick={startNote}
               label="New note"
               ariaLabel="Notes: new note"
+              data-wordmark=""
               style={{ width: "auto", padding: "0 6px", margin: "0 -6px", flexShrink: 0 }}
             >
-              <span data-testid="sidebar-wordmark" style={{ display: "block" }}>
-                <Wordmark height={WORDMARK_H} />
-              </span>
+              <Wordmark height={WORDMARK_H} />
             </ChromeButton>
             {/* Search and the toggle, one group at the chrome row's own gap. The
             same two neighbours the collapsed header shows, so Search keeps

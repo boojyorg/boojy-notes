@@ -13,6 +13,15 @@ test("the wordmark opens one unwritten draft, its name ready; New note still mak
     const name = page.getByRole("textbox", { name: "Note title" });
     await h.openNote("Alpha");
 
+    // Even over the letters after the N, only the mark lights up.
+    const initialBackground = await mark.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await mark.hover({ position: { x: 40, y: 12 } });
+    await expect(mark.locator(".wordmark-lit img")).toHaveCSS("filter", /saturate.*brightness/);
+    await expect(mark.getByTestId("wordmark")).toHaveCSS("filter", "none");
+    await expect(mark).toHaveCSS("background-color", initialBackground);
+    await page.mouse.move(0, 0);
+    await expect(mark.locator(".wordmark-lit img")).toHaveCSS("filter", "none");
+
     // By pointer, and again on the draft it made: the same one, still no file.
     await mark.click();
     await expect(name).toBeFocused();
