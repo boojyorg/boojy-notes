@@ -47,6 +47,7 @@ The desktop app is the product. The browser build is a development target: quick
 | `dev:web`        | Vite dev server (browser only)                             |
 | `build`          | Production build (web)                                     |
 | `build:electron` | Production build + desktop installers, into `release/`     |
+| `build:mac`      | Local Mac app and ZIP with automatic updates, no publishing |
 | `test`           | Unit tests (Vitest)                                        |
 | `test:coverage`  | Unit tests with the CI coverage floor                      |
 | `test:e2e`       | Web end-to-end tests (Playwright)                          |
