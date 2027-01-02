@@ -20,7 +20,7 @@ const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../as
  * image about 880px wide, so the interface size, not the window, sets how big
  * the text reads there: 110% lays the window out as ~1000px of interface.
  */
-const WINDOW = { width: 1100, height: 640 };
+const WINDOW = { width: 1100, height: 700 };
 /** The interface size the shots use, in percent, as Settings → Interface size sets it. */
 const UI_SCALE = 110;
 
@@ -102,7 +102,13 @@ test("screenshots", async () => {
     },
   });
   try {
-    await h.app.evaluate(({ BrowserWindow }, { width, height }) => {
+    await h.app.evaluate(({ BrowserWindow, ipcMain }, { width, height }) => {
+      // The capture omits native Mac window buttons. Use the full-screen
+      // header without resizing the sample window to the actual display.
+      if (process.platform === "darwin") {
+        ipcMain.removeHandler("is-full-screen");
+        ipcMain.handle("is-full-screen", () => true);
+      }
       BrowserWindow.getAllWindows()[0].setContentSize(width, height);
     }, WINDOW);
     for (const [mode, name] of [

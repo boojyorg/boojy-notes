@@ -141,7 +141,7 @@ export default function GlobalStyles() {
         @media (prefers-reduced-motion: reduce) {
           .panel-motion, .theme-fade { transition: none !important; }
           .checkbox-tick, .press svg, .sidebar-section-action svg { transition: none !important; }
-          .block-drop-marker, html.is-phone .home-mark img { transition: none !important; }
+          .block-drop-marker, html.is-phone .home-mark img, .wordmark-lit img { transition: none !important; }
           *, *::before, *::after { animation: none !important; }
         }
         body.block-dragging { cursor: grabbing !important; user-select: none !important; }
@@ -575,6 +575,15 @@ export default function GlobalStyles() {
         html.is-phone .press[data-pressed]:not(:disabled):not([aria-disabled="true"]) {
           background-color: ${theme.BG.hover} !important;
           transition: none !important;
+        }
+        /* The N replaces the usual ChromeButton hover background. */
+        button[data-wordmark] { background: transparent !important; }
+        .wordmark-lit img { opacity: 0; transition: opacity var(--motion-enter) ease-out, filter var(--motion-enter) ease-out; }
+        @media (hover: hover) {
+          button[data-wordmark]:hover .wordmark-lit img {
+            opacity: 1;
+            filter: saturate(1.6) brightness(1.1);
+          }
         }
         /* Home's N answers a press in its own teal, a touch livelier while the
            finger is down and fading back after: the brand is not a grey

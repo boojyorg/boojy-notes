@@ -357,8 +357,6 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
   iCloud Drive (files evicted to placeholders), Dropbox and Google Drive (their conflicted
   copies), and git (a checkout's burst of watcher events). Cheap, and useful before Boojy Cloud
   exists.
-- **Before the next patch release**, refresh the light and dark Lisbon screenshots on
-  boojy.org/notes and in the README with the in-page title and single-row sidebar footer.
 - **The public face, current.** The README's screenshots and feature list, the GitHub repo's
   description, topics and social preview, and boojy.org/notes (in `boojy-web`) describe the app
   as it is. boojy.org/notes may show a short Now / Public Beta / 1.0 table (three plain lists,

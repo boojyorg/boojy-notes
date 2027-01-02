@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.27.1 — 2027-01-02
+
 ### Fixes
 
 - **The welcome comes back when you reinstall on Windows** — Uninstalling and installing Boojy Notes again used to skip the welcome. It now shows, with your notes folder, settings and Dropbox sign-in as you left them. Updates and restarts don't show it. On any computer, a new install that finds an old Boojy Notes folder now shows the welcome too, and offers that folder.
@@ -11,7 +13,7 @@
 ### Improvements
 
 - **Show the welcome again** — Settings → Locations has "Show welcome screen", for when reinstalling doesn't bring it back (on a Mac, for example). Nothing changes unless you choose something in it.
-- **Click the Notes wordmark to start a note** — It opens an empty note with the cursor in its name. Nothing is saved, or added to the sidebar, until you type. The New note button works as before.
+- **Click the Notes wordmark to start a note** — Hovering brightens just the N. A click opens an empty note with the cursor in its name. Nothing is saved, or added to the sidebar, until you type. The New note button works as before.
 - **Search opens with nothing selected** — The recent notes are listed with none highlighted, so Enter can't open one by accident. Press ↓ for the first or ↑ for the last, or point at one. When you type, the first result is still highlighted, ready for Enter.
 - **More room for notes in the sidebar** — On the computer, Recently Deleted and Settings now share one row at the bottom of the sidebar. Settings is the gear on the right; point at it for its name and shortcut.
 - **A scrollbar you can grab** — In a long note, or a long list in the sidebar, the scrollbar's handle no longer shrinks to a sliver.
