@@ -16,8 +16,7 @@
   a note's selection (`bandFill`, below the ==highlight==), a search hit's words, a folder's glyph.
 - **`Menu`** uses a portal, `cssZoom` and local keys (capture without focus over selections).
   Pill rows highlight on state alone. Ticks inherit ink. Custom menus use `menuSurface`. `Menu.test.tsx`.
-- **Every ink reads on every ground it can sit on**,
-  hover included. `themeContrast.test.js`, `accessibility.spec.ts`.
+- **Every ink reads on every ground**, hover included. `themeContrast.test.js`, `accessibility.spec.ts`.
 - **The focus ring is `--boojy-focus-ring` (`ACCENT.text`)**, never the mark;
   tree rows draw it inset. Keyboard focus only, and a lone modifier is not keyboard
   (`focusRing.ts`); never `outline: none` on a control.
@@ -37,19 +36,19 @@ and any foot bar (`toastFoot`), × on screen. `toasts.spec.ts`, `phone-notices.s
   every `::-webkit-scrollbar-*` rule. They live only in `@supports not
   selector(::-webkit-scrollbar)`.
 - State rules set `background-color`, never `background` (it resets the clip).
-- The editor keeps `scrollbar-gutter: stable`; its track starts below the chrome row.
-- **The phone styles no scrollbar**: Android draws its own.
+- The editor keeps `scrollbar-gutter: stable`; its track starts below the chrome row. Its thumb, and the sidebar's, is 40px at least.
+- **None styled on the phone**: Android's own.
 
 ## Icons: Lucide only
 
 `Icons.jsx` wraps `lucide-react`, `currentColor`; no hand-rolled SVG
-(but `FindBar`, the tick; Dropbox's glyph is an image). Two sizes (list, navigation) and two
-strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes are
+(but `FindBar`, the tick; Dropbox's is an image). Two sizes (list, navigation) and two
+strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker are bolder). Hit boxes:
 `CHROME_BTN`. A row's icon action (`RowAction`) darkens, never a box.
 
 ## Window chrome
 
-- The window is shown on `ready-to-show`. `first-paint.spec.ts`.
+- Shown on `ready-to-show`. `first-paint.spec.ts`.
 - **No title bar** (`hiddenInset`); the traffic lights sit in the sidebar header. In full screen they hide: ask `trafficLightsShown(fullScreen)`, not `isElectronMac`. At any scale they keep to the row (`trafficLightsAt`). **Full
   screen's strip has no window title but a centred label of its own** (`fullScreenTitle.ts`,
   undocumented AppKit).
@@ -93,7 +92,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 `motion.js`: the panel's clock moves the sidebar (`.panel-motion`); the small one
 (`MOTION_*`) moves popovers, dialogs, toasts, ticks and presses; never a spring.
 
-- **A surface leaves by unmounting at once and leaving a copy** (`useExitGhost`, inert); mounted, it would keep its focus trap and keys. Its root
+- **A surface unmounts at once, leaving a copy** (`useExitGhost`, inert); mounted, it would keep its focus trap and keys. Its root
   is `position: fixed`.
 - **A press shades the button and dips an icon-only one's glyph, never scales it**. `.press`
   opts in. **On the phone a press is the row grey, fading out; no tap flash.**
@@ -135,17 +134,17 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
-- **Settings is the foot's last row**. The wordmark (`wordmarks.sh`) opens an empty draft, no file till typed in (`startNote`). `wordmark-new-note.spec.ts`.
+- **The foot is one row** (`sidebar-foot.spec.ts`): Recently Deleted, Settings' gear. The wordmark (`wordmarks.sh`) opens an empty draft, no file till typed in (`startNote`). `wordmark-new-note.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
   folder's guide says whose a row is** (`GuidedGroup`): on its left, behind the rows.
   `Sidebar.test.jsx`.
-- The active note is never bold; only structure and actions get a glyph.
+- The active note is never bold; only structure and actions get glyphs.
 - **A folder's icon and colour change its glyph alone** (`FolderGlyph`):
   `folderColours`, 3:1 on every ground. `FolderStylePicker` (a sheet on the phone) applies
   at once; the chosen tile is `BG.chosen`. `folder-styles.spec.ts`, `phone-folder-styles.spec.ts`.
-- **A row stays lit while its menu or folder picker is open.**
+- **A row stays lit while its menu or picker is open.**
 - **Notes and folders are selected together** (`useMultiSelect`; ⌘-click; ⇧-click, from the
   last click, else the open note). Lit is counted, a folder and a note in it
   as two; an action takes `topLevel`. The open note, no pill. **Two or more share one menu**, by key too; one outside, its own. `sidebar-selection.spec.ts`.
@@ -159,7 +158,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   row. Focus returns to the row after a rename, its neighbour after a delete.
   `tree-keyboard.spec.ts`.
 - **Sort: Most recent is *modified*** (`recencyOf()`), never opened.
-- **The divider is 1px, hovered 2px**. `chrome-row.spec.ts`.
+- **Divider: 1px, hovered 2px**. `chrome-row.spec.ts`.
 - **A tree drag means location; only a lit row is a destination** (`useSidebarDrag`; the
   popup too): a folder, or the location row (empty space lights it), only if the drop moves something. A rest opens a folder. A pin on a folder is its note; the location row, none. `sidebar-drag.spec.ts`.
 

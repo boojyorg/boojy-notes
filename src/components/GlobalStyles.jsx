@@ -216,6 +216,10 @@ export default function GlobalStyles() {
         /* The note's bar starts below the chrome row (NotePath's sticky band,
            measured from the scroller's own top), never behind the ···. */
         .editor-scroll::-webkit-scrollbar-track { margin-top: ${CHROME_TOP + CHROME_BTN}px; }
+        /* A long note's or list's thumb stays tall enough to grab. These two
+           alone: in a menu or a code block it would fill the track. */
+        .editor-scroll::-webkit-scrollbar-thumb:vertical,
+        .sidebar-scroll::-webkit-scrollbar-thumb:vertical { min-height: 40px; }
         /* Sidebar-only scrollbar geometry. Same 7px
            visible pill as the global bar, but beside the divider: 3px border
            on the content side, 2px on the edge side, so the ink sits 2px off

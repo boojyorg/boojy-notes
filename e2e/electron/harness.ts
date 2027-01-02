@@ -470,9 +470,9 @@ export async function chooseTheme(page: Page, name: "Light" | "Dark" | "System")
   await expect(page.getByTestId("theme-choice")).toHaveText(name);
 }
 
-/** Settings, at its Locations page: the gear row at the sidebar's foot, then the Locations row. */
+/** Settings, at its Locations page: the gear at the sidebar's foot, then the Locations row. */
 export async function openLocations(page: Page) {
-  await page.getByTestId("sidebar-settings-row").click();
+  await page.getByTestId("sidebar-settings").click();
   await page.getByTestId("settings-locations").click();
   await expect(page.getByRole("list", { name: "Locations" })).toBeVisible();
 }

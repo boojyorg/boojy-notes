@@ -187,6 +187,8 @@ export function ChromeButton({
   // A panel that is open (a PDF's page column): the glyph alone in the accent
   // ink, no wash, quieter than a mode.
   on,
+  // The chip's side: above for a control at the window's foot.
+  tipPlacement = "below",
   children,
   style,
   ...rest
@@ -272,7 +274,7 @@ export function ChromeButton({
           label={label}
           shortcut={shortcut}
           anchor={ref.current}
-          placement="below"
+          placement={tipPlacement}
           testId="chrome-tooltip"
         />
       )}

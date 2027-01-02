@@ -29,6 +29,21 @@ describe("GlobalStyles", () => {
     expect(container.querySelector("style")?.textContent).toContain("::-webkit-scrollbar-thumb");
   });
 
+  it("keeps a thumb tall enough to grab in the note and the sidebar alone", () => {
+    const { container } = render(
+      <ThemeProvider>
+        <GlobalStyles />
+      </ThemeProvider>,
+    );
+    const css = (container.querySelector("style")?.textContent ?? "").replace(/\/\*.*?\*\//gs, "");
+    const floored = [...css.matchAll(/([^{}]*scrollbar-thumb[^{}]*)\{([^}]*)\}/g)]
+      .filter(([, , body]) => body.includes("min-height"))
+      .map(([, selector]) => selector.replace(/\s+/g, " ").trim());
+    expect(floored).toEqual([
+      ".editor-scroll::-webkit-scrollbar-thumb:vertical, .sidebar-scroll::-webkit-scrollbar-thumb:vertical",
+    ]);
+  });
+
   describe("on the phone", () => {
     afterEach(() => {
       vi.doUnmock("../../src/utils/platform");
@@ -53,6 +68,7 @@ describe("GlobalStyles", () => {
       const css = container.querySelector("style")?.textContent;
       expect(css).toContain("--boojy-error-bg");
       expect(css).not.toMatch(/::-webkit-scrollbar(-thumb)? \{/);
+      expect(css).not.toMatch(/scrollbar-thumb:vertical/);
     });
   });
 });

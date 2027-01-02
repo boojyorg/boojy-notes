@@ -426,7 +426,7 @@ test("Settings shows the welcome again, and leaving it changes nothing", async (
   try {
     await h.openNote("Mine");
     const before = config(h.userData);
-    await h.page.getByTestId("sidebar-settings-row").click();
+    await h.page.getByTestId("sidebar-settings").click();
     await h.page.getByTestId("settings-locations").click();
     await h.page.getByRole("button", { name: "Show welcome screen" }).click();
     await expect(welcome(h)).toBeVisible();

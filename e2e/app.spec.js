@@ -25,7 +25,7 @@ test.describe("Boojy Notes", () => {
   test("settings modal opens from the sidebar's row and closes", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector("[data-editor]", { timeout: 10000 });
-    const settingsRow = page.locator('[data-testid="sidebar-settings-row"]').first();
+    const settingsRow = page.locator('[data-testid="sidebar-settings"]').first();
     await expect(settingsRow).toBeVisible({ timeout: 5000 });
     await settingsRow.click();
     // Modal should appear

@@ -22,7 +22,7 @@ import {
 } from "./harness";
 
 const openSettings = async (h: AppHandle) => {
-  await h.page.getByTestId("sidebar-settings-row").click();
+  await h.page.getByTestId("sidebar-settings").click();
   const settings = h.page.getByRole("dialog", { name: "Settings" });
   await expect(settings).toBeVisible();
   return settings;
@@ -235,7 +235,7 @@ test("the system's own surfaces take the app's theme", async () => {
 test("closing Settings hands focus back with a ring only if it had one", async () => {
   const h = await launchApp({ "Alpha.md": "Alpha.\n" });
   try {
-    const row = h.page.getByTestId("sidebar-settings-row");
+    const row = h.page.getByTestId("sidebar-settings");
     const ringed = () => row.evaluate((el) => el.matches(":focus-visible"));
 
     // Settings takes focus a frame after it opens; an Escape before then

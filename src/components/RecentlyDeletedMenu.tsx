@@ -94,7 +94,9 @@ export default function RecentlyDeletedMenu({
       return;
     }
     const r = row.getBoundingClientRect();
-    setPos({ left: (r.right + 10) / z, bottom: height - r.bottom / z, room: r.bottom / z });
+    // Past the whole foot, so it never covers Settings beside the row.
+    const foot = (row.parentElement ?? row).getBoundingClientRect();
+    setPos({ left: foot.right / z + 8, bottom: height - r.bottom / z, room: r.bottom / z });
   }, []);
 
   useEffect(() => {
