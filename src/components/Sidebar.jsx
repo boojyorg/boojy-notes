@@ -1457,10 +1457,19 @@ const Sidebar = memo(function Sidebar({
       aria-haspopup="dialog"
       aria-expanded={recentlyDeleted.open}
       onClick={recentlyDeleted.onToggle}
-      style={{ ...treeRowStyle(0, TEXT.secondary), marginBottom: 0 }}
+      style={{
+        ...treeRowStyle(0, TEXT.secondary),
+        flex: 1,
+        width: "auto",
+        minWidth: 0,
+        height: CHROME_BTN,
+        margin: `0 0 0 ${ROW_INSET}px`,
+      }}
     >
       <TrashIcon />
-      <span style={{ flex: 1 }}>Recently Deleted</span>
+      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        Recently Deleted
+      </span>
     </button>
   );
 
@@ -1711,19 +1720,31 @@ const Sidebar = memo(function Sidebar({
       {isPhone ? (
         <HomeFoot onNewNote={() => createNote(null)} />
       ) : (
-        <div style={{ borderTop: `1px solid ${BG.divider}`, padding: "6px 0", flexShrink: 0 }}>
+        // One row, two buttons: the gear stands under the header's sidebar toggle.
+        <div
+          data-testid="sidebar-foot"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: BTN_GAP,
+            borderTop: `1px solid ${BG.divider}`,
+            padding: `6px ${HEADER_RIGHT_INSET}px 6px 0`,
+            flexShrink: 0,
+          }}
+        >
           {recentlyDeletedRow}
-          <button
-            type="button"
-            data-testid="sidebar-settings-row"
-            className="sidebar-row lift-ink"
+          <ChromeButton
+            data-testid="sidebar-settings"
             aria-haspopup="dialog"
             onClick={() => setSettingsOpen(true)}
-            style={{ ...treeRowStyle(0, TEXT.secondary), marginBottom: 0 }}
+            label="Settings"
+            shortcut={SHORTCUTS.settings}
+            tipPlacement="above"
+            style={{ flexShrink: 0 }}
           >
             <SettingsIcon />
-            <span style={{ flex: 1 }}>Settings</span>
-          </button>
+          </ChromeButton>
         </div>
       )}
     </div>

@@ -27,7 +27,7 @@ import {
 const scale = (page: Page) => page.evaluate(() => document.documentElement.style.zoom);
 
 async function openSettings(h: AppHandle) {
-  await h.page.getByTestId("sidebar-settings-row").click();
+  await h.page.getByTestId("sidebar-settings").click();
   await expect(h.page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 }
 

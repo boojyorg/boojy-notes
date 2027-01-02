@@ -377,7 +377,7 @@ test("the name stands in one place, at one size, with a gap set by what follows,
     await toggle.click();
     await sleep(500);
 
-    await h.page.getByTestId("sidebar-settings-row").click();
+    await h.page.getByTestId("sidebar-settings").click();
     await chooseTheme(h.page, "Dark");
     await closeSettings(h.page);
     expect(await measure()).toEqual(rest);

@@ -643,9 +643,26 @@ describe("Sidebar", () => {
     expect(settingsState.setSettingsOpen).not.toHaveBeenCalled();
   });
 
-  it("opens Settings from its row at the foot", () => {
+  it("has one row at the foot: Recently Deleted, and Settings as a gear beside it", () => {
+    const onToggle = vi.fn();
+    const { getByTestId } = renderSidebar({ recentlyDeleted: { open: false, onToggle } });
+    const foot = getByTestId("sidebar-foot");
+    const [bin, settings] = foot.children;
+    expect(foot.children).toHaveLength(2);
+    expect([bin.tagName, settings.tagName]).toEqual(["BUTTON", "BUTTON"]);
+    expect(bin).toHaveAccessibleName("Recently Deleted");
+    expect(settings).toHaveAccessibleName("Settings");
+    expect(settings.textContent).toBe("");
+    fireEvent.click(settings);
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.click(bin);
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(settingsState.setSettingsOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens Settings from the gear at the foot", () => {
     const { getByTestId, queryByRole, queryByText } = renderSidebar();
-    fireEvent.click(getByTestId("sidebar-settings-row"));
+    fireEvent.click(getByTestId("sidebar-settings"));
     expect(queryByRole("menu")).not.toBeInTheDocument();
     expect(queryByText("About")).not.toBeInTheDocument();
     expect(settingsState.setSettingsOpen).toHaveBeenCalledWith(true);
@@ -1199,7 +1216,7 @@ describe("Sidebar on the phone", () => {
       const onOpenSearch = vi.fn();
       const createFolder = vi.fn();
       const view = renderSidebar({ Component: PhoneSidebar, onOpenSearch, createFolder });
-      expect(view.queryByTestId("sidebar-settings-row")).not.toBeInTheDocument();
+      expect(view.queryByTestId("sidebar-settings")).not.toBeInTheDocument();
       // The N leads nowhere: a tap takes the list back to its top.
       const list = view.container.querySelector(".sidebar-scroll");
       list.scrollTop = 300;
