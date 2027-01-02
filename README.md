@@ -26,7 +26,7 @@ Boojy Notes is a free notes app for your desktop. Your notes are plain Markdown 
 
 Boojy Notes is in Beta, on macOS, Windows and Linux. I use it every day, and what I bump into decides what I fix next. An Android app on the same editor is in testing.
 
-On Windows the installer isn't signed yet, so Windows warns about an unknown publisher. Choose More info, then Run anyway.
+The Windows installer is unsigned, so Windows may show an unknown publisher warning. See the [Windows download help](https://boojy.org/notes/) for how to check the installer.
 
 <details>
 <summary><b>Development</b></summary>

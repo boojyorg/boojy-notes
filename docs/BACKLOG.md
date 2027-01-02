@@ -18,7 +18,7 @@ else sit in Fix now.
 
 The tiers, kept apart. **Requirements** are what a stage waits for. **Candidates** are
 optional; each is judged on its own and may be declined. **Future** is everything after 1.0,
-recorded so a preference and its open question are not lost. Last reviewed: 2027-01-01 (what
+recorded so a preference and its open question are not lost. Last reviewed: 2027-01-02 (what
 is wanted before 1.0 was revised on 2026-11-13, Tyr's polish priorities of 2026-12-20 added on
 2026-12-25); the 1.0 scope pass was 2026-10-24 (a
 read-only audit of v0.18.0, an independent review and a Codex review). Items marked
@@ -116,9 +116,17 @@ because there were too many screens and some steps were confusing.
 
 **1. A week of Tyr's own use on Mac, Windows and Pixel**
 
-- [ ] Verify the published Windows download and the upgrade from the previous release.
+- [x] Tyr installed the published Windows build after uninstalling the earlier build.
+  Connecting Dropbox was straightforward. The first sync took about a minute for 116 files,
+  with clear progress and a responsive app. This was a reinstall, not an in-place upgrade.
+- [ ] Upgrade the published desktop release in place on Windows and Mac. Check that the
+  welcome stays closed, settings and Dropbox survive, and notes aren't duplicated.
+- [ ] On a Pixel, check the explanation when choosing a folder inside another location.
+  Rename a test folder and edit a note inside it before sync. Check the new path and text
+  on the computer after sync and restart.
 - [ ] Watch for a rename on the Pixel showing as "deleted outside Boojy Notes" on Windows.
-  Seen once, then three renames succeeded. The cause is still unknown.
+  Seen once, then three renames succeeded. The cause is still unknown. The fix for
+  renaming a containing folder addresses a separate case.
 - [ ] Check Settings, Locations and setup by hand on Linux. Only automated tests so far.
 - [ ] Use the released version daily and fix what gets in the way before Mum starts.
 - [ ] Early in the week, check that Mum's account can install the app from Google Play.
@@ -349,6 +357,8 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
   iCloud Drive (files evicted to placeholders), Dropbox and Google Drive (their conflicted
   copies), and git (a checkout's burst of watcher events). Cheap, and useful before Boojy Cloud
   exists.
+- **Before the next patch release**, refresh the light and dark Lisbon screenshots on
+  boojy.org/notes and in the README with the in-page title and single-row sidebar footer.
 - **The public face, current.** The README's screenshots and feature list, the GitHub repo's
   description, topics and social preview, and boojy.org/notes (in `boojy-web`) describe the app
   as it is. boojy.org/notes may show a short Now / Public Beta / 1.0 table (three plain lists,
