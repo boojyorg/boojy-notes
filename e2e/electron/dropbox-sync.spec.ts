@@ -183,6 +183,43 @@ test("a first note, named and typed in at once, is one note in Dropbox and asks 
   await expect(h.page.getByText(/no longer has/)).toHaveCount(0);
 });
 
+test("a folder renamed and its notes typed in before the next sync are the same notes, and nothing is asked", async () => {
+  h = await launchApp({ "Work/Plan.md": "plan\n", "Work/Deep/Log.md": "log\n" });
+  await connect();
+  await synced();
+  const ids = ["work/plan.md", "work/deep/log.md"].map((p) => server.dropbox.files.get(p)!.id);
+  const row = h.page.getByRole("treeitem", { name: /^Work/ });
+  await row.click();
+  await h.openNote("Plan");
+  // No pass can finish until both notes have new text.
+  server.online(false);
+  await row.click({ button: "right" });
+  await h.page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = h.page.getByRole("textbox", { name: "Rename folder" });
+  await field.fill("Jobs");
+  await field.press("Enter");
+  await expect.poll(() => h.vault.exists("Jobs/Deep/Log.md")).toBe(true);
+  await h.page.getByText("plan", { exact: true }).click();
+  await h.page.keyboard.press(END_OF_LINE);
+  await h.page.keyboard.type(" more");
+  await expect.poll(() => h.vault.read("Jobs/Plan.md")).toBe("plan more\n");
+  h.vault.write("Jobs/Deep/Log.md", "log more\n");
+  await sleep(SETTLE_MS);
+  server.online(true);
+  await expect
+    .poll(() => server.dropbox.paths().join(), { timeout: 30_000 })
+    .toBe("Jobs/Deep/Log.md,Jobs/Plan.md");
+  await synced();
+  expect(server.dropbox.read("Jobs/Plan.md")).toBe("plan more\n");
+  expect(server.dropbox.read("Jobs/Deep/Log.md")).toBe("log more\n");
+  expect(["jobs/plan.md", "jobs/deep/log.md"].map((p) => server.dropbox.files.get(p)!.id)).toEqual(
+    ids,
+  );
+  expect(h.vault.list().sort()).toEqual(["Jobs/Deep/Log.md", "Jobs/Plan.md"]);
+  await expect(h.page.getByText(/no longer has|deleted outside/)).toHaveCount(0);
+  expect(h.pageErrors).toEqual([]);
+});
+
 test("a note written here and renamed on another device is not taken for deleted", async () => {
   h = await launchApp({ "Stay.md": "stay\n" });
   await connect();

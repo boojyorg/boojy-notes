@@ -38,9 +38,12 @@ import { isDeletableOsCruft, isSameEntry, isSkippedName } from "./vaultFs.js";
  * the OS separator, because the renderer joins and splits them on `/`.
  */
 
-/** Suppress watcher events under a directory we are about to rename or remove. */
+/** Who is told what the app does to a directory. */
 export interface FolderWatcherGuard {
+  /** Suppress watcher events under a directory we are about to rename or remove. */
   suppressTree: (dirPath: string) => void;
+  /** A directory was renamed or moved, by its vault-relative paths: sync follows the notes in it. */
+  folderMoved?: (from: string, to: string) => void;
 }
 
 const NO_GUARD: FolderWatcherGuard = { suppressTree: () => {} };
@@ -242,6 +245,7 @@ export function renameFolder(
   saveIndex(notesDir);
 
   const rel = realRelPath(notesDir, finalAbs);
+  guard.folderMoved?.(toPosix(path.relative(notesDir, oldAbs)), rel);
   folderStylesFollow(notesDir, { moved: [oldRel, rel] });
   return { path: rel };
 }

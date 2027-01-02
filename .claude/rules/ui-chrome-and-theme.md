@@ -27,7 +27,7 @@
 **One coloured glyph carries the meaning.** `done` fades (a click
 dismisses); `notice`, `warning`, `error`
 wait for their ×. **Notices about one condition share
-a key, the newer replacing the older, and end when it stops being true** (`writeRecovered`).
+a key, the newer replacing the older, and end when it stops being true** (`writeRecovered`, `useDeletedNotice`).
 On the phone they clear New note
 and any foot bar (`toastFoot`), × on screen. `toasts.spec.ts`, `phone-notices.spec.ts`.
 

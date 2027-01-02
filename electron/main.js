@@ -342,8 +342,10 @@ registerOSTrashIPC(getNotesDir, {
   releaseUnlink: releaseUnlinkClaim,
   unlinkDone,
 });
-registerFolderIPC(getNotesDir, { suppressTree: claimTree }, (channel) =>
-  getMainWindow()?.webContents.send(channel),
+registerFolderIPC(
+  getNotesDir,
+  { suppressTree: claimTree, folderMoved: (from, to) => void sync.noteMoved(from, to) },
+  (channel) => getMainWindow()?.webContents.send(channel),
 );
 registerSettingsIPC(getMainWindow, restartWatcher, sync);
 registerSpellingIPC();

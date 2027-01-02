@@ -4,6 +4,7 @@ import GlobalStyles from "../components/GlobalStyles";
 import { ThemeProvider } from "../context/ThemeContext";
 import { useTheme } from "../hooks/useTheme";
 import type { PickedFolder } from "./folderFiles";
+import type { HeldFolder } from "./folderInUse";
 import { FolderLost, MovingNotes, NotMoved, PhoneSetup, type SetupAnswer } from "./PhoneSetup";
 import { StartShown } from "./startShown";
 
@@ -48,7 +49,7 @@ function ask<T>(
 export const askStorage = (
   folderName: string,
   granted: PickedFolder | null,
-  taken: string[] = [],
+  taken: HeldFolder[] = [],
 ) =>
   ask<SetupAnswer>(
     (done) => <PhoneSetup folderName={folderName} granted={granted} taken={taken} onDone={done} />,
@@ -60,7 +61,7 @@ export const askStorage = (
  * The chosen folder is out of reach: the folder chosen again, never another
  * location's. `unsaved`: typing waits to go back into it.
  */
-export const askFolderAgain = (taken: string[] = [], unsaved = false) =>
+export const askFolderAgain = (taken: HeldFolder[] = [], unsaved = false) =>
   ask<PickedFolder>((done) => <FolderLost taken={taken} unsaved={unsaved} onDone={done} />);
 
 /** A move to a folder under way: its count, until `close`. */

@@ -72,7 +72,7 @@ describe("a folder another storage location keeps its notes in", () => {
       <ThemeProvider>
         <PhoneSetup
           folderName="Boojy Notes"
-          taken={[DEFAULT.tree]}
+          taken={[{ folder: DEFAULT, location: "Journal" }]}
           onDone={onDone}
           access={a.plugin}
         />
@@ -80,12 +80,41 @@ describe("a folder another storage location keeps its notes in", () => {
     );
     tap(/Use on this phone/);
     tap("Use this folder");
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Another storage location/);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The location “Journal” already keeps its notes in that folder (Documents/Boojy Notes). Choose a different folder.",
+    );
     a.pick.mockResolvedValueOnce({ picked: true, ...DEFAULT });
     tap("Try again");
     await waitFor(() => expect(a.pick).toHaveBeenCalledTimes(2));
     expect(heading(RETRY)).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe("a folder inside another storage location's", () => {
+  const at = (place: string) => ({
+    tree: `content://docs/tree/${encodeURIComponent(place)}`,
+    root: place,
+  });
+  const inside = { picked: true, ...at("primary:Documents/Notes/Work") };
+  const taken = [{ folder: at("primary:Documents/Notes"), location: "Journal" }];
+  const WHY =
+    "That folder is inside Documents/Notes, where the location “Journal” keeps its notes. Choose a folder outside it.";
+
+  it("is refused when the lost folder is chosen again, until one outside it is", async () => {
+    const a = access([inside, { picked: true, ...OTHER }]);
+    const onDone = vi.fn();
+    render(
+      <ThemeProvider>
+        <FolderLost taken={taken} onDone={onDone} access={a.plugin} />
+      </ThemeProvider>,
+    );
+    tap(/Choose the folder again/);
+    expect((await screen.findByRole("alert")).textContent).toBe(WHY);
+    expect(onDone).not.toHaveBeenCalled();
+    tap(/Choose the folder again/);
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(OTHER));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

@@ -1086,6 +1086,120 @@ describe("interruptions: the app killed at each point", () => {
       });
     });
 
+    describe("a folder renamed in the app and a note in it typed in before the next pass", () => {
+      const WAS = { "Work/A.md": "a", "Work/Deep/B.md": "b", "Work/Deep/C.md": "c" };
+      const renamed = async () => {
+        const env = await started(WAS);
+        env.phone.renameFolder("Work", "Jobs/Old");
+        env.phone.type("Jobs/Old/A.md", "a, more");
+        env.phone.type("Jobs/Old/Deep/B.md", "b, more");
+        return env;
+      };
+      const NOW = {
+        "Jobs/Old/A.md": "a, more",
+        "Jobs/Old/Deep/B.md": "b, more",
+        "Jobs/Old/Deep/C.md": "c",
+      };
+
+      it("is the same notes, nested ones too, and asks nothing", async () => {
+        const env = await renamed();
+        const id = env.dropbox.files.get("work/deep/b.md")!.id;
+        expect((await env.settle()).attention).toEqual([]);
+        expectBoth(env, NOW);
+        expect(env.dropbox.files.get("jobs/old/deep/b.md")!.id).toBe(id);
+        expect(env.phone.moves).toEqual([]);
+      });
+
+      it("asks nothing when every note in it was typed in", async () => {
+        const env = await renamed();
+        env.phone.type("Jobs/Old/Deep/C.md", "c, more");
+        expect((await env.settle()).attention).toEqual([]);
+        expectBoth(env, { ...NOW, "Jobs/Old/Deep/C.md": "c, more" });
+      });
+
+      it("follows a note renamed before or after its folder, and a folder renamed twice", async () => {
+        const env = await started(WAS);
+        const id = env.dropbox.files.get("work/deep/b.md")!.id;
+        env.phone.renameNote("Work/Deep/B.md", "Work/Deep/Bee.md");
+        env.phone.renameFolder("Work/Deep", "Work/Deeper");
+        env.phone.renameFolder("Work", "Jobs");
+        env.phone.renameNote("Jobs/Deeper/Bee.md", "Jobs/Deeper/Hive.md");
+        env.phone.type("Jobs/Deeper/Hive.md", "b, more");
+        expect((await env.settle()).attention).toEqual([]);
+        expectBoth(env, {
+          "Jobs/A.md": "a",
+          "Jobs/Deeper/C.md": "c",
+          "Jobs/Deeper/Hive.md": "b, more",
+        });
+        expect(env.dropbox.files.get("jobs/deeper/hive.md")!.id).toBe(id);
+      });
+
+      it("leaves a folder whose name only begins the same where it is", async () => {
+        const env = await started({ "Work/A.md": "a", "Work 2/A.md": "other" });
+        env.phone.renameFolder("Work", "Jobs");
+        env.phone.type("Jobs/A.md", "a, more");
+        await env.settle();
+        expectBoth(env, { "Jobs/A.md": "a, more", "Work 2/A.md": "other" });
+      });
+
+      it("still deletes a note deleted from it", async () => {
+        const env = await renamed();
+        env.phone.files.delete("Jobs/Old/Deep/B.md");
+        expect((await env.settle()).attention).toEqual([]);
+        expectBoth(env, { "Jobs/Old/A.md": "a, more", "Jobs/Old/Deep/C.md": "c" });
+      });
+
+      it("still asks when every note in it has gone", async () => {
+        const env = await renamed();
+        env.phone.files.clear();
+        expect((await env.settle()).attention).toEqual(asking(3));
+        expect(env.dropbox.paths()).toEqual(Object.keys(WAS));
+      });
+
+      it("keeps both texts when Dropbox's was edited meanwhile", async () => {
+        const env = await renamed();
+        await env.dropbox.macWrite("Work/A.md", "a, on the Mac");
+        await env.settle();
+        expectBoth(env, {
+          ...NOW,
+          "Jobs/Old/A.md": "a, on the Mac",
+          [`Jobs/Old/A ${COPY}.md`]: "a, more",
+        });
+      });
+
+      it("keeps the edit when Dropbox's was deleted meanwhile", async () => {
+        const env = await renamed();
+        env.dropbox.macDelete("Work/A.md");
+        await env.settle();
+        expectBoth(env, NOW);
+      });
+
+      it("leaves a new note under its old path a note of its own", async () => {
+        const env = await renamed();
+        env.phone.type("Work/A.md", "new here");
+        await env.settle();
+        expect(env.phone.text("Work/A.md")).toBe("new here");
+        expect(env.dropbox.read("Work/A.md")).toBe("new here");
+        expect(env.dropbox.read("Jobs/Old/A.md")).toBe("a, more");
+      });
+
+      for (const when of ["before", "after"] as const)
+        it(`loses and doubles nothing after the app is killed ${when} any move or save of the record`, async () => {
+          for (const skip of [0, 1, 2]) {
+            const moving = await renamed();
+            moving.dropbox.failAt("move", when, { skip });
+            await expect(moving.settle()).rejects.toThrow();
+            expect((await moving.settle()).attention).toEqual([]);
+            expectBoth(moving, NOW);
+            const saving = await renamed();
+            saving.phone.failAt("saveRecord", when, { skip });
+            await saving.settle().catch(() => {});
+            expect((await saving.settle()).attention).toEqual([]);
+            expectBoth(saving, NOW);
+          }
+        });
+    });
+
     it("asks about one note left to delete when the other was edited in Dropbox meanwhile", async () => {
       const env = await emptied({ "A.md": "a", "B.md": "b" });
       await env.dropbox.macWrite("A.md", "a, edited on the Mac");

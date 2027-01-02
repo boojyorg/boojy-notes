@@ -144,7 +144,6 @@ vi.mock("../../src/phone/folderFiles", () => ({
   },
   reachableFolder: reachable,
   folderReached: reached,
-  treesOverlap: (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`),
   folderFiles: () => ({ recover: async () => {} }),
   folderAddress: () => (rel: string) => rel,
   folderLabel: ({ root }: { root: string }) => root.slice(root.indexOf(":") + 1),
@@ -548,7 +547,9 @@ describe("where a start keeps the notes", () => {
       });
       disk.state = [];
       await startOf(true);
-      expect(screens.askStorage).toHaveBeenCalledWith("Boojy Notes", null, ["t2"]);
+      expect(screens.askStorage).toHaveBeenCalledWith("Boojy Notes", null, [
+        { folder: T2, location: "Work" },
+      ]);
     });
 
     describe("listed, opened and added from Home", () => {
@@ -762,11 +763,19 @@ describe("where a start keeps the notes", () => {
         await startOf(true);
         disk.written.length = 0;
         released.length = 0;
-        for (const tree of ["t1", "t2"]) {
+        const PERSONAL = { location: "Phone", folder: "Documents/Personal" };
+        const TEAM = { location: "Work", folder: "Documents/Work" };
+        for (const [tree, answer] of [
+          ["t1", { inUse: "same", ...PERSONAL }],
+          ["t2", { inUse: "same", ...TEAM }],
+          ["t1/Sub", { inUse: "inside", ...PERSONAL }],
+          ["t2/Sub/Deep", { inUse: "inside", ...TEAM }],
+        ] as const) {
           Object.assign(picker, { answer: { picked: true, tree, root: "primary:x" }, holds: [] });
-          expect(await api().add()).toBe("in-use");
+          expect(await api().add()).toEqual(answer);
         }
-        expect(released).toEqual([]);
+        // One of its own under another's is given back; the locations' own are not.
+        expect(released).toEqual(["t1/Sub", "t2/Sub/Deep"]);
         expect(disk.written).toEqual([]);
       });
 
@@ -1084,7 +1093,11 @@ describe("where a start keeps the notes", () => {
       await startOf(true);
       released.length = 0;
       Object.assign(picker, { answer: { picked: true, ...TO }, holds: ["Diary.md"] });
-      expect(await (offered() as Move)(async () => {})).toBe("in-use");
+      expect(await (offered() as Move)(async () => {})).toEqual({
+        inUse: "same",
+        location: "Phone",
+        folder: "Documents/Boojy Notes",
+      });
       disk.files = {};
       expect(released).toEqual([]);
       expect(storage()).toEqual([]);
@@ -1110,7 +1123,11 @@ describe("where a start keeps the notes", () => {
         answer: { picked: true, tree: "to/Sub", root: "primary:Documents/Boojy Notes/Sub" },
         holds: [],
       });
-      expect(await (offered() as Move)(async () => {})).toBe("in-use");
+      expect(await (offered() as Move)(async () => {})).toEqual({
+        inUse: "inside",
+        location: "Phone",
+        folder: "Documents/Boojy Notes",
+      });
       disk.files = {};
       expect(released).toEqual(["to/Sub"]);
     });
@@ -1127,7 +1144,11 @@ describe("where a start keeps the notes", () => {
       disk.files = Object.fromEntries(disk.written);
       disk.written.length = 0;
       released.length = 0;
-      expect(await moveToFolder(async () => {})).toBe("in-use");
+      expect(await moveToFolder(async () => {})).toEqual({
+        inUse: "same",
+        location: "Boojy Notes",
+        folder: "Documents/Boojy Notes",
+      });
       disk.files = {};
       expect(released).toEqual([]);
       expect(storage()).toEqual([]);

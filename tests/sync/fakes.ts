@@ -354,6 +354,21 @@ export class FakeLocal implements LocalStore {
     this.moves.push({ from, to });
   }
 
+  /** The person renaming or moving a folder in the app: everything in it goes along, told once. */
+  renameFolder(from: string, to: string) {
+    for (const [path, bytes] of [...this.files]) {
+      if (!path.startsWith(`${from}/`)) continue;
+      this.files.delete(path);
+      this.files.set(to + path.slice(from.length), bytes);
+    }
+    for (const path of [...this.folders]) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      this.folders.delete(path);
+      this.folders.add(to + path.slice(from.length));
+    }
+    this.moves.push({ from, to });
+  }
+
   text(path: string) {
     return str(this.files.get(path));
   }

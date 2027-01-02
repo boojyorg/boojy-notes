@@ -96,7 +96,10 @@ describe("where the phone keeps its notes, for Settings", () => {
       for (const [answer, said] of [
         [{ added: "new" }, null],
         ["cancelled", null],
-        ["in-use", /Another storage location/],
+        [
+          { inUse: "inside", location: "Phone", folder: "Documents/Notes" },
+          /inside Documents\/Notes.*“Phone”/,
+        ],
         ["refused", /on this phone/],
       ] as const) {
         const { result, locations, showToast, settleForRestart } = withLocations({
@@ -105,7 +108,7 @@ describe("where the phone keeps its notes, for Settings", () => {
         await act(async () => {});
         await act(async () => {
           const id = await result.current.addLocation();
-          expect(id).toBe(typeof answer === "object" ? "new" : null);
+          expect(id).toBe(typeof answer === "object" && "added" in answer ? "new" : null);
         });
         expect(locations.list).toHaveBeenCalledTimes(2);
         expect(settleForRestart).not.toHaveBeenCalled();
@@ -161,7 +164,10 @@ describe("where the phone keeps its notes, for Settings", () => {
     for (const [answer, said] of [
       ["not-empty", /Choose an empty folder/],
       ["refused", /on this phone/],
-      ["in-use", /Another storage location/],
+      [
+        { inUse: "inside", location: "Phone", folder: "Documents/Notes" },
+        /inside Documents\/Notes.*“Phone”/,
+      ],
       ["cancelled", null],
     ] as const) {
       const { result, showToast, settleForRestart } = hook({

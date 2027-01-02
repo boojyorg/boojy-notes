@@ -10,8 +10,8 @@ import {
   folderReached,
   type PickedFolder,
   reachableFolder,
-  treesOverlap,
 } from "./folderFiles";
+import { folderInUse, type FolderInUse, type HeldFolder } from "./folderInUse";
 import {
   type LocationRow,
   type Locations,
@@ -109,19 +109,24 @@ const keptOf = (root: PrivateFiles, { list }: Locations): Promise<Kept[]> =>
   );
 
 /** The folders the other storage locations keep their notes in, or are moving them to. */
-const foldersElsewhere = (kept: Kept[], open: string): string[] =>
-  kept
-    .filter(({ id }) => id !== open)
-    .flatMap(({ storage }) => [storage?.folder, storage?.moving])
-    .flatMap((folder) => (folder ? [folder.tree] : []));
+const foldersElsewhere = (locations: Locations, kept: Kept[]): HeldFolder[] =>
+  locationRows(locations, kept)
+    .filter((row) => !row.open)
+    .flatMap(({ id, name }) => {
+      const storage = kept.find((k) => k.id === id)?.storage;
+      return [storage?.folder, storage?.moving].flatMap((folder) =>
+        folder ? [{ folder, location: name }] : [],
+      );
+    });
 
 /**
  * The folder the open location keeps its notes in, or null for the app's own
  * storage: asked at a fresh install's first launch, and asked again when a
  * chosen folder can no longer be reached (`storageChoice.ts` has the rules).
- * `others` are the other locations' folders: theirs, never this one's.
+ * `held` are the other locations' folders: theirs, never this one's.
  */
-async function notesFolder(priv: PrivateFiles, others: string[]): Promise<PickedFolder | null> {
+async function notesFolder(priv: PrivateFiles, held: HeldFolder[]): Promise<PickedFolder | null> {
+  const others = held.map(({ folder }) => folder.tree);
   const record = await readStorage(priv);
   if (record?.moving) return finishMove(priv, record.moving, others);
   const choice = record?.kind ?? null;
@@ -143,7 +148,7 @@ async function notesFolder(priv: PrivateFiles, others: string[]): Promise<Picked
     if (!folder) {
       // Before the question: a save cut short was the lost folder's, whatever is chosen.
       await setJournalAside(priv);
-      folder = await askFolderAgain(others, await anyUnsaved(priv));
+      folder = await askFolderAgain(held, await anyUnsaved(priv));
       await reachableFolder(FolderAccess, folder, others);
       // The folder chosen may be another, or the old one made again and
       // empty (the same address then): the record would read every note as
@@ -156,7 +161,7 @@ async function notesFolder(priv: PrivateFiles, others: string[]): Promise<Picked
     else if (record?.folder?.tree !== folder.tree) await writeChoice(priv, "folder", { folder });
     return folder;
   }
-  const { folder: picked, dropbox } = await askStorage(FOLDER_NAME, granted, others);
+  const { folder: picked, dropbox } = await askStorage(FOLDER_NAME, granted, held);
   await writeChoice(priv, picked ? "folder" : "app", picked ? { folder: picked } : {});
   if (picked) await reachableFolder(FolderAccess, picked, others);
   // Only once the storage is settled: a sign-in left or cut short leaves a phone set up for local use.
@@ -254,10 +259,10 @@ async function startIn(
 }
 
 /** What Add location came to: the new location's id, or why none; nothing is said of a picker that was left. */
-export type AddAnswer = { added: string } | "cancelled" | "refused" | "in-use";
+export type AddAnswer = { added: string } | FolderInUse | "cancelled" | "refused";
 
 /** What a press on "Move notes to a folder…" came to; `moving` is followed by a restart. */
-export type MoveAnswer = "moving" | "cancelled" | "refused" | "not-empty" | "in-use";
+export type MoveAnswer = "moving" | "cancelled" | "refused" | "not-empty" | FolderInUse;
 
 /**
  * Settings' "Move to a folder…", for notes kept in the app's storage.
@@ -272,17 +277,17 @@ async function moveToFolder(
   priv: FileOps,
   atRest: <T>(work: () => Promise<T>) => Promise<T>,
   saved: () => Promise<unknown>,
-  others: () => Promise<string[]>,
+  others: () => Promise<HeldFolder[]>,
 ): Promise<MoveAnswer> {
   const { initial } = await FolderAccess.ensureDefault({ name: FOLDER_NAME });
   const got = await FolderAccess.pick({ initial });
   if (got.refused) return "refused";
   if (!got.picked || !got.tree || !got.root) return "cancelled";
-  const held = await others();
-  if (held.some((tree) => treesOverlap(tree, got.tree as string))) {
+  const taken = folderInUse(got.tree, await others());
+  if (taken) {
     // Another location's own grant is kept; one over or under it is given back.
-    if (!held.includes(got.tree)) await FolderAccess.release({ tree: got.tree });
-    return "in-use";
+    if (taken.inUse !== "same") await FolderAccess.release({ tree: got.tree });
+    return taken;
   }
   const to = { tree: got.tree, root: got.root };
   const { entries } = await FolderAccess.list({ tree: to.tree, id: to.root });
@@ -317,7 +322,7 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
   const priv = scopedFiles(root, prefix);
   if (prefix) await priv.recover("state");
   const kept = await keptOf(root, locations);
-  const others = foldersElsewhere(kept, locations.open);
+  const others = foldersElsewhere(locations, kept);
   const folder = await notesFolder(priv, others);
   // A location just added for Dropbox: it is open now, so it can connect.
   const connects = connectWasAsked(locations.open);
@@ -397,17 +402,21 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
         if (!got.picked || !got.tree || !got.root) return "cancelled";
         const picked = { tree: got.tree, root: got.root };
         // No two locations share files: not the same folder, nor one inside another.
+        const kept = await keptOf(root, locations);
+        const rows = locationRows(locations, kept);
+        const own = rows.find((l) => l.open)?.name ?? "Phone";
         const held = [
-          ...foldersElsewhere(await keptOf(root, locations), locations.open),
-          ...(folder ? [folder.tree] : []),
+          ...foldersElsewhere(locations, kept),
+          ...(folder ? [{ folder, location: own }] : []),
         ];
-        if (held.some((tree) => treesOverlap(tree, picked.tree))) {
+        const inUse = folderInUse(picked.tree, held);
+        if (inUse) {
           // Another's own grant is kept; one over or under it is given back.
-          if (!held.includes(picked.tree)) await FolderAccess.release({ tree: picked.tree });
-          return "in-use";
+          if (inUse.inUse !== "same") await FolderAccess.release({ tree: picked.tree });
+          return inUse;
         }
         const id = newLocationId();
-        const taken = locationRows(locations, await keptOf(root, locations)).map((l) => l.name);
+        const taken = rows.map((l) => l.name);
         const name = freeName(folderLabel(picked).split("/").pop() || "Notes", taken);
         // A list that couldn't be read stays unwritten (`writeLocations` refuses it).
         const next = { ...locations, list: [...locations.list, { id, name }] };
@@ -466,7 +475,7 @@ export async function installPhone({ home = true }: { home?: boolean } = {}) {
       !folder && Capacitor.isNativePlatform()
         ? (saved: () => Promise<unknown>) =>
             moveToFolder(priv, vault.atRest, saved, async () =>
-              foldersElsewhere(await keptOf(root, locations), locations.open),
+              foldersElsewhere(locations, await keptOf(root, locations)),
             )
         : undefined,
   };

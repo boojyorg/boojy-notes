@@ -19,7 +19,7 @@
 - **Phone sync**: confirmed binding, matching accounts. `phone-dropbox.spec.ts`.
   Bulk deletes wait (`heldForAnswer`), folders too. Skip known refusals (`heldBack`).
   A full Dropbox stops only uploads.
-- **Queue desktop renames** before checking the binding. Out-of-order edits can look like deletions.
+- **Tell sync of the app's renames, folders' too, in order**: else an edit reads as a deletion.
   `desktopSync.test.ts`, `engine.test.ts`.
 - **Desktop downloads are outside edits**, checked and written together (`vaultStore`).
   Refuse folders Dropbox syncs. Remove forgets the connection. `dropbox-sync.spec.ts`.

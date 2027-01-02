@@ -390,11 +390,6 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
 - [ ] **Linking words selected across a line break does nothing** (found 2026-11-16): with a
   selection that runs over a soft break in one paragraph, ⌘K and a chosen note write no link,
   for any note. Seen in the Electron harness, not yet traced.
-- [ ] **"Deleted outside Boojy Notes" stays after the note is restored** from Recently Deleted
-  (found 2026-12-31), its Restore button included. A notice should end when it stops being true.
-- [ ] **A refused folder on the phone is not explained** (found 2026-12-31): "Another storage
-  location keeps its notes in that folder" also covers a folder inside a location. Suggested:
-  "That folder is inside Phone, which already keeps its notes there. Choose a folder outside it."
 - [ ] **Read actions inside an embed do nothing** (2026-11-08 review): Copy image, Show in
   Finder and a file card's Open are wired to no-ops in `ReadOnlyBlocks`. Pass the real handlers
   through `EmbedBlock` (nested embeds too), or hide them.
@@ -507,9 +502,6 @@ now and `tests/utils/knownRewrites.js`.
 
 **Lost edits and filesystem.**
 
-- [ ] **A folder renamed, and a note in it edited, before the next sync** (from the code,
-  2026-12-31): #629 tells sync of a note's rename, not a folder's, so the edited note may still
-  look deleted and bring up the question about missing notes.
 - [ ] **Concurrent flushes are not serialised** — blur, quit and the write-debounce timer can
   each run `flush` at once (`useFileSystem.js`, `useQuitFlush.js`); a flush cancels the pending
   timer, so the residue is a redundant write when two overlap and a theoretical mid-write kill

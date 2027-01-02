@@ -120,7 +120,7 @@ export class LocalFileBlockedError extends Error {
   name = "LocalFileBlockedError";
 }
 
-/** A note the app renamed or moved, by its vault-relative paths. */
+/** A note, or a folder with everything in it, that the app renamed or moved, by its vault-relative paths. */
 export interface LocalMove {
   from: string;
   to: string;
@@ -178,7 +178,7 @@ export interface LocalStore {
   restored(): Promise<string[]>;
   /** Forgets these restored paths, once the record that took them is saved. */
   forgetRestored(paths: string[]): Promise<void>;
-  /** The notes the app itself renamed or moved, oldest first, and not yet forgotten. */
+  /** The notes and folders the app itself renamed or moved, oldest first, and not yet forgotten. */
   moved(): Promise<LocalMove[]>;
   /** Forgets the first `count` of them, once the record that took them is saved. */
   forgetMoved(count: number): Promise<void>;

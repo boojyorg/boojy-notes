@@ -70,6 +70,7 @@ import {
   placeCaret,
 } from "./utils/domHelpers";
 import { binnedToast, deletionPrompt, trashedToast } from "./utils/deletionPrompt";
+import { useDeletedNotice } from "./hooks/useDeletedNotice";
 import { useRecentlyDeleted } from "./hooks/useRecentlyDeleted";
 import { usePhoneStorage } from "./phone/usePhoneStorage";
 import { settingsPageToOpen } from "./phone/reopenSettings";
@@ -481,6 +482,11 @@ export default function BoojyNotes() {
     listOpen: binOpen,
   });
   const { preview: deletedPreview, closePreview: closeDeletedPreview } = recentlyDeleted;
+  const showDeletedNotice = useDeletedNotice({
+    items: recentlyDeleted.items,
+    showToast,
+    dismissToast,
+  });
   // The note the shell's commands act on (the ···, the menu bar, every key):
   // none while a deleted note stands in the open one's place, or Pin, Delete
   // and Undo would change a note that is not on screen.
@@ -566,13 +572,9 @@ export default function BoojyNotes() {
         return;
       }
       viewDeleted({ id: deleted.id, name: title, folder: deleted.folder ?? "", at: Date.now() });
-      showToast(
-        `"${title}" was deleted outside Boojy Notes. It's kept in Recently Deleted.`,
-        "notice",
-        { action: { label: "Restore", run: () => restoreDeletedRef.current(deleted.id) } },
-      );
+      showDeletedNotice(deleted.id, title, () => restoreDeletedRef.current(deleted.id));
     })();
-  }, [deletedOutside, activeNote, showToast, viewDeleted]);
+  }, [deletedOutside, activeNote, showToast, showDeletedNotice, viewDeleted]);
 
   const openRecentlyDeleted = useCallback(() => {
     if (sidebarVisible) setBinOpen(true);

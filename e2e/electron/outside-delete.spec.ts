@@ -62,6 +62,34 @@ test("the open note deleted outside stays on screen read-only, and Restore puts 
   }
 });
 
+test("the notice goes, its Restore with it, once the note is back from Recently Deleted", async () => {
+  const h = await launchApp({ "Essay.md": "The essay.\n", "Other.md": "Other.\n" });
+  try {
+    await settledIn(h, "Essay");
+    fs.unlinkSync(h.vault.file("Essay.md"));
+    await expect(notice(h)).toContainText('"Essay" was deleted outside', { timeout: 5_000 });
+    await settledIn(h, "Other");
+    fs.unlinkSync(h.vault.file("Other.md"));
+    await expect(notice(h)).toHaveCount(2, { timeout: 5_000 });
+
+    await binRow(h).click();
+    await bin(h).getByRole("option", { name: /Essay/ }).hover();
+    await bin(h).getByRole("button", { name: "Restore “Essay”" }).click();
+    await waitForFile(h.vault.file("Essay.md"), (t) => t === "The essay.\n");
+    // The other note is still deleted, and its notice still offers it.
+    await expect(notice(h)).toHaveCount(1);
+    await expect(notice(h)).toContainText('"Other" was deleted outside');
+    await h.page.keyboard.press("Escape");
+    await notice(h).getByRole("button", { name: "Restore" }).click();
+    await waitForFile(h.vault.file("Other.md"), (t) => t === "Other.\n");
+    await expect(notice(h)).toHaveCount(0);
+    expect(mdFiles(h.vault).sort()).toEqual(["Essay.md", "Other.md"]);
+    expect(h.pageErrors).toEqual([]);
+  } finally {
+    await h.close();
+  }
+});
+
 test("Restore never replaces a file that has taken the deleted note's name", async () => {
   const h = await launchApp({ "Essay.md": "Mine.\n" });
   try {
