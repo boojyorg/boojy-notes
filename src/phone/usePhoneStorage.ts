@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ToastKind, ToastOptions } from "../hooks/useToast";
 import { getAPI } from "../services/apiProvider";
 import { versionOf } from "../utils/conflictCopy";
+import { whyInUse } from "./folderInUse";
 import type { LocationRow } from "./locations";
 import type { PutBack } from "./unsaved";
 
@@ -84,10 +85,7 @@ export function usePhoneStorage({
             showToast("That folder has files in it. Choose an empty folder.", "notice", {
               key: TOAST_KEY,
             });
-          if (answer === "in-use")
-            showToast("Another storage location keeps its notes in that folder.", "notice", {
-              key: TOAST_KEY,
-            });
+          if (typeof answer === "object") showToast(whyInUse(answer), "notice", { key: TOAST_KEY });
           if (answer === "refused")
             showToast("Choose a folder on this phone.", "notice", { key: TOAST_KEY });
         } catch (error) {
@@ -166,11 +164,10 @@ export function usePhoneStorage({
     let added: string | null = null;
     await change(async () => {
       const answer = await api.locations?.add();
-      if (typeof answer === "object") added = answer.added;
-      if (answer === "in-use")
-        showToast("Another storage location keeps its notes in that folder.", "notice", {
-          key: LOCATION_KEY,
-        });
+      if (typeof answer === "object") {
+        if ("added" in answer) added = answer.added;
+        else showToast(whyInUse(answer), "notice", { key: LOCATION_KEY });
+      }
       if (answer === "refused")
         showToast("Choose a folder on this phone.", "notice", { key: LOCATION_KEY });
     }, "Couldn't add it");

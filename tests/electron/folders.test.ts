@@ -169,6 +169,21 @@ describe("rename-folder — one directory rename carries every file with it", ()
     expect(after[ids.Other]?.folder).toBe("Clients/Deep");
   });
 
+  it("tells sync where the folder went, by the name the disk gave it, and only when it moved", () => {
+    write("Work/Deep/Note.md");
+    mkdir("Clients");
+    const folderMoved = vi.fn();
+    const told = { ...guard(), folderMoved };
+    renameFolder(notesDir, "Work/Deep", "Clients/Deep", told);
+    renameFolder(notesDir, "Work", "Clients", told);
+    renameFolder(notesDir, "Clients", "Clients", told);
+    expect(() => renameFolder(notesDir, "Gone", "Back", told)).toThrow();
+    expect(folderMoved.mock.calls).toEqual([
+      ["Work/Deep", "Clients/Deep"],
+      ["Work", "Clients-2"],
+    ]);
+  });
+
   it("moves into another parent, and back to the root, by the same call", () => {
     write("Work/Note.md");
     mkdir("Archive");

@@ -686,10 +686,13 @@ class Pass {
     }
   }
 
-  /** Where the app's own renames took a synced note, or null when they took it nowhere. */
+  /** Where the app's own renames, its folders' too, took a synced note, or null when they took it nowhere. */
   private movedTo(synced: Synced): LocalFile | null {
     let key = keyOf(synced.path);
-    for (const { from, to } of this.moves) if (keyOf(from) === key) key = keyOf(to);
+    for (const { from, to } of this.moves) {
+      const was = keyOf(from);
+      if (key === was || key.startsWith(`${was}/`)) key = keyOf(to) + key.slice(was.length);
+    }
     return key === keyOf(synced.path) ? null : (this.files.get(key) ?? null);
   }
 

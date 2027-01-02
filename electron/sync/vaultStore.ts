@@ -378,7 +378,7 @@ export function createVaultStore({
     async noteRestored(rel: string) {
       await writeJson(RESTORED, [...new Set([...(await readList()), rel])]);
     },
-    /** The app renamed or moved a note: the next pass is told, whatever is typed in it by then. */
+    /** The app renamed or moved a note, or a folder: the next pass is told, whatever is typed in it by then. */
     noteMoved: (move: LocalMove) =>
       inMoveOrder(async () => {
         if (!(await readBinding(state))) return;

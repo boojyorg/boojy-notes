@@ -819,4 +819,14 @@ describe("a note renamed in the app is told to sync", () => {
     await again.store.forgetSync();
     expect(await again.store.moved()).toEqual([]);
   });
+
+  it("and so is its folder's rename, once, with the name the folder got", async () => {
+    await vault.api.createFolder("Work");
+    await vault.api.renameFolder("Work", "Unsynced");
+    expect(await vault.store.moved()).toEqual([]);
+    await vault.store.saveRecord("{}");
+    await vault.api.createFolder("Jobs");
+    await vault.api.renameFolder("Unsynced", "Jobs");
+    expect(await vault.store.moved()).toEqual([{ from: "Unsynced", to: "Jobs-2" }]);
+  });
 });

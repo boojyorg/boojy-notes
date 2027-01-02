@@ -5,12 +5,18 @@
 ### Fixes
 
 - **The welcome comes back when you reinstall on Windows** — Uninstalling and installing Boojy Notes again used to skip the welcome. It now shows, with your notes folder, settings and Dropbox sign-in as you left them. Updates and restarts don't show it. On any computer, a new install that finds an old Boojy Notes folder now shows the welcome too, and offers that folder.
+- **Renaming a folder no longer looks like deleting its notes** — If you renamed or moved a folder and then edited a note in it before Dropbox synced, sync could take the note for deleted and ask about missing notes. It now follows the folder, on the computer and on Android.
+- **"Deleted outside Boojy Notes" goes when the note is back** — The notice, with its Restore button, stayed after you restored the note from Recently Deleted.
 
 ### Improvements
 
 - **Show the welcome again** — Settings → Locations has "Show welcome screen", for when reinstalling doesn't bring it back (on a Mac, for example). Nothing changes unless you choose something in it.
 - **Click the Notes wordmark to start a note** — It opens an empty note with the cursor in its name. Nothing is saved, or added to the sidebar, until you type. The New note button works as before.
 - **Search opens with nothing selected** — The recent notes are listed with none highlighted, so Enter can't open one by accident. Press ↓ for the first or ↑ for the last, or point at one. When you type, the first result is still highlighted, ready for Enter.
+
+### Android (in testing)
+
+- **Why a folder can't be used** — If you choose a folder that another storage location uses, the app now names that location and its folder, says whether yours is the same one, inside it or around it, and what to choose instead.
 
 ## v0.27.0 — 2027-01-01
 

@@ -18,8 +18,8 @@ import {
   type FolderAccessPlugin,
   folderLabel,
   type PickedFolder,
-  treesOverlap,
 } from "./folderFiles";
+import { folderInUse, type HeldFolder, whyInUse } from "./folderInUse";
 import { PAGE_PADDING } from "./pageParts";
 import { Chosen, quietButton, STEP_TOP, Step, StepButton } from "./stepParts";
 
@@ -97,30 +97,22 @@ const Title = ({ children }: { children: React.ReactNode }) => (
   </h1>
 );
 
-type NotTaken = "refused" | "taken";
-
 /**
- * Asks Android for a folder; null when the picker was left, `refused` for one
- * not on the phone, `taken` for one another storage location keeps its notes
- * in, or one inside or around it (`taken`, by tree): two locations over the
- * same files would each sync and delete the other's. Its grant is the other location's, so it is kept.
+ * Asks Android for a folder; null when the picker was left, or why it can't be
+ * had (`refused`): it is not on the phone, or another storage location's notes
+ * (`taken`) are in it, or around it. That one's grant is its own, so it is kept.
  */
 async function pickFolder(
   access: FolderAccessPlugin,
   initial?: string,
-  taken: string[] = [],
-): Promise<PickedFolder | NotTaken | null> {
+  taken: HeldFolder[] = [],
+): Promise<PickedFolder | { refused: string } | null> {
   const got = await access.pick(initial ? { initial } : {});
-  if (got.refused) return "refused";
+  if (got.refused) return { refused: "Choose a folder on this phone." };
   if (!got.picked || !got.tree || !got.root) return null;
-  const tree = got.tree;
-  return taken.some((t) => treesOverlap(t, tree)) ? "taken" : { tree, root: got.root };
+  const inUse = folderInUse(got.tree, taken);
+  return inUse ? { refused: whyInUse(inUse) } : { tree: got.tree, root: got.root };
 }
-
-const WHY_NOT: Record<NotTaken, string> = {
-  refused: "Choose a folder on this phone.",
-  taken: "Another storage location keeps its notes there. Choose a different folder.",
-};
 
 /** Asked before the app's own storage is taken: the answer that can lose the notes. */
 const KEEP_IN_APP = {
@@ -160,7 +152,7 @@ export function PhoneSetup({
 }: {
   folderName: string;
   /** The folders other storage locations keep their notes in: never this one's. */
-  taken?: string[];
+  taken?: HeldFolder[];
   /** A folder this install already holds (a setup cut short after its choice). */
   granted?: PickedFolder | null;
   onDone: (answer: SetupAnswer) => void;
@@ -172,7 +164,7 @@ export function PhoneSetup({
   const [page, setPage] = useState<SetupPage>("welcome");
   const [dropbox, setDropbox] = useState(false);
   const [chosen, setChosen] = useState<PickedFolder | null>(granted);
-  const [refused, setRefused] = useState<NotTaken | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const [askInApp, setAskInApp] = useState(false);
 
   const back = () => {
@@ -221,21 +213,22 @@ export function PhoneSetup({
     }
   };
   /** A folder that can't be had, with why, or (null) Android's screen left without one. */
-  const notHad = (why: NotTaken | null) => {
+  const notHad = (why: string | null) => {
     setRefused(why);
     setPage("retry");
   };
   // Leaving the screen Change opened changes nothing: the folder on show still stands.
   const change = once(async () => {
     const got = await pickFolder(access, undefined, inUse);
-    if (typeof got === "string") notHad(got);
-    else if (got) setChosen(got);
+    if (!got) return;
+    if ("refused" in got) notHad(got.refused);
+    else setChosen(got);
   });
   const askForFolder = async () => {
     // Made first, so Android's screen opens inside it.
     const { initial } = await access.ensureDefault({ name: folderName });
     const got = await pickFolder(access, initial, inUse);
-    if (!got || typeof got === "string") notHad(got);
+    if (!got || "refused" in got) notHad(got?.refused ?? null);
     else onDone({ folder: got, dropbox });
   };
   const useThis = once(async () =>
@@ -310,7 +303,7 @@ export function PhoneSetup({
               color: refused ? theme.SEMANTIC.error : TEXT.secondary,
             }}
           >
-            {refused ? WHY_NOT[refused] : "Choose one to keep your notes in."}
+            {refused ?? "Choose one to keep your notes in."}
           </p>
           <StepButton onClick={tryAgain}>Try again</StepButton>
           {/* The way on for someone who will not, or cannot, give a folder; its cost in the same breath. */}
@@ -385,18 +378,18 @@ export function FolderLost({
   access = FolderAccess,
 }: {
   /** The folders other storage locations keep their notes in. */
-  taken?: string[];
+  taken?: HeldFolder[];
   /** Typing that couldn't be saved is kept in the app, to go back once a folder is chosen. */
   unsaved?: boolean;
   onDone: (folder: PickedFolder) => void;
   access?: FolderAccessPlugin;
 }) {
   const { theme } = useTheme();
-  const [refused, setRefused] = useState<NotTaken | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const again = async () => {
     const got = await pickFolder(access, undefined, taken);
-    setRefused(typeof got === "string" ? got : null);
-    if (got && typeof got !== "string") onDone(got);
+    setRefused(got && "refused" in got ? got.refused : null);
+    if (got && !("refused" in got)) onDone(got);
   };
   return (
     <Page>
@@ -412,7 +405,7 @@ export function FolderLost({
       )}
       {refused && (
         <p role="alert" style={{ margin: "12px 0 0", fontSize: 14, color: theme.SEMANTIC.error }}>
-          {WHY_NOT[refused]}
+          {refused}
         </p>
       )}
       <SmallButton kind="strong" onClick={again} style={TOUCH_BUTTON}>
