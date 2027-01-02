@@ -9,6 +9,9 @@
 import { expect, test } from "@playwright/test";
 import { SETTLE_MS, launchApp, sleep, waitForFile } from "./harness";
 
+// Cut and Copy change the same OS clipboard that Paste reads.
+test.describe.configure({ mode: "default" });
+
 /** Select `from`..`to` of the first text node of the paragraph holding `text`. */
 const select = (page, text: string, from: number, to: number) =>
   page.evaluate(
