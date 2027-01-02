@@ -33,7 +33,8 @@ async function codeNote(page: Page, url = "/") {
   await page.keyboard.type(LINE);
 }
 async function leave(page: Page) {
-  await page.touchscreen.tap(5, 5);
+  // The sidebar's empty ground: a tap in the corner is the wordmark's.
+  await page.touchscreen.tap(60, 400);
   await page.locator('[data-editor] [data-block-type="p"]').first().tap();
   await expect(tools(page)).toHaveCSS("opacity", "0");
   expect((await caret(page)).focused).toBe(false);
