@@ -96,9 +96,9 @@ Rule + one reason. Incidents and measurements are in git; command details in
   N (`assets/boojy-notes-n.svg`, its only drawing). macOS on Apple's grid (full-bleed is too
   large in the Dock); Windows and Linux fill the canvas. Android: the N in the 66dp safe
   circle on the tile colour, also the launch screen.
-- **Daily-driver build**: `pnpm build:electron` on master, quit the running app (its quit flush
-  saves edits), replace `/Applications/Boojy Notes.app`, check `codesign --verify --deep
-  --strict` and the version in Settings. Rebuild at coherent checkpoints, not per PR.
+- **Local Mac install**: `pnpm build:mac` on master. The ZIP target includes `app-update.yml`
+  (`--dir` omits it). `dev/check-mac-update.sh` checks it and the signature. Quit to flush
+  edits, replace `/Applications/Boojy Notes.app` and check Updates in Settings.
 
 ## Web deploy
 

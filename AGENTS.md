@@ -45,6 +45,7 @@ pnpm test:electron    # real Electron against a throwaway vault
 pnpm check            # Biome lint + format
 pnpm typecheck        # tsc --noEmit
 pnpm build:electron   # desktop installers into release/
+pnpm build:mac        # local Mac app with updates, signed and checked before installation
 pnpm dev:phone        # the Android app's dev server (port 5175)
 pnpm android          # build + install on a connected phone; --live also runs the dev
                       # server (--tweak: with the dev size panel)

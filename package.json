@@ -15,6 +15,7 @@
     "dev:phone": "vite --mode phone --port 5175 --strictPort",
     "build": "vite build",
     "build:electron": "node -e \"fs.rmSync('dist-electron',{recursive:true,force:true})\" && vite build && electron-builder",
+    "build:mac": "pnpm build:electron --mac zip --publish never && sh dev/check-mac-update.sh",
     "android": "node dev/android/run.mjs",
     "android:bundle": "node dev/android/bundle.mjs",
     "preview": "vite preview",

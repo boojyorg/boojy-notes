@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Local Mac builds** — `pnpm build:mac` checks that the app includes its automatic update settings before you install it.
+
 ## v0.27.1 — 2027-01-02
 
 ### Fixes
