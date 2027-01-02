@@ -123,6 +123,9 @@
       ],
       "icon": "assets/boojy-notes-app-icon-full.png"
     },
+    "nsis": {
+      "include": "electron/installer.nsh"
+    },
     "mac": {
       "target": [
         "dmg",

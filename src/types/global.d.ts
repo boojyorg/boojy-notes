@@ -73,8 +73,8 @@ declare global {
       /** The picker (worded for a Dropbox sync with `forDropbox`), then the list gains the folder (`dir`), not yet open. Null when left. */
       addVault: (forDropbox?: boolean) => Promise<{ dir: string; vaults: VaultEntry[] } | null>;
       revealVault: (dir: string) => Promise<void>;
-      /** First-run setup: `firstRun` only on a launch that has never had a folder. */
-      getSetupState: () => Promise<{ firstRun: boolean }>;
+      /** First-run setup: `firstRun` until it ends, on a new install or a reinstall; `fresh` only where the app never ran before. */
+      getSetupState: () => Promise<{ firstRun: boolean; fresh: boolean; folderExists: boolean }>;
       /** Ends setup however it ended; answers with the notes folder, made if it is the default. */
       completeSetup: () => Promise<string>;
       readAllNotes: () => Promise<Record<string, Note>>;

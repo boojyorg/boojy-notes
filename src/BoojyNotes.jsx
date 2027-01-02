@@ -793,24 +793,33 @@ export default function BoojyNotes() {
   ]);
 
   // ── First-run setup ──────────────────────────────────────────────────
-  // Shown once, on a launch that has never had a notes folder (the main
-  // process decides; an existing user's config is settled before the window
-  // exists). Every way out saves the choice on screen and lands in the draft
-  // note the empty app already opened: a choice puts the caret in its
-  // body, a dismissal in its name, as Cmd+N does. Nothing is written until
-  // the first keystroke.
+  // Shown on a new install, and after a reinstall the Windows installer
+  // marked (the main process decides; an existing user's config is settled
+  // before the window exists), or again from Settings → Locations. Every way
+  // out saves the choice on screen and puts the caret in the empty draft's
+  // name, if that is what is open. Nothing is written until the first keystroke.
   const [firstRun, setFirstRun] = useState(false);
   const [setupFolderExists, setSetupFolderExists] = useState(false);
+  const [freshInstall, setFreshInstall] = useState(false);
   useEffect(() => {
     if (!isElectron || !window.electronAPI?.getSetupState) return;
     let cancelled = false;
     window.electronAPI.getSetupState().then((state) => {
-      if (!cancelled && state?.firstRun) setFirstRun(true);
+      if (cancelled || !state?.firstRun) return;
+      setSetupFolderExists(state.folderExists);
+      setFreshInstall(state.fresh);
+      setFirstRun(true);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+  const showWelcome = useCallback(() => {
+    setSetupFolderExists(!!vaults.find((v) => v.current)?.exists);
+    setFreshInstall(false);
+    setSettingsOpen(false);
+    setFirstRun(true);
+  }, [vaults, setSettingsOpen]);
   const chooseFolderInSetup = useCallback(async () => {
     const chosen = await changeNotesDir();
     // A chosen folder is a real one: its path can show it from now on.
@@ -865,6 +874,7 @@ export default function BoojyNotes() {
   );
   const {
     createNote,
+    startNote,
     deleteNote,
     duplicateNote: duplicateNoteRaw,
     renameNote,
@@ -1896,6 +1906,11 @@ export default function BoojyNotes() {
             renameFolder={renameFolder}
             createFolder={createFolder}
             createNote={createNote}
+            startNote={() => {
+              // A deleted note's preview may stand over the draft itself.
+              closeDeletedPreview();
+              startNote();
+            }}
             handleSidebarPointerDown={handleSidebarPointerDown}
             rowTouch={rowTouch}
             selection={selection}
@@ -2204,12 +2219,15 @@ export default function BoojyNotes() {
             sync={sync}
             confirm={requestConfirm}
             addDropbox={addDropboxLocation}
+            showWelcome={showWelcome}
             standsAside={connecting}
           />
         )}
         {firstRun && (
           <SetupDialog
             open={!connecting}
+            fresh={freshInstall}
+            syncing={!!sync && sync.status.state !== "off"}
             notesDir={notesDir}
             folderExists={setupFolderExists}
             onChooseFolder={chooseFolderInSetup}

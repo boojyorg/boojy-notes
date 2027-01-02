@@ -64,7 +64,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **A deleted note's preview has no open note behind it** (`commandNote`): no ···, key, menu item, Undo or drop reaches one; `DeletedNoteButton` is its menu, on the phone with a Restore bar. `phone-deleted-preview.spec.ts`.
 - **The menu bar is every command with its shortcut** (`appMenu.ts`). **An item does
   nothing itself**: it sends its id (`menu-command`); `useAppKeyboard` runs the key's path,
-  by its rules. It rebuilds only on `menu-state`. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
+  by its rules. Undo is not the `undo` role (it bypasses the app's history); no zoom roles (they steal the scale's keys); Reload is dev only. `app-menu.spec.ts`.
 - **Every chrome control names itself with one chip, never a native `title`** (`Tooltip.tsx`), portalled, placed via `cssZoom`. A shortcut shown matches `useAppKeyboard`. `chrome-tooltips.spec.ts`.
 - **Shell keys live in `useAppKeyboard`.** `⌘[`/`⌘]` (Alt+←/→ elsewhere) walk the notes and files opened
   (`useNoteHistory`, memory only), as do the desktop's ← → before the path. `⌘K` is link,
@@ -82,7 +82,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **`vw`/`vh` ignore the UI scale**: divide by it (`atScale`); `scale-fit` never eases.
 - **One zoom system**: the app's UI scale, a size up on the phone (`drawnScale`); `main.js`
   resets Chromium's.
-- **First run**: here or Dropbox, no note written until typing. Desktop offers Dropbox's local
+- **First run** (again from Locations): here or Dropbox, no note written until typing. Desktop offers Dropbox's local
   folder first, else sign-in. Outside clicks close Settings only, so returning from the browser
   keeps setup and Dropbox open. Phone: folder, one connect over Home, app storage only after
   refusal. Added location ends on Home, leaving it on Locations. `first-run.spec.ts`,
@@ -122,8 +122,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 - **A press outside closes and is not swallowed** (no backdrop).
 - **The same surface is the Move to… picker** (`pick`): folders only, root first, current
   folder ticked. Row chooses, chevron expands. Moved folders are disabled in place. `breadcrumb-tree.spec.ts`, `move-to.spec.ts`.
-- **Every move ends in `moveItems`, notes before folders** (a folder's rename flushes them;
-  after it, they are taken as the disk's). **Shown, never announced**: revealed and marked, no
+- **Every move ends in `moveItems`, notes before folders** (a folder's rename flushes them). **Shown, never announced**: revealed and marked, no
   toast; a sidebar drag skips the reveal.
 
 ## Sidebar
@@ -136,7 +135,7 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
   and ⌘O open `VaultMenu`, a switcher; Settings manages. **Both A–Z (`vaultEntries`).** A
   Settings row's menu leaves out what cannot work. `vault-switcher.spec.ts`.
 - **A file that is not a note** follows its folder's notes, type tagged right, a short menu; never renamed or dragged. The attachment store is the root's last row.
-- **Settings is the foot's last row**. The wordmark, no control: per theme (`wordmarks.sh`).
+- **Settings is the foot's last row**. The wordmark (`wordmarks.sh`) opens an empty draft, no file till typed in (`startNote`). `wordmark-new-note.spec.ts`.
 - **Alignment**: `SPINE` and `TEXT_COL` in `layout.js`, shared with the popup; a note's title
   starts on its depth's glyph column; the wordmark on the spine, or past the lights.
 - **A level steps less than a name's offset (`treeIndent`, further on the phone), so the
@@ -167,8 +166,8 @@ strokes (`ICON_STROKE_NAV` for chrome; the selection toolbar and folder picker a
 ## Search is a palette, not a panel
 
 - `SearchPalette.tsx` (Cmd+P, Search button, tag click): opens fresh; Escape closes at once.
-  An excerpt only when the title doesn't explain the hit. Empty: **Recent**
-  (`recentNotes.ts`).
+  An excerpt only when the title doesn't explain the hit. Empty: **Recent**, no row lit
+  till an arrow or a moved pointer; typed, the first.
 - **A result is a note, a folder (own name) or a file (never the attachment
   store)**, in one order: `orderResults` (a note or file named as well as a folder stays
   first). `#` lists tags, nested (`nestTags`). A tag (exact set) or folder (subfolders in) is a

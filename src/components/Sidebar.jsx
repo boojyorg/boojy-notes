@@ -497,6 +497,8 @@ const Sidebar = memo(function Sidebar({
   renameFolder,
   createFolder,
   createNote,
+  // The wordmark's press: an unwritten draft, its name ready (useNoteCrud).
+  startNote,
   handleSidebarPointerDown,
   // The same drag for the phone's finger (phone/useRowHold.ts).
   rowTouch,
@@ -1540,11 +1542,18 @@ const Sidebar = memo(function Sidebar({
           />
         ) : (
           <>
-            {/* WORDMARK_H, 18px: a label, not a headline, and no button: Settings
-            has its own row at the sidebar's foot. */}
-            <div data-testid="sidebar-wordmark" style={{ flexShrink: 0 }}>
-              <Wordmark height={WORDMARK_H} />
-            </div>
+            {/* WORDMARK_H, 18px: a label, not a headline, and a way to a new
+            note. Its box reaches past the art, which keeps its place. */}
+            <ChromeButton
+              onClick={startNote}
+              label="New note"
+              ariaLabel="Notes: new note"
+              style={{ width: "auto", padding: "0 6px", margin: "0 -6px", flexShrink: 0 }}
+            >
+              <span data-testid="sidebar-wordmark" style={{ display: "block" }}>
+                <Wordmark height={WORDMARK_H} />
+              </span>
+            </ChromeButton>
             {/* Search and the toggle, one group at the chrome row's own gap. The
             same two neighbours the collapsed header shows, so Search keeps
             its place beside the toggle in both sidebar states. */}

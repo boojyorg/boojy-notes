@@ -392,9 +392,6 @@ customisation minimal and leave out gamification. The order reflects Tyr's prefe
   for any note. Seen in the Electron harness, not yet traced.
 - [ ] **"Deleted outside Boojy Notes" stays after the note is restored** from Recently Deleted
   (found 2026-12-31), its Restore button included. A notice should end when it stops being true.
-- [ ] **The welcome is skipped when an old notes folder exists without settings** (found
-  2026-12-31): a reinstall that finds `Documents/Boojy/Notes` opens it at once. Show the welcome
-  then, offering that folder (`settleSetupState`).
 - [ ] **A refused folder on the phone is not explained** (found 2026-12-31): "Another storage
   location keeps its notes in that folder" also covers a folder inside a location. Suggested:
   "That folder is inside Phone, which already keeps its notes there. Choose a folder outside it."

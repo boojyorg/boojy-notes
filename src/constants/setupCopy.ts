@@ -10,4 +10,6 @@ export const THIS_DEVICE = isPhone ? "this phone" : THIS_COMPUTER;
 export const USE_LOCALLY_DETAIL = "No account needed";
 export const USE_DROPBOX = "Sync with Dropbox";
 export const USE_DROPBOX_DETAIL = "Same notes on every device";
+/** Under it where the folder syncs already (a reinstall, or the welcome shown again). */
+export const DROPBOX_ALREADY_ON = "Already on for this folder";
 export const NOTES_FOLDER_TITLE = "Notes folder";

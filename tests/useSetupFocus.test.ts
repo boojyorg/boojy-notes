@@ -16,6 +16,7 @@ const draft = (id: string) =>
       id,
       title: "",
       folder: null,
+      _draft: true,
       content: { blocks: [{ id: `${id}-p`, type: "p", text: "" }] },
     },
   }) as unknown as NoteData;
@@ -65,6 +66,17 @@ describe("useSetupFocus", () => {
     h.open("a");
     h.end();
     expect(document.activeElement).toBe($("title"));
+  });
+
+  it("leaves the name of a note that holds something alone", () => {
+    const h = setup();
+    h.open("a");
+    delete h.refs.noteDataRef.current.a._draft;
+    h.end();
+    expect(document.activeElement).not.toBe($("title"));
+    // And it is settled: a draft opened later is not its to take.
+    h.open("b");
+    expect(document.activeElement).not.toBe($("title"));
   });
 
   it("waits for a note that is not on screen yet, then places it once", () => {

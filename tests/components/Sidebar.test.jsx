@@ -140,6 +140,7 @@ function renderSidebar(overrides = {}) {
     renameFolder: noop,
     createFolder: overrides.createFolder ?? vi.fn(),
     createNote: overrides.createNote ?? vi.fn(),
+    startNote: overrides.startNote ?? vi.fn(),
     handleSidebarPointerDown: noop,
     selection: overrides.selection ?? new Set(),
     handleFolderClick: (path) => overrides.toggle?.(path),
@@ -632,10 +633,18 @@ describe("Sidebar", () => {
     expect(queryByText("Recently Deleted")).not.toBeInTheDocument();
   });
 
-  it("opens Settings from its row at the foot; the wordmark is no button", () => {
-    const { getByTestId, queryByRole, queryByText } = renderSidebar();
-    fireEvent.click(getByTestId("sidebar-wordmark"));
+  it("the Notes wordmark is a button that starts a note, beside New note", () => {
+    const startNote = vi.fn();
+    const createNote = vi.fn();
+    const { getByRole } = renderSidebar({ startNote, createNote });
+    fireEvent.click(getByRole("button", { name: "Notes: new note" }));
+    expect(startNote).toHaveBeenCalledOnce();
+    expect(createNote).not.toHaveBeenCalled();
     expect(settingsState.setSettingsOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens Settings from its row at the foot", () => {
+    const { getByTestId, queryByRole, queryByText } = renderSidebar();
     fireEvent.click(getByTestId("sidebar-settings-row"));
     expect(queryByRole("menu")).not.toBeInTheDocument();
     expect(queryByText("About")).not.toBeInTheDocument();
